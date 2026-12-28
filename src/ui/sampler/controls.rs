@@ -13,8 +13,8 @@ use elevate::{
     devices::{
         filter::FilterMode,
         sampler::{
-            ATTACK, CUTOFF, EQ_HIGH_FREQ, EQ_HIGH_GAIN, EQ_LOW_FREQ, EQ_LOW_GAIN, EQ_MID_FREQ,
-            EQ_MID_GAIN, PAN, PARAMS, PITCH_ENV, RELEASE, RESONANCE, ROOT, SamplerParams, TUNE,
+            CUTOFF, EQ_HIGH_FREQ, EQ_HIGH_GAIN, EQ_LOW_FREQ, EQ_LOW_GAIN, EQ_MID_FREQ, EQ_MID_GAIN,
+            FADE_IN, FADE_OUT, PAN, PARAMS, PITCH_ENV, RESONANCE, ROOT, SamplerParams, TUNE,
             VEL_FILTER, VOICES,
         },
     },
@@ -72,15 +72,7 @@ impl DawApp {
         labeled_knob(
             ds,
             82.,
-            match (
-                self.sampler.params.chop.is_some()
-                    && self.sampler.params.mode == elevate::devices::sampler::PlayMode::OneShot,
-                id,
-            ) {
-                (true, ATTACK) => "Fade in",
-                (true, RELEASE) => "Fade out",
-                _ => spec.name,
-            },
+            spec.name,
             text,
             KnobSpec {
                 fraction: self.sampler.params.fraction(id),
@@ -122,6 +114,14 @@ impl DawApp {
             let delta = f32::from(event.delta.pixel_delta(px(20.)).y);
             let step = match id {
                 ROOT | VOICES => 1.,
+                FADE_IN | FADE_OUT => {
+                    let step = (value * 0.1).max(0.1);
+                    if event.modifiers.shift {
+                        step * 0.1
+                    } else {
+                        step
+                    }
+                }
                 TUNE | PITCH_ENV => {
                     if event.modifiers.shift {
                         0.1

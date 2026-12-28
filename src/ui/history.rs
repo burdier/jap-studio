@@ -449,10 +449,13 @@ impl DawApp {
         audio.sort_by_key(|c| c.id.value());
 
         let pianos = self.collect_project_pianos(&tracks);
-        let samplers: Vec<_> = self
-            .collect_project_samplers(&tracks)
-            .into_iter()
+        // A coalesced edit can commit the preceding summary after a new WAV
+        // has arrived. Use the sampler state at this exact history point.
+        let samplers: Vec<_> = summary
+            .samplers
+            .iter()
             .filter(|s| !s.source.is_empty())
+            .cloned()
             .collect();
         let synths = self.collect_project_synths(&tracks);
 
@@ -930,6 +933,7 @@ impl DawApp {
             || structure_changed
             || !restored.instruments.is_empty()
             || !restored.samplers.is_empty()
+            || restored.controls.iter().any(|s| s.source.is_empty())
             || !restored.effects.is_empty();
 
         self.timeline.end_clip_drag();

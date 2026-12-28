@@ -53,7 +53,7 @@ impl Drop for DrumSearch {
 }
 
 impl DrumSearch {
-    pub(super) fn clear(&mut self) {
+    pub(in crate::ui) fn clear(&mut self) {
         self.abort.store(true, Ordering::Relaxed);
         self.search = None;
         self.preview = None;

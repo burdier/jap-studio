@@ -36,7 +36,11 @@ The Piano Roll header opens a 356 px inspector. Clip arrows and extraction optio
 
 ### Hay Chop
 
-Place the three playback modes above the waveform. Keep Trigger and Gate together for 1-Shot and Slice. Only Classic shows Loop. Slice overlays alternating accent bands on the shared waveform. The pads below follow the same color order and display MIDI names. Reserve the final row for the instrument keyboard.
+Keep Classic, 1-Shot and Slice above the waveform. Wrap controls in narrow docks and let the body scroll vertically. Reserve the final row for the keyboard.
+
+- **Classic** shows Start, Length, the amplitude envelope and optional loop controls. Keep trim handles at the top and loop handles at the bottom. Dim audio outside the playback window defined by Start and Length.
+- **1-Shot and Slice** pair Trigger and Gate with Fade In and Fade Out. Draw the end fade only for Trigger. Gate fades on release. Show Keytrack only in 1-Shot. Show Voices and Retrig in Classic and in Slice with Poly selected.
+- **Slice** groups Mono, Poly and Thru together. In the Slice by row, show Sensitivity for Transient, Division for Beat, a count for Region and a gesture hint for Manual. Keep First pad and the active MIDI range visible. Match the alternating waveform bands to the numbered pads and their note names. Distinguish pinned cuts from automatic cuts and held pads from the selected pad.
 
 ### Gain staging
 

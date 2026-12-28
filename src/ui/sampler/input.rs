@@ -60,7 +60,7 @@ impl DawApp {
             let mut next = Sampler::default();
             next.configure_audio(self.settings.audio.saved.clone());
             if chop {
-                next.params = sampler::SamplerParams::new_chop();
+                next.params = sampler::SamplerParams::chop_instrument();
             }
             self.sampler = next;
         }
@@ -148,6 +148,8 @@ impl DawApp {
             return;
         }
         self.sampler_ui.busy = true;
+        self.sampler_ui.replacing = Some(target_instrument);
+        self.sampler_ui.chop_analysis.remove(&target_instrument);
         let mut params = if target_instrument == self.active_sampler_id {
             self.sampler.params.clone()
         } else {
@@ -157,9 +159,11 @@ impl DawApp {
                 .unwrap_or_default()
         };
         Self::set_loaded_range(&mut params, root);
+        let bpm = self.timeline.tempo.bpm();
         self.status_message = format!("Loading {}…", path.display());
         let work = cx.background_spawn(async move {
             let asset = SampleAsset::load(&path)?;
+            Self::map_loaded_sample(&mut params, &asset, bpm);
             let engine = Sampler::prepare(asset.clone(), params.clone())?;
             Ok::<_, String>((asset, engine, params))
         });
@@ -167,6 +171,7 @@ impl DawApp {
             let result = work.await;
             let _ = this.update(cx, |this, cx| {
                 this.sampler_ui.busy = false;
+                this.sampler_ui.replacing = None;
                 this.sampler_ui.task = None;
                 if !this
                     .tracks
@@ -194,6 +199,28 @@ impl DawApp {
                             // snapshot taken when the file was dropped.
                             let mut current = target.params.clone();
                             Self::set_loaded_range(&mut current, root);
+                            if let (Some(map), Some(ready)) = (&mut current.chop, params.chop) {
+                                // Keep the new source's analysis but honor live performance switches.
+                                let (page, gate, snap, playback, key, pitched, retrig) = (
+                                    map.page,
+                                    map.gate,
+                                    map.snap,
+                                    map.playback,
+                                    map.first_key,
+                                    map.shot_keytrack,
+                                    map.retrig,
+                                );
+                                *map = ready;
+                                (
+                                    map.page,
+                                    map.gate,
+                                    map.snap,
+                                    map.playback,
+                                    map.first_key,
+                                    map.shot_keytrack,
+                                    map.retrig,
+                                ) = (page, gate, snap, playback, key, pitched, retrig);
+                            }
                             let changed = current.region_config() != params.region_config();
                             target.params = current;
                             if changed {

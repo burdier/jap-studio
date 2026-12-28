@@ -11,6 +11,7 @@ use elevate::devices::sampler::{
     LOOP_START, LOOP_XFADE, PAN, PITCH_DECAY, PITCH_ENV, PlayMode, RELEASE, RESONANCE, ROOT, START,
     SUSTAIN, TUNE, VEL_FILTER, VEL_VOLUME, VOICES,
 };
+use elevate::musical::keyboard::{KeyboardLayout, is_black};
 use gpui::{Context, IntoElement, MouseButton, canvas, div, prelude::*, px, rgb, rgba};
 use std::rc::Rc;
 
@@ -64,18 +65,49 @@ impl DawApp {
                         .child(div().text_color(rgb(ds.muted)).child("or use Load sample…")),
                 )
             });
+        let slice_layout = params.slices().map(|map| {
+            let first = map.first_key;
+            let last = first + params.active_cuts().count() as u8;
+            // A black key sits on its preceding white key, even for a custom map.
+            KeyboardLayout::new(first - u8::from(is_black(first)), last)
+        });
         let press: NotePress = Rc::new(cx.listener(|this, note: &u8, _, cx| {
-            this.press_sampler_key(*note, 100);
+            if let Some(map) = this.sampler.params.slices() {
+                if let Some(index) = note.checked_sub(map.first_key) {
+                    this.play_chop(usize::from(index));
+                }
+            } else {
+                this.press_sampler_key(*note, 100);
+            }
             cx.notify();
         }));
         let keyboard = midi_keyboard(
-            self.instrument.layout(),
+            slice_layout
+                .as_ref()
+                .unwrap_or_else(|| self.instrument.layout()),
             ds,
             &|note| self.sampler.held(note),
             press,
         );
+        let keyboard = if let Some(layout) = slice_layout {
+            div()
+                .id("hay-chop-keyboard")
+                .flex_1()
+                .min_w_0()
+                .overflow_x_scroll()
+                .child(
+                    div()
+                        .size_full()
+                        .min_w(px(layout.keys().len() as f32 * 24.))
+                        .flex()
+                        .child(keyboard),
+                )
+                .into_any_element()
+        } else {
+            keyboard.into_any_element()
+        };
         let body = if params.chop.is_some() {
-            self.chop_view(wave.into_any_element(), keyboard.into_any_element(), cx)
+            self.chop_view(wave.into_any_element(), keyboard, cx)
                 .into_any_element()
         } else {
             let modes = div()
@@ -252,6 +284,9 @@ impl DawApp {
         let drop_hover = self.sampler_ui.drop_hover;
         div()
             .id("hay-sampler")
+            .when(params.chop.is_some() && self.instrument_detached(), |el| {
+                el.h_full()
+            })
             .relative()
             .flex_1()
             .min_h_0()

@@ -2,10 +2,12 @@
 use super::{WaveDrag, WaveHandle};
 use crate::{audio::PEAK_FRAMES, ui::DawApp};
 use elevate::devices::sampler::{
-    ATTACK, DECAY, END, GAIN, LOOP_END, LOOP_START, PARAMS, ROOT, START, SUSTAIN,
+    ATTACK, DECAY, END, FADE_IN, FADE_OUT, GAIN, LOOP_END, LOOP_START, PARAMS, ROOT, START,
+    SUSTAIN, TUNE,
+    chop::{FIRST_KEY, LIMIT, Page, SliceBy},
 };
 use gpui::{
-    Bounds, Context, IntoElement, MouseButton, Pixels, Point, ScrollDelta, canvas,
+    Bounds, Context, IntoElement, MouseButton, PathBuilder, Pixels, Point, canvas,
     component::tooltip::Tooltip, div, fill, point, prelude::*, px, rgb, rgba, size,
 };
 use std::{cell::Cell, rc::Rc};
@@ -44,12 +46,18 @@ impl DawApp {
                 cx.notify();
             }
             WaveHandle::SlideRange => {
-                let span = (drag.initial_end - drag.initial_start).max(0.2);
+                let span = (drag.initial_end - drag.initial_start).clamp(0.1, 100.);
                 let delta = pct - drag.anchor_pct;
                 let new_start = (drag.initial_start + delta).clamp(0.0, 100.0 - span);
                 let new_end = (new_start + span).min(100.0);
-                self.sampler.params.set(START, new_start);
-                self.sampler.params.set(END, new_end);
+                // Expand toward the destination first, including fast drags past the old range.
+                if new_start > self.sampler.params.get(START) {
+                    self.sampler.params.set(END, new_end);
+                    self.sampler.params.set(START, new_start);
+                } else {
+                    self.sampler.params.set(START, new_start);
+                    self.sampler.params.set(END, new_end);
+                }
                 self.track_revision = self.track_revision.wrapping_add(1);
                 self.status_message =
                     format!("Range: {new_start:.1}% — {new_end:.1}% (release to apply)");
@@ -114,7 +122,17 @@ impl DawApp {
         let paint_bounds = bounds_cell.clone();
         let hover_bounds = bounds_cell.clone();
         let remove_bounds = bounds_cell.clone();
-        let held = std::array::from_fn::<_, 32, _>(|i| self.sampler.held(48 + i as u8));
+        let first = self
+            .sampler
+            .params
+            .slices()
+            .map_or(FIRST_KEY, |c| c.first_key);
+        let held = std::array::from_fn::<_, LIMIT, _>(|i| self.sampler.held(first + i as u8));
+        let selected_pad = self
+            .sampler_ui
+            .drums
+            .pad
+            .min(self.sampler.params.active_cuts().count());
         let scroll_bounds = bounds_cell.clone();
         let asset = self.sampler.asset.clone();
         let params = self.sampler.params.clone();
@@ -260,7 +278,7 @@ impl DawApp {
                             .child(self.wave_tool_btn(
                                 "sampler-zoom-out",
                                 "−",
-                                "Zoom out waveform (or mouse wheel)",
+                                "Zoom out waveform (Ctrl + wheel)",
                                 ds.muted,
                                 cx,
                                 |this, _| this.zoom_sampler_wave(1.6, None),
@@ -268,7 +286,7 @@ impl DawApp {
                             .child(self.wave_tool_btn(
                                 "sampler-zoom-in",
                                 "+",
-                                "Zoom in waveform (or mouse wheel)",
+                                "Zoom in waveform (Ctrl + wheel)",
                                 ds.muted,
                                 cx,
                                 |this, _| this.zoom_sampler_wave(0.6, None),
@@ -319,15 +337,23 @@ impl DawApp {
                         };
                         let width = f32::from(bounds.size.width).max(1.0);
                         let height = f32::from(bounds.size.height).max(1.0);
+                        if width < 10. || height < 10. {
+                            return;
+                        }
                         let mid = height * 0.5;
                         let span_pct = (v1 - v0).max(0.1);
                         let x_px = |pct: f32| ((pct - v0) / span_pct) * width;
                         let paint =
                             |win: &mut gpui::Window, x: f32, y: f32, w: f32, h: f32, col: u32| {
+                                let w = (x + w).min(width) - x.max(0.);
+                                let h = (y + h).min(height) - y.max(0.);
                                 if w > 0.0 && h > 0.0 {
                                     win.paint_quad(fill(
                                         Bounds::new(
-                                            point(bounds.left() + px(x), bounds.top() + px(y)),
+                                            point(
+                                                bounds.left() + px(x.max(0.)),
+                                                bounds.top() + px(y.max(0.)),
+                                            ),
                                             size(px(w), px(h)),
                                         ),
                                         rgba(col),
@@ -365,9 +391,9 @@ impl DawApp {
                         paint(window, 0.0, mid, width, 1.0, (ds.cyan << 8) | 0x44);
 
                         // Highlighted Loop band
-                        if params.looped {
-                            let lx0 = x_px(params.get(LOOP_START)).clamp(0.0, width);
-                            let lx1 = x_px(params.get(LOOP_END)).clamp(0.0, width);
+                        if params.loop_active() {
+                            let lx0 = x_px(params.loop_window().0).clamp(0.0, width);
+                            let lx1 = x_px(params.loop_window().1).clamp(0.0, width);
                             if lx1 > lx0 {
                                 paint(window, lx0, 0.0, lx1 - lx0, height, (ds.cyan << 8) | 0x1a);
                             }
@@ -450,9 +476,13 @@ impl DawApp {
                         }
 
                         // Visual Attack / Decay / Sustain envelope over the [START, END] range
-                        let sx0 = x_px(params.get(START));
-                        let sx1 = x_px(params.get(END));
-                        if duration_sec > 0.001 && sx1 > sx0 + 2.0 {
+                        let (window_start, window_end) = params.play_window();
+                        let sx0 = x_px(window_start);
+                        let sx1 = x_px(window_end);
+                        if duration_sec > 0.001
+                            && sx1 > sx0 + 2.0
+                            && params.chop.is_none_or(|c| c.page == Page::Classic)
+                        {
                             let px_per_sec = width / (span_sec.max(0.001) as f32);
                             let atk_x = (sx0 + (params.get(ATTACK) / 1000.0) * px_per_sec).min(sx1);
                             let dec_x =
@@ -495,8 +525,8 @@ impl DawApp {
                         let markers: [(f32, u32, bool); 4] = [
                             (params.get(START), ds.text, true),
                             (params.get(END), ds.text, true),
-                            (params.get(LOOP_START), ds.cyan, params.looped),
-                            (params.get(LOOP_END), ds.cyan, params.looped),
+                            (params.loop_window().0, ds.cyan, params.loop_active()),
+                            (params.loop_window().1, ds.cyan, params.loop_active()),
                         ];
                         for (idx, (pct, color, visible)) in markers.into_iter().enumerate() {
                             if !visible {
@@ -519,12 +549,12 @@ impl DawApp {
                             );
                         }
 
-                        if params.slices().is_some() {
+                        if let Some(map) = params.slices() {
                             let mut left = x_px(params.get(START)).clamp(0., width);
-                            for (index, pct) in params
+                            let mut manual = false;
+                            for (index, (mark, pct)) in params
                                 .active_cuts()
-                                .map(|(_, x)| x)
-                                .chain([params.get(END)])
+                                .chain([(LIMIT, params.get(END))])
                                 .enumerate()
                             {
                                 let right = x_px(pct).clamp(0., width);
@@ -540,11 +570,76 @@ impl DawApp {
                                     );
                                     paint(window, left, 0., right - left, 3., (col << 8) | 0xcd);
                                     if index > 0 && left > 0. {
-                                        paint(window, left, 0., 1.5, height, (col << 8) | 0xee);
-                                        paint(window, left, 0., 6., 9., (col << 8) | 0xff);
+                                        let marker = if manual { ds.text } else { ds.cyan };
+                                        paint(window, left, 0., 1.5, height, (marker << 8) | 0xee);
+                                        paint(window, left, 0., 6., 9., (marker << 8) | 0xff);
                                     }
                                 }
+                                manual = map.is_manual(mark);
                                 left = right;
+                            }
+                        }
+                        // One path per waveform. Display the root pitch and tuned sample
+                        // speed. A Gate release starts at key-up, not at the end flag.
+                        if let Some(c) = params.chop.filter(|c| c.page != Page::Classic) {
+                            let pace = (params.get(TUNE) / 12.).exp2() * width
+                                / (span_sec as f32 * 1000.).max(0.001);
+                            let attack = params.get(FADE_IN) * pace;
+                            let release = if c.gate {
+                                0.
+                            } else {
+                                params.get(FADE_OUT) * pace
+                            };
+                            if attack.max(release) >= 1. {
+                                let mut path = PathBuilder::stroke(px(1.4));
+                                let mut drawn = false;
+                                let mut ramp = |x: f32, dx: f32, stop: f32| {
+                                    if dx.abs() < 1. {
+                                        return;
+                                    }
+                                    let point_at = |p: f32| {
+                                        let level = (p - x) / dx;
+                                        point(
+                                            bounds.left() + px(p),
+                                            bounds.top() + px(mid - level * (mid - 4.)),
+                                        )
+                                    };
+                                    let a = x.clamp(0., width);
+                                    let b =
+                                        (x + dx).clamp(x.min(stop), x.max(stop)).clamp(0., width);
+                                    if (a - b).abs() >= 0.5 {
+                                        path.move_to(point_at(a));
+                                        path.line_to(point_at(b));
+                                        drawn = true;
+                                    }
+                                };
+                                let mut left = sx0;
+                                for (i, right) in params
+                                    .active_cuts()
+                                    .map(|(_, v)| x_px(v))
+                                    .chain([sx1])
+                                    .enumerate()
+                                {
+                                    if !c.is_thru() || i == selected_pad {
+                                        let (a, b) = match (params.reverse, c.is_thru()) {
+                                            (true, true) => (right, sx0),
+                                            (true, false) => (right, left),
+                                            (false, true) => (left, sx1),
+                                            (false, false) => (left, right),
+                                        };
+                                        let scale = if c.gate {
+                                            (b - a).signum()
+                                        } else {
+                                            (b - a) / (attack + release).max((b - a).abs())
+                                        };
+                                        ramp(a, attack * scale, b);
+                                        ramp(b, -release * scale, a);
+                                    }
+                                    left = right;
+                                }
+                                if drawn && let Ok(path) = path.build() {
+                                    window.paint_path(path, rgba((ds.success << 8) | 0xf5));
+                                }
                             }
                         }
                         // Hover crosshair
@@ -561,6 +656,9 @@ impl DawApp {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, event: &gpui::MouseDownEvent, _, cx| {
+                    if this.sampler_ui.replacing == Some(this.active_sampler_id) {
+                        return;
+                    }
                     let Some(bounds) = bounds_cell.get() else {
                         return;
                     };
@@ -571,9 +669,8 @@ impl DawApp {
                     let pct = v0 + frac * (v1 - v0);
                     let start = this.sampler.params.get(START);
                     let end = this.sampler.params.get(END);
-                    let ls = this.sampler.params.get(LOOP_START);
-                    let le = this.sampler.params.get(LOOP_END);
-                    let looped = this.sampler.params.looped;
+                    let (ls, le) = this.sampler.params.loop_window();
+                    let looped = this.sampler.params.loop_active();
                     let rel_y = f32::from(event.position.y - bounds.top())
                         / f32::from(bounds.size.height).max(1.0);
 
@@ -582,10 +679,25 @@ impl DawApp {
                         .sampler
                         .params
                         .active_cuts()
-                        .find(|(_, v)| (*v - pct).abs() < tolerance);
+                        .filter(|(_, v)| (*v - pct).abs() < tolerance)
+                        .min_by(|(_, a), (_, b)| (a - pct).abs().total_cmp(&(b - pct).abs()));
                     let handle = if event.modifiers.shift && pct >= start && pct <= end {
                         WaveHandle::SlideRange
                     } else if let Some((i, _)) = cut {
+                        let c = this.sampler.params.chop.as_mut().unwrap();
+                        if event.click_count >= 2
+                            || event.modifiers.alt && c.by == SliceBy::Transient
+                        {
+                            if event.click_count >= 2 {
+                                c.remove(i);
+                            } else {
+                                c.toggle_manual(i);
+                            }
+                            this.sampler_ui.wave_drag = None;
+                            this.apply_chop(cx);
+                            cx.stop_propagation();
+                            return;
+                        }
                         WaveHandle::Cut(i)
                     } else if this.sampler.params.slices().is_some()
                         && pct > start + tolerance
@@ -596,7 +708,7 @@ impl DawApp {
                                 this.apply_chop(cx);
                             } else {
                                 this.status_message =
-                                    "Up to 32 slices · remove a marker first".into();
+                                    format!("Up to {LIMIT} slices · remove a marker first");
                             }
                         } else {
                             let index = this
@@ -677,23 +789,41 @@ impl DawApp {
                 }),
             )
             .on_scroll(cx.listener(move |this, ev: &gpui::ScrollEvent, _, cx| {
-                let dy = match ev.delta {
-                    ScrollDelta::Lines(p) => p.y,
-                    ScrollDelta::Pixels(p) => f32::from(p.y) / 24.0,
+                let Some(bounds) = scroll_bounds.get() else {
+                    return;
                 };
-                if dy.abs() > 0.01 {
-                    let anchor = scroll_bounds.get().map(|bounds| {
-                        let (v0, v1) = this.sampler_ui.visible_range();
-                        let frac = (f32::from(ev.position.x - bounds.left())
-                            / f32::from(bounds.size.width).max(1.0))
-                        .clamp(0.0, 1.0);
-                        v0 + frac * (v1 - v0)
-                    });
-                    let factor = if dy > 0.0 { 0.70 } else { 1.42 };
-                    this.zoom_sampler_wave(factor, anchor);
-                    cx.stop_propagation();
-                    cx.notify();
+                let delta = ev.delta.pixel_delta(px(24.));
+                let (dx, dy) = (f32::from(delta.x), f32::from(delta.y));
+                let (v0, v1) = this.sampler_ui.visible_range();
+                let width = f32::from(bounds.size.width).max(1.);
+                let frac = (f32::from(ev.position.x - bounds.left()) / width).clamp(0., 1.);
+                let zoom_key = ev.modifiers.control || ev.modifiers.platform;
+                // The instrument dock itself must remain scrollable over the wave.
+                if this.sampler.params.chop.is_some()
+                    && !zoom_key
+                    && !ev.modifiers.shift
+                    && dx.abs() <= dy.abs()
+                {
+                    return;
                 }
+                if !zoom_key && (ev.modifiers.shift || dx.abs() > dy.abs()) {
+                    if v1 - v0 >= 100. {
+                        return;
+                    }
+                    let scroll = if dx.abs() > dy.abs() { dx } else { dy };
+                    let span = v1 - v0;
+                    let left = (v0 - scroll * span / width).clamp(0., 100. - span);
+                    this.sampler_ui.wave_zoom = Some((left, left + span));
+                } else if dy.abs() > 0.01 {
+                    let factor = 0.70_f32.powf((dy / 24.).clamp(-3., 3.));
+                    this.zoom_sampler_wave(factor, Some(v0 + frac * (v1 - v0)));
+                } else {
+                    return;
+                }
+                let (left, right) = this.sampler_ui.visible_range();
+                this.sampler_ui.wave_hover = Some(left + frac * (right - left));
+                cx.stop_propagation();
+                cx.notify();
             }));
 
         div()

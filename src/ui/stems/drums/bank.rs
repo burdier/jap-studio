@@ -7,7 +7,7 @@ use crate::{
 use elevate::{
     StereoFrame,
     devices::sampler::{
-        ATTACK, RELEASE, SamplerParams, VEL_VOLUME,
+        FADE_IN, FADE_OUT, SamplerParams, VEL_VOLUME,
         chop::{FIRST_KEY, LIMIT},
     },
     musical::{
@@ -133,8 +133,8 @@ pub(super) fn build(
     if params.active_cuts().count() != cuts.len() {
         return Err("Drum pad boundaries are too close to represent".into());
     }
-    params.set(ATTACK, 0.);
-    params.set(RELEASE, 2.);
+    params.set(FADE_IN, 0.);
+    params.set(FADE_OUT, 2.);
     params.set(VEL_VOLUME, 100.);
     let mut pattern = Pattern::new(Tick(length)).map_err(|e| e.to_string())?;
     for (i, hit) in hits.iter().enumerate() {

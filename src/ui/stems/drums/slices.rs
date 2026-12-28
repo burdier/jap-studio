@@ -2,10 +2,7 @@
 //! the sample, re-slicing it, or replacing clips already on the track.
 use crate::{audio::sampler::chop_bounds, ui::DawApp};
 use elevate::{
-    devices::sampler::{
-        TUNE,
-        chop::{FIRST_KEY, LIMIT},
-    },
+    devices::sampler::{TUNE, chop::LIMIT},
     musical::{
         clip::MidiClip,
         model::{InstrumentId, Pattern},
@@ -19,9 +16,14 @@ fn slice_pattern(
     rate: u32,
     tempo: Tempo,
     semitones: f32,
+    first_key: u8,
     id: InstrumentId,
 ) -> Result<Pattern, String> {
-    if !(2..=LIMIT + 1).contains(&edges.len()) || rate == 0 || !semitones.is_finite() {
+    if !(2..=LIMIT + 1).contains(&edges.len())
+        || usize::from(first_key) + edges.len() - 1 > 128
+        || rate == 0
+        || !semitones.is_finite()
+    {
         return Err("Invalid Hay Chop slice map".into());
     }
     let speed = 2_f64.powf(f64::from(semitones) / 12.);
@@ -38,7 +40,7 @@ fn slice_pattern(
         }
         // Existing samples retain their own dynamics at full SFZ velocity.
         pattern
-            .add_note(id, Tick(start), Tick(end - start), FIRST_KEY + i as u8, 127)
+            .add_note(id, Tick(start), Tick(end - start), first_key + i as u8, 127)
             .map_err(|e| e.to_string())?;
     }
     Ok(pattern)
@@ -75,7 +77,7 @@ impl DawApp {
             return Err("Choose an editable Hay Chop track".into());
         }
         let params = &self.sampler.params;
-        params.slices().ok_or("Select Slice in Hay Chop")?;
+        let slice = params.slices().ok_or("Select Slice in Hay Chop")?;
         let asset = self
             .sampler
             .asset
@@ -87,6 +89,7 @@ impl DawApp {
             asset.file.sample_rate,
             self.timeline.tempo,
             params.get(TUNE),
+            slice.first_key,
             self.active_sampler_id,
         )?;
         let start = self.timeline.edit_beat();
@@ -112,8 +115,15 @@ mod tests {
     #[test]
     fn trimmed_slice_map_is_relative_to_trim_and_follows_tuning() {
         let id = InstrumentId(5);
-        let pattern =
-            slice_pattern(&[12_000, 24_000, 60_000], 48_000, Tempo::default(), 12., id).unwrap();
+        let pattern = slice_pattern(
+            &[12_000, 24_000, 60_000],
+            48_000,
+            Tempo::default(),
+            12.,
+            48,
+            id,
+        )
+        .unwrap();
         assert_eq!(pattern.length(), Tick(PPQ));
         let notes = pattern.notes();
         assert_eq!(notes.len(), 2);
@@ -136,7 +146,9 @@ mod tests {
     #[test]
     fn invalid_or_subtick_edges_never_produce_a_partial_clip() {
         for edges in [&[][..], &[0, 640, 641, 4096], &[32, 65536, 32000]] {
-            assert!(slice_pattern(edges, 48_000, Tempo::default(), 0., InstrumentId(1)).is_err());
+            assert!(
+                slice_pattern(edges, 48_000, Tempo::default(), 0., 36, InstrumentId(1)).is_err()
+            );
         }
     }
 }

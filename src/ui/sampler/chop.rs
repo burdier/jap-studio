@@ -1,14 +1,15 @@
 //! Hay Chop operations. A separate instance uses the existing sampler player,
 //! controller and snapshot, so live playing, projects and bounces share the map.
 use crate::{
-    audio::{sample_warp, sampler::SfizzEngine},
+    audio::sampler::{SfizzEngine, transient_cuts},
     instruments::sampler::{SampleAsset, Sampler},
     ui::DawApp,
 };
 use elevate::{
+    devices::filter::FilterMode,
     devices::sampler::{
         END, START, SamplerParams,
-        chop::{FIRST_KEY, LIMIT, Page},
+        chop::{LIMIT, Page, Playback},
     },
     musical::{model::InstrumentId, track::TrackEdit},
 };
@@ -21,9 +22,16 @@ pub(super) enum Action {
     Loop,
     Snap,
     Reverse,
+    Playback(Playback),
+    FirstPad(u8),
+    Retrig,
+    Keytrack,
+    Filter,
+    FilterMode(FilterMode),
     Regions(usize),
-    Beats(f64),
-    Hits,
+    Beats(f32),
+    Hits(u8),
+    Manual,
     Clear,
     Full,
 }
@@ -91,7 +99,7 @@ impl DawApp {
         );
         let work = cx.background_spawn(async move {
             let asset = SampleAsset::load(&path)?;
-            let params = SamplerParams::new_chop();
+            let params = SamplerParams::chop_instrument();
             let engine = Sampler::prepare(asset.clone(), params.clone())?;
             Ok::<_, String>((asset, params, engine))
         });
@@ -158,8 +166,12 @@ impl DawApp {
     }
 
     pub(super) fn play_chop(&mut self, index: usize) {
+        let p = &self.sampler.params;
+        let Some(c) = p.slices().filter(|_| index <= p.active_cuts().count()) else {
+            return;
+        };
+        let key = c.first_key + index as u8;
         self.select_drum_pad(index);
-        let key = FIRST_KEY + index as u8;
         self.press_sampler_key(key, 110);
     }
     pub(super) fn apply_chop(&mut self, cx: &mut Context<Self>) {
@@ -170,6 +182,21 @@ impl DawApp {
     }
     pub(super) fn chop_action(&mut self, action: Action, cx: &mut Context<Self>) {
         use Action::*;
+        if self.sampler_ui.replacing == Some(self.active_sampler_id)
+            && matches!(
+                action,
+                Clear | Manual | Regions(_) | Beats(_) | Hits(_) | Full
+            )
+        {
+            self.status_message = "Loading a new sample · edit its slices when ready".into();
+            cx.notify();
+            return;
+        }
+        if matches!(action, Clear | Manual | Regions(_) | Beats(_) | Full) {
+            self.sampler_ui
+                .chop_analysis
+                .remove(&self.active_sampler_id);
+        }
         let p = &mut self.sampler.params;
         let (start, end) = (p.get(START), p.get(END));
         let Some(c) = p.chop.as_mut() else {
@@ -180,87 +207,119 @@ impl DawApp {
             Page(page) => c.select_page(page),
             Gate(g) if g == c.gate => return,
             Gate(g) => c.gate = g,
+            Playback(playback) if c.playback == playback => return,
+            Playback(playback) => c.playback = playback,
+            FirstPad(key) => c.first_key = key.min(128 - LIMIT as u8),
+            Retrig => c.retrig = !c.retrig,
+            Keytrack => c.shot_keytrack = !c.shot_keytrack,
+            Filter => p.filter = !p.filter,
+            FilterMode(mode) => p.filter_mode = mode,
             Snap => c.snap = !c.snap,
             Loop => p.looped = !p.looped,
             Reverse => p.reverse = !p.reverse,
             Full => {
                 p.set(START, 0.);
                 p.set(END, 100.);
+                if p.chop
+                    .is_some_and(|c| c.page == elevate::devices::sampler::chop::Page::Classic)
+                {
+                    p.set(elevate::devices::sampler::CLASSIC_START, 0.);
+                    p.set(elevate::devices::sampler::CLASSIC_LENGTH, 100.);
+                }
                 self.sampler_ui.wave_zoom = None;
             }
             Clear => c.replace([]),
-            Regions(n) => c.replace((1..n).map(|i| start + (end - start) * i as f32 / n as f32)),
+            Manual => c.select_manual(),
+            Regions(n) => c.replace_regions(start, end, n),
             Beats(beats) => {
                 let Some(asset) = &self.sampler.asset else {
+                    self.status_message = "Load a sample to slice by beat".into();
+                    cx.notify();
                     return;
                 };
-                let step =
-                    (beats * 60. / self.timeline.tempo.bpm() / asset.file.duration() * 100.) as f32;
-                if (end - start) > LIMIT as f32 * step + 0.0001 {
+                let step = (beats as f64 * 60. / self.timeline.tempo.bpm() / asset.file.duration()
+                    * 100.) as f32;
+                if !c.replace_beats(start, end, step) {
                     self.status_message =
-                        "More than 32 slices · trim the range or pick a longer beat".into();
+                        format!("Over {LIMIT} slices · choose a longer division or trim the range");
                     cx.notify();
                     return;
                 }
-                c.replace(
-                    (1..LIMIT)
-                        .map(|i| start + step * i as f32)
-                        .take_while(|v| *v < end - 0.0001),
-                );
+                c.division = beats;
             }
-            Hits => {
-                if self.sampler_ui.busy {
-                    return;
-                }
-                let Some(asset) = self.sampler.asset.clone() else {
-                    return;
-                };
-                let owner = self.active_sampler_id;
-                let params = self.sampler.params.clone();
-                self.sampler_ui.busy = true;
-                let work = cx.background_spawn(async move {
-                    let data = &asset.file.frames;
-                    let n = data.len();
-                    let a = ((n as f64 * start as f64 / 100.) as usize).min(n - 1);
-                    let b = ((n as f64 * end as f64 / 100.) as usize).clamp(a + 1, n);
-                    let rate = asset.file.sample_rate;
-                    let cuts = sample_warp::detect_transients(&data[a..b], rate);
-                    if cuts.len() > LIMIT + 1 {
-                        sample_warp::slice_ranges(data, rate, a, b, LIMIT, true)
-                            .into_iter()
-                            .skip(1)
-                            .map(|r| r.0)
-                            .collect::<Vec<_>>()
-                    } else {
-                        cuts.into_iter()
-                            .filter(|&i| i > 0 && i < b - a)
-                            .map(|i| ((a + i) as f64 * 100. / n as f64) as f32)
-                            .collect()
-                    }
-                });
-                self.sampler_ui.task = Some(cx.spawn(async move |this, cx| {
-                    let cuts = work.await;
-                    let _ = this.update(cx, |this, cx| {
-                        this.sampler_ui.task = None;
-                        this.sampler_ui.busy = false;
-                        if owner == this.active_sampler_id && this.sampler.params == params {
-                            if cuts.is_empty() {
-                                this.status_message =
-                                    "No distinct hits found · try Regions or double-click to cut"
-                                        .into();
-                            } else {
-                                this.sampler.params.chop.as_mut().unwrap().replace(cuts);
-                                this.apply_chop(cx);
-                            }
-                        }
-                        this.prepare_next_sampler(cx);
-                        cx.notify();
-                    });
-                }));
-                cx.notify();
-                return;
-            }
+            Hits(sensitivity) => return self.analyze_chop(sensitivity, cx),
         }
         self.apply_chop(cx);
+    }
+
+    /// Keep playing the previous map while the worker computes the new one. A
+    /// late analysis must never replace a new sample, range or hand-edited cut.
+    fn analyze_chop(&mut self, sensitivity: u8, cx: &mut Context<Self>) {
+        let id = self.active_sampler_id;
+        let Some(asset) = self.sampler.asset.clone() else {
+            self.status_message = "Load a sample to detect transients".into();
+            cx.notify();
+            return;
+        };
+        let mut params = self.sampler.params.clone();
+        let Some(original) = params.slices().copied() else {
+            return;
+        };
+        if self
+            .sampler_ui
+            .chop_analysis
+            .get(&id)
+            .is_some_and(|(s, _)| *s == sensitivity)
+        {
+            return;
+        }
+        let (start, end) = (params.get(START), params.get(END));
+        params.chop.as_mut().unwrap().sensitivity = sensitivity;
+        let worker = cx.background_executor().clone();
+        let task = cx.spawn(async move |this, cx| {
+            worker.timer(std::time::Duration::from_millis(85)).await;
+            let audio = asset.clone();
+            let cuts = worker
+                .spawn(async move { transient_cuts(&audio, &params) })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                this.sampler_ui.chop_analysis.remove(&id);
+                cx.notify();
+                let sampler = if id == this.active_sampler_id {
+                    &mut this.sampler
+                } else if let Some(inactive) = this.sampler_instances.get_mut(&id) {
+                    inactive
+                } else {
+                    return;
+                };
+                let p = &mut sampler.params;
+                if !sampler
+                    .asset
+                    .as_ref()
+                    .is_some_and(|source| Arc::ptr_eq(source, &asset))
+                    || (p.get(START), p.get(END)) != (start, end)
+                {
+                    return;
+                }
+                let Some(c) = p.chop.as_mut() else { return };
+                if c.by != original.by
+                    || !c.positions().eq(original.positions())
+                    || c.positions()
+                        .enumerate()
+                        .any(|(i, _)| c.is_manual(i) != original.is_manual(i))
+                {
+                    return;
+                }
+                c.sensitivity = sensitivity;
+                c.replace_transients(cuts);
+                p.sync_chop();
+                this.track_revision = this.track_revision.wrapping_add(1);
+                this.prepare_sampler_id(id, cx);
+            });
+        });
+        self.sampler_ui
+            .chop_analysis
+            .insert(id, (sensitivity, task));
+        cx.notify();
     }
 }

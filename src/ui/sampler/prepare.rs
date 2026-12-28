@@ -11,11 +11,18 @@ impl DawApp {
             params.set(sampler::END, 100.);
             params.set(sampler::LOOP_START, 0.);
             params.set(sampler::LOOP_END, 100.);
-            params
-                .chop
-                .as_mut()
-                .unwrap()
-                .replace((1..8).map(|i| i as f32 * 12.5));
+            params.set(sampler::CLASSIC_START, 0.);
+            params.set(sampler::CLASSIC_LENGTH, 100.);
+            let c = params.chop.as_mut().unwrap();
+            c.legacy_envelope = false;
+            // A replacement source has its own transients. Never pin the
+            // outgoing file's hand edits, or the initial eight placeholders.
+            let by = c.by;
+            c.replace([]);
+            c.by = by;
+            if by == sampler::chop::SliceBy::Region {
+                c.replace_regions(0., 100., c.regions as usize);
+            }
         }
         if let Some((note, cents)) = root {
             params.set(sampler::ROOT, f32::from(note));
@@ -25,8 +32,54 @@ impl DawApp {
         params.sync_chop();
     }
 
+    // Worker only. The UI merges these marks with edits made while decoding.
+    pub(super) fn map_loaded_sample(
+        params: &mut SamplerParams,
+        asset: &crate::audio::sampler::SampleAsset,
+        bpm: f64,
+    ) {
+        use sampler::chop::{Page, SliceBy};
+        let Some(mut map) = params.chop else {
+            return;
+        };
+        match map.by {
+            SliceBy::Transient => {
+                let mut probe = params.clone();
+                probe.chop.as_mut().unwrap().page = Page::Slice;
+                map.replace_transients(crate::audio::sampler::transient_cuts(asset, &probe));
+            }
+            SliceBy::Beat => {
+                // A longer replacement loop may need a coarser beat grid.
+                let requested = map.division;
+                let step = 6000. / bpm / asset.file.duration();
+                let fits = std::iter::once(requested)
+                    .chain(
+                        super::chop_view::DIVISIONS
+                            .iter()
+                            .map(|&(_, beats)| beats)
+                            .filter(|&beats| beats > requested),
+                    )
+                    .find(|&beats| map.replace_beats(0., 100., (f64::from(beats) * step) as f32));
+                if let Some(beats) = fits {
+                    map.division = beats;
+                } else {
+                    map.replace_regions(0., 100., sampler::chop::LIMIT);
+                }
+            }
+            _ => {}
+        }
+        params.chop = Some(map);
+    }
+
     pub(in crate::ui) fn prepare_sampler(&mut self, cx: &mut Context<Self>) {
-        let id = self.active_sampler_id;
+        self.prepare_sampler_id(self.active_sampler_id, cx);
+    }
+
+    pub(super) fn prepare_sampler_id(
+        &mut self,
+        id: elevate::musical::model::InstrumentId,
+        cx: &mut Context<Self>,
+    ) {
         if !self.sampler_ui.pending.contains(&id) {
             self.sampler_ui.pending.push_back(id);
         }

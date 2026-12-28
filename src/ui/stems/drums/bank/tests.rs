@@ -41,17 +41,18 @@ fn stem_preserves_leading_rest_off_grid_accent_and_last_partial_beat() {
 }
 
 #[test]
-fn more_than_32_hits_share_pads_without_losing_the_last_bar() {
+fn more_hits_than_the_limit_share_pads_without_losing_the_last_bar() {
     let rate = 16_000;
-    let mut pcm = vec![[0.; 2]; rate as usize * 6];
-    for i in 0..48 {
+    let hits = LIMIT + 16;
+    let mut pcm = vec![[0.; 2]; hits * 2000];
+    for i in 0..hits {
         let hz = if i % 2 == 0 { 75. } else { 6200. };
         add_hit(&mut pcm[i * 2000..], rate, hz, 0.7);
     }
     let bank = build(&pcm, rate, 96., InstrumentId(7)).unwrap();
     let notes = bank.pattern.notes();
-    assert_eq!(notes.len(), 48);
-    assert_eq!(notes[47].start, Tick(47 * PPQ / 5));
+    assert_eq!(notes.len(), hits);
+    assert_eq!(notes[hits - 1].start, Tick((hits as i64 - 1) * PPQ / 5));
     let count = bank.params.active_cuts().count() + 1;
     assert!((2..=LIMIT).contains(&count));
     assert!(
@@ -60,7 +61,7 @@ fn more_than_32_hits_share_pads_without_losing_the_last_bar() {
             .all(|n| (FIRST_KEY..FIRST_KEY + count as u8).contains(&n.pitch))
     );
     assert_ne!(notes[0].pitch, notes[1].pitch);
-    assert_eq!(notes[1].pitch, notes[47].pitch);
+    assert_eq!(notes[1].pitch, notes[hits - 1].pitch);
 }
 
 #[test]

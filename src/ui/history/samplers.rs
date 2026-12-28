@@ -115,6 +115,16 @@ impl DawApp {
             } else {
                 continue;
             };
+            if state.source.is_empty() {
+                sampler.stop();
+                sampler.asset = None;
+                if state.id == self.active_sampler_id {
+                    self.sampler_ui.wave_zoom = None;
+                    self.sampler_ui.wave_hover = None;
+                    self.sampler_ui.drums.clear();
+                }
+                continue;
+            }
             if let Some(player) = &self.player
                 && player.has_instrument(state.id)
             {
@@ -149,7 +159,7 @@ impl DawApp {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use elevate::devices::sampler::{ATTACK, GAIN, PAN, TUNE};
+    use elevate::devices::sampler::{ATTACK, FADE_IN, FADE_OUT, GAIN, PAN, TUNE};
 
     #[test]
     fn control_edits_reuse_the_engine_but_new_slice_maps_do_not() {
@@ -157,10 +167,11 @@ mod tests {
         let mut next = old.clone();
         next.set(PAN, -30.);
         next.set(GAIN, -4.);
+        next.set(ATTACK, 3.);
         assert!(live_edit(&old, &next));
         next.chop.as_mut().unwrap().replace([8., 56.]);
         assert!(!live_edit(&old, &next));
-        for i in [ATTACK, TUNE] {
+        for i in [FADE_IN, FADE_OUT, TUNE] {
             let mut next = old.clone();
             next.set(i, 3.);
             assert!(!live_edit(&old, &next));
