@@ -70,7 +70,7 @@ impl AudioConfig {
         let device = self.device(false)?;
         let output = super::output::choose_output_config(&device, self)?;
         if self.input.is_some() {
-            super::output::choose_input_config(&self.device(true)?, self)?;
+            super::output::capture_config(&self.device(true)?, self, self.system_audio())?;
         }
         let name = device
             .description()

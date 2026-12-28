@@ -199,3 +199,42 @@ fn transparent_below_knee_and_non_selected_channels_silent() {
     write_stereo(&mut pcm, &[[0., 0.]], 4, 1);
     assert_eq!(pcm, [32768; 4]);
 }
+
+#[test]
+fn bursts_at_start_and_inside_music_cross_arbitrary_window_edges() {
+    for delay in [0, 1, 64, 127, 128, 254, 382, 489, 512, 589, 1539] {
+        let mut data = (0..delay)
+            .map(|i| [0.18 * (i as f32 * 0.1).sin(), -0.15])
+            .collect::<Vec<_>>();
+        let mut seed = 19u32;
+        data.extend((0..768).map(|_| {
+            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+            [0.1, if seed >> 31 == 0 { -0.66 } else { 0.66 }]
+        }));
+        for size in [1, 37, 127, 512] {
+            assert_eq!(
+                check(48000, &data, size),
+                Some(Fault::Noise),
+                "delay {delay}, block {size}"
+            );
+        }
+    }
+}
+#[test]
+fn gradual_hf_runaway_is_caught_but_a_brief_bright_hit_survives() {
+    let samples = (0..8192)
+        .map(|i| {
+            [
+                0.,
+                if i % 2 == 0 { 1. } else { -1. } * (i as f32 / 6000.).min(0.75),
+            ]
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(check(48000, &samples, 103), Some(Fault::Noise));
+    let mut hit = vec![[0.; 2]; 600];
+    for i in 0..210 {
+        hit.push([0., if i % 2 == 0 { 0.8 } else { -0.8 }]);
+    }
+    hit.extend([[0.; 2]; 1024]);
+    assert_eq!(check(48000, &hit, 69), None);
+}

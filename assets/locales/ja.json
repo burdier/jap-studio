@@ -1,4 +1,12 @@
 {
+  "safety.device_failed": "{route} の {name} でエラー。再読み込み前にデバイスを確認してください。",
+  "audio.probe_cancelled": "デバイステストをキャンセルしました",
+  "audio.take_limit": "WAV サイズ上限で録音を停止しました",
+  "audio.take_invalid": "破損した {n} フレームを無音にしました",
+  "audio.take_fullscale": "{n} フレームがフルスケールに達しました",
+  "audio.take_mismatch": "録音の長さまたはレートが異なります。{file} を確認してください",
+  "audio.take_orphan": "元のトラックがありません。保存先 {file}",
+  "audio.monitor_losses": "モニターのフレーム数 · 超過 {lost} · ずれ {skipped} · 欠落 {missing} · 無効 {invalid}",
   "safety.manual": "手動ミュート",
   "safety.peak": "過大なピーク",
   "safety.invalid": "無効なサンプル",

@@ -1,4 +1,12 @@
 {
+  "safety.device_failed": "{route} · {name} failed. Check the device before reloading it.",
+  "audio.probe_cancelled": "Device test cancelled",
+  "audio.take_limit": "Take stopped at the WAV size limit",
+  "audio.take_invalid": "Muted {n} damaged frames",
+  "audio.take_fullscale": "{n} frames reached full scale",
+  "audio.take_mismatch": "Take length or rate mismatch. Check {file}",
+  "audio.take_orphan": "Original track missing. Take saved at {file}",
+  "audio.monitor_losses": "Monitor frames · Overflow {lost} · Drift {skipped} · Missing {missing} · Invalid {invalid}",
   "safety.manual": "Manual mute",
   "safety.peak": "Extreme peak",
   "safety.invalid": "Invalid samples",

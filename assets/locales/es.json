@@ -1,4 +1,12 @@
 {
+  "safety.device_failed": "Falló {name} en {route}. Revisa el dispositivo antes de volver a cargarlo.",
+  "audio.probe_cancelled": "Prueba de dispositivo cancelada",
+  "audio.take_limit": "La toma alcanzó el límite de tamaño de WAV",
+  "audio.take_invalid": "Se silenciaron {n} cuadros dañados",
+  "audio.take_fullscale": "{n} cuadros alcanzaron 0 dBFS o más",
+  "audio.take_mismatch": "La duración o la frecuencia de la toma cambió. Revisa {file}",
+  "audio.take_orphan": "La pista original ya no existe. Toma guardada en {file}",
+  "audio.monitor_losses": "Monitoreo en cuadros · Desbordamiento {lost} · Desfase {skipped} · Faltantes {missing} · Inválidos {invalid}",
   "safety.manual": "Corte manual",
   "safety.peak": "Pico extremo",
   "safety.invalid": "Muestras inválidas",

@@ -1,6 +1,12 @@
 //! Manual diagnostic without physical output: loads a VST3 and computes the peak of a note.
-#[path = "../src/audio/vst3/mod.rs"]
-mod vst3_host;
+#[path = "../src/audio"]
+#[allow(dead_code, unused_imports)]
+mod audio {
+    pub(crate) mod dynlib;
+    pub(crate) mod safety;
+    pub(crate) mod vst3;
+}
+use audio::vst3 as vst3_host;
 fn main() -> Result<(), String> {
     vst3_host::environment::configure()?;
     if vst3_host::scan::worker() {

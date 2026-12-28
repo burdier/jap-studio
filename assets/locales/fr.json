@@ -1,4 +1,12 @@
 {
+  "safety.device_failed": "Échec de {name} sur {route}. Vérifiez le périphérique avant de le recharger.",
+  "audio.probe_cancelled": "Test du périphérique annulé",
+  "audio.take_limit": "Limite de taille WAV atteinte",
+  "audio.take_invalid": "{n} trames endommagées mises en sourdine",
+  "audio.take_fullscale": "{n} trames à pleine échelle ou au-delà",
+  "audio.take_mismatch": "Durée ou fréquence incorrecte. Vérifiez {file}",
+  "audio.take_orphan": "Piste d’origine absente. Prise enregistrée dans {file}",
+  "audio.monitor_losses": "Écoute en trames · Débordement {lost} · Dérive {skipped} · Manquantes {missing} · Invalides {invalid}",
   "safety.manual": "Coupure manuelle",
   "safety.peak": "Crête extrême",
   "safety.invalid": "Échantillons invalides",

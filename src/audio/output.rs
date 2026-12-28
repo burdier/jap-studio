@@ -18,18 +18,35 @@ pub(super) fn choose_output_config(
     device: &cpal::Device,
     options: &AudioConfig,
 ) -> Result<StreamSetup, String> {
-    choose_config(device, options, false)
+    choose_config(device, options, false, 2)
 }
 pub(super) fn choose_input_config(
     device: &cpal::Device,
     options: &AudioConfig,
 ) -> Result<StreamSetup, String> {
-    choose_config(device, options, true)
+    choose_config(device, options, true, 1)
+}
+/// A mono-only device can still record mono, but never pick a mono format
+/// when a requested stereo pair is available at the configured rate.
+pub(super) fn capture_config(
+    device: &cpal::Device,
+    options: &AudioConfig,
+    stereo: bool,
+) -> Result<StreamSetup, String> {
+    if stereo {
+        match choose_config(device, options, true, 2) {
+            Ok(pair) => return Ok(pair),
+            Err(error) if options.system_audio() => return Err(error),
+            _ => {}
+        }
+    }
+    choose_input_config(device, options)
 }
 fn choose_config(
     device: &cpal::Device,
     options: &AudioConfig,
     input: bool,
+    width: u16,
 ) -> Result<StreamSetup, String> {
     let rate = match options.sample_rate {
         Some(rate) => rate,
@@ -41,14 +58,15 @@ fn choose_config(
         .map_err(|e| e.to_string())?
         .sample_rate(),
     };
+    if !(8000..=768000).contains(&rate) {
+        return Err(format!("Unsupported live sample rate: {rate} Hz"));
+    }
     let first = if input {
         options.input_channel
     } else {
         options.output_pair
     };
-    let needed = first
-        .checked_add(if input { 1 } else { 2 })
-        .ok_or("Channels out of range")?;
+    let needed = first.checked_add(width).ok_or("Channels out of range")?;
     let ranges: Vec<cpal::SupportedStreamConfigRange> = if input {
         device
             .supported_input_configs()

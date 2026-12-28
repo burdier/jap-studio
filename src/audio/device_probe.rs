@@ -1,7 +1,7 @@
 //! Input/output probe: standalone temporary stream, no files or monitoring.
 use super::{
     device::AudioConfig,
-    output::{StreamSetup, choose_input_config, choose_output_config},
+    output::{StreamSetup, capture_config, choose_output_config},
 };
 use cpal::{
     FromSample, Sample, SampleFormat, SizedSample,
@@ -13,6 +13,9 @@ use std::sync::{
 };
 #[derive(Default)]
 struct ProbeState {
+    epoch: u32,
+    armed: AtomicBool,
+    cancelled: AtomicBool,
     peak: AtomicU32,
     frames: AtomicU32,
     failed: AtomicBool,
@@ -25,14 +28,17 @@ pub(crate) struct DeviceProbe {
     pub rate: u32,
 }
 impl DeviceProbe {
-    pub fn start(config: &AudioConfig, input: bool) -> Result<Self, String> {
+    pub fn start(config: &AudioConfig, input: bool, epoch: u32) -> Result<Self, String> {
         let device = config.device(input)?;
         let setup = if input {
-            choose_input_config(&device, config)?
+            capture_config(&device, config, true)?
         } else {
             choose_output_config(&device, config)?
         };
-        let state = Arc::new(ProbeState::default());
+        let state = Arc::new(ProbeState {
+            epoch,
+            ..Default::default()
+        });
         let rate = setup.config.sample_rate;
         let stream = match setup.format {
             SampleFormat::F32 => build::<f32>(&device, setup, input, state.clone()),
@@ -49,6 +55,14 @@ impl DeviceProbe {
             rate,
         })
     }
+    /// The stream starts silent. Only a still-visible dialog can authorize the tone.
+    pub fn arm(&self) {
+        self.state.armed.store(true, Ordering::Release);
+    }
+    pub fn cancelled(&self) -> bool {
+        self.state.cancelled.load(Ordering::Acquire)
+    }
+
     pub fn level(&self) -> f32 {
         f32::from_bits(self.state.peak.load(Ordering::Relaxed)).clamp(0., 1.)
     }
@@ -59,9 +73,33 @@ impl DeviceProbe {
         self.state.failed.load(Ordering::Relaxed)
     }
     pub fn finished(&self) -> bool {
-        self.state.finished.load(Ordering::Relaxed)
+        self.state.finished.load(Ordering::Acquire)
     }
 }
+fn input_peak<T: Sample>(data: &[T], channels: usize, first: usize) -> Option<f32>
+where
+    f32: FromSample<T>,
+{
+    if channels == 0 || first >= channels || !data.len().is_multiple_of(channels) {
+        return None;
+    }
+    let mut peak = 0.0_f32;
+    for frame in data.chunks_exact(channels) {
+        for &x in frame[first..].iter().take(2) {
+            let value = f32::from_sample(x);
+            if !value.is_finite() || value.abs() >= 8. {
+                return None;
+            }
+            peak = peak.max(value.abs());
+        }
+    }
+    Some(peak)
+}
+
+fn probe_allowed(gate: &super::safety::Cutout, epoch: u32) -> bool {
+    !super::safety::Cutout::muted(epoch) && gate.state() == epoch
+}
+
 fn build<T>(
     device: &cpal::Device,
     setup: StreamSetup,
@@ -79,10 +117,11 @@ where
         device.build_input_stream(
             setup.config,
             move |data: &[T], _: &cpal::InputCallbackInfo| {
-                let mut peak = 0.0_f32;
-                for frame in data.chunks_exact(channels) {
-                    peak = peak.max(f32::from_sample(frame[first]).abs());
-                }
+                let Some(peak) = input_peak(data, channels, first) else {
+                    state.failed.store(true, Ordering::Release);
+                    state.peak.store(0, Ordering::Relaxed);
+                    return;
+                };
                 state.peak.store(peak.to_bits(), Ordering::Relaxed);
                 state
                     .frames
@@ -97,14 +136,21 @@ where
         )
     } else {
         let rate = f64::from(setup.config.sample_rate);
+        let epoch = state.epoch;
         let mut position = 0_u64;
         let length = (rate * 2.) as u64;
         device.build_output_stream(
             setup.config,
             move |data: &mut [T], _: &cpal::OutputCallbackInfo| {
                 data.fill(T::from_sample(0.));
-                if super::safety::MONITORS.incident().is_some() {
-                    state.finished.store(true, Ordering::Relaxed);
+                if !state.armed.load(Ordering::Acquire) || state.finished.load(Ordering::Acquire) {
+                    return;
+                }
+                if !probe_allowed(&super::safety::MONITORS, epoch)
+                    || state.failed.load(Ordering::Acquire)
+                {
+                    state.cancelled.store(true, Ordering::Release);
+                    state.finished.store(true, Ordering::Release);
                     return;
                 }
                 for frame in data.chunks_exact_mut(channels) {
@@ -122,6 +168,12 @@ where
                 state
                     .frames
                     .store((data.len() / channels) as u32, Ordering::Relaxed);
+                if !probe_allowed(&super::safety::MONITORS, epoch) {
+                    data.fill(T::from_sample(0.));
+                    state.cancelled.store(true, Ordering::Release);
+                    state.finished.store(true, Ordering::Release);
+                    return;
+                }
                 state.finished.store(position >= length, Ordering::Relaxed);
             },
             move |error| {
@@ -133,4 +185,26 @@ where
         )
     }
     .map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn input_probe_observes_right_channel_and_rejects_damaged_pairs() {
+        assert_eq!(input_peak(&[0.99f32, 0., -0.75, 0.9], 4, 1), Some(0.75));
+        assert_eq!(input_peak(&[0.1f32], 1, 0), Some(0.1));
+        assert_eq!(input_peak(&[0.1f32, f32::NAN], 2, 0), None);
+        assert_eq!(input_peak(&[0.1f32], 2, 0), None);
+    }
+    #[test]
+    fn test_tone_never_resumes_after_cut_and_rearm() {
+        let gate = crate::audio::safety::Cutout::new();
+        let epoch = gate.state();
+        gate.mute();
+        assert!(!probe_allowed(&gate, gate.state()));
+        gate.rearm(gate.incident().unwrap());
+        assert!(!probe_allowed(&gate, epoch));
+        assert!(probe_allowed(&gate, gate.state()));
+    }
 }

@@ -13,6 +13,7 @@ pub(crate) mod drum_candidates;
 pub(crate) mod drums;
 pub(crate) mod dynlib;
 pub(crate) mod export;
+mod file_identity;
 pub(crate) mod fundamental;
 mod fx_gain;
 pub(crate) mod groove;

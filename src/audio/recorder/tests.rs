@@ -14,6 +14,8 @@ fn failed_recording_writer_is_reported_before_stop_and_returns_the_file_error() 
     let writer_shared = shared.clone();
     let writer = thread::spawn(move || run_wav_writer(&target, 48_000, rx, &writer_shared));
     let recorder = AudioRecorder {
+        identity: None,
+        watchdog: (0, std::time::Instant::now()),
         stream: None,
         writer: Some(writer),
         shared,
@@ -99,4 +101,94 @@ fn input_notifications_do_not_end_a_take_but_device_loss_does() {
     assert!(!shared.failed.load(Ordering::Acquire));
     shared.stream_error(DeviceNotAvailable);
     assert!(shared.failed.load(Ordering::Acquire));
+}
+
+#[test]
+fn invalid_capture_mutes_pair_and_preserves_finite_float_overs() {
+    let (mut bad, mut full) = (0, 0);
+    for x in [f32::NAN, f32::INFINITY, -9., 8.] {
+        assert_eq!(capture_pair(0.3, x, &mut bad, &mut full), [0.; 2]);
+    }
+    assert_eq!(capture_pair(-1., 1.2, &mut bad, &mut full), [-1., 1.2]);
+    assert_eq!((bad, full), (4, 1));
+}
+#[test]
+fn take_collision_does_not_touch_the_old_file() {
+    let p = std::env::temp_dir().join(format!("hay-collision-{}.wav", std::process::id()));
+    use std::io::Write;
+    std::fs::File::create_new(&p)
+        .unwrap()
+        .write_all(b"previous take")
+        .unwrap();
+    assert!(writer::open(&p, 48000).is_err());
+    assert_eq!(std::fs::read(&p).unwrap(), b"previous take");
+    std::fs::remove_file(p).unwrap();
+}
+#[test]
+fn writer_rejects_backward_indices_and_impossible_wav_gaps_without_writing_gigabytes() {
+    let p = std::env::temp_dir().join(format!("hay-index-{}.wav", std::process::id()));
+    for at in [0, writer::MAX_FRAMES, u64::MAX] {
+        let shared = RecorderShared::default();
+        shared.stop_writer.store(true, Ordering::Release);
+        let (mut tx, rx) = RingBuffer::new(2);
+        for i in [0, at] {
+            tx.push((i, [0.; 2])).unwrap();
+        }
+        assert!(run_wav_writer(&p, 48000, rx, &shared).is_err());
+        assert!(p.metadata().unwrap().len() <= 52);
+        std::fs::remove_file(&p).unwrap();
+    }
+}
+#[test]
+fn live_checkpoint_is_playable_and_append_keeps_the_first_second() {
+    let path = std::env::temp_dir().join(format!("hay-checkpoint-{}.wav", std::process::id()));
+    let shared = Arc::new(RecorderShared::default());
+    let (mut tx, rx) = RingBuffer::new(8192);
+    for at in 0..8000 {
+        tx.push((at, [0.5, -0.25])).unwrap();
+    }
+    let w_shared = shared.clone();
+    let w_path = path.clone();
+    let writer = thread::spawn(move || run_wav_writer(&w_path, 8000, rx, &w_shared));
+    let mut ready = false;
+    for _ in 0..200 {
+        if let Ok(bytes) = std::fs::read(&path)
+            && bytes.get(4..8) == Some(&64036u32.to_le_bytes()[..])
+        {
+            ready = true;
+            break;
+        }
+        thread::sleep(Duration::from_millis(5));
+    }
+    let live = AudioFile::decode(&path);
+    tx.push((8000, [0.25, 0.75])).unwrap();
+    shared.stop_writer.store(true, Ordering::Release);
+    assert_eq!(writer.join().unwrap().unwrap(), 8001);
+    assert!(ready);
+    assert_eq!(live.unwrap().frames.len(), 8000);
+    let wav = AudioFile::decode(&path).unwrap();
+    assert_eq!(wav.frames[0], [0.5, -0.25]);
+    assert_eq!(wav.frames[8000], [0.25, 0.75]);
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn capture_watchdog_counts_live_callbacks_even_during_count_in() {
+    let now = std::time::Instant::now();
+    let mut r = AudioRecorder {
+        identity: None,
+        watchdog: (0, now),
+        stream: None,
+        writer: None,
+        shared: Arc::default(),
+        path: PathBuf::new(),
+        sample_rate: 48000,
+        stereo: true,
+        device_name: String::new(),
+    };
+    r.shared.callbacks.fetch_add(1, Ordering::Relaxed);
+    assert!(!r.stalled(now + Duration::from_secs(10)));
+    assert!(!r.stalled(now + Duration::from_secs(13)));
+    assert!(r.stalled(now + Duration::from_secs(14)));
+    assert!(r.failed());
 }

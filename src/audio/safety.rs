@@ -4,6 +4,13 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 mod detector;
 pub(super) use detector::Detector;
+/// Internal float buses need room above full scale. Reject non-finite and
+/// extreme values before stateful processors, mono summing or encoding.
+#[inline]
+pub(super) fn valid_bus_sample(value: f32) -> bool {
+    value.abs() < 64.
+}
+
 pub(crate) static MONITORS: Cutout = Cutout::new();
 
 macro_rules! codes {
@@ -44,6 +51,9 @@ impl Incident {
 impl Cutout {
     pub(super) const fn new() -> Self {
         Self(AtomicU32::new(0))
+    }
+    pub(crate) fn probe_epoch(&self) -> u32 {
+        self.state()
     }
     pub(super) fn state(&self) -> u32 {
         self.0.load(Ordering::Acquire)

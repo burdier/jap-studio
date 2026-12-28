@@ -1,5 +1,6 @@
 //! Real-time audio recording on Arrangement tracks: coordinates `AudioRecorder`,
 //! metronome count-in, transport, and inserting the resulting WAV clip.
+mod monitor;
 use super::DawApp;
 use crate::audio::{
     AudioClip, AudioFile,
@@ -85,183 +86,6 @@ impl DawApp {
         );
     }
 
-    pub(in crate::ui) fn track_monitor_mode(&self, track_id: TrackId) -> MonitorMode {
-        self.input_monitor
-            .as_ref()
-            .filter(|m| m.track_id == track_id)
-            .map_or(MonitorMode::Off, |m| m.mode)
-    }
-
-    pub(in crate::ui) fn active_monitor_mode(&self) -> MonitorMode {
-        self.input_monitor
-            .as_ref()
-            .map_or(MonitorMode::Off, |m| m.mode)
-    }
-
-    pub(in crate::ui) fn input_monitor_peak(&self) -> f32 {
-        self.input_monitor
-            .as_ref()
-            .map_or(0.0, |m| m.monitor.input_peak().max(m.monitor.output_peak()))
-    }
-
-    pub(in crate::ui) fn input_monitor_latency(
-        &self,
-    ) -> Option<crate::audio::input_monitor::MonitorLatency> {
-        self.input_monitor.as_ref().map(|m| m.monitor.latency())
-    }
-
-    pub(in crate::ui) fn estimated_monitor_latency(
-        &self,
-    ) -> crate::audio::input_monitor::MonitorLatency {
-        if let Some(live) = self.input_monitor_latency() {
-            return live;
-        }
-        let rate = self.settings.audio.saved.sample_rate.unwrap_or(48_000);
-        let buf = self.settings.audio.saved.buffer_frames.unwrap_or(256);
-        let fx_pdc = self
-            .effect_rack(self.cursor_row)
-            .map_or(0, |r| r.latency_samples().min(u64::from(u32::MAX)) as u32);
-        crate::audio::input_monitor::MonitorLatency {
-            sample_rate: rate,
-            io_buffer_frames: buf.saturating_mul(2),
-            ring_frames: buf,
-            fx_pdc_frames: fx_pdc,
-        }
-    }
-
-    pub(in crate::ui) fn toggle_input_monitor(&mut self) {
-        let current = self.active_monitor_mode();
-        if current == MonitorMode::Off {
-            self.set_track_monitor_mode(None, MonitorMode::In);
-        } else {
-            self.set_track_monitor_mode(None, MonitorMode::Off);
-        }
-    }
-
-    pub(in crate::ui) fn cycle_track_monitor(&mut self, track_index: Option<usize>) {
-        let target = track_index.unwrap_or(self.cursor_row);
-        let current = self
-            .tracks
-            .get(target)
-            .map_or(MonitorMode::Off, |t| self.track_monitor_mode(t.id));
-        self.set_track_monitor_mode(Some(target), current.next());
-    }
-
-    pub(in crate::ui) fn set_track_monitor_mode(
-        &mut self,
-        track_index: Option<usize>,
-        mode: MonitorMode,
-    ) {
-        if mode == MonitorMode::Off {
-            if self.input_monitor.take().is_some() {
-                self.status_message = "🎧 Input monitoring disabled".into();
-            }
-            return;
-        }
-        if self.settings.audio.saved.system_audio() {
-            self.input_monitor = None;
-            self.status_message = self.tr("audio.loopback_hint").into();
-            return;
-        }
-        let Some(target) = self.resolve_audio_record_track(track_index) else {
-            self.status_message = "Select an audio track to monitor".into();
-            return;
-        };
-        let track_id = self.tracks[target].id;
-        let track_name = self.tracks[target].name.to_string();
-        self.sync_vst_effects();
-        let rack = self.effect_rack(target);
-        let fx_gain = self.own_track_fx_gain(target);
-        let mix = effective_mix(&self.tracks, &self.track_levels, &self.track_pans, target);
-
-        if let Some(active) = &mut self.input_monitor {
-            active.track_id = track_id;
-            active.mode = mode;
-            let device_name = active.monitor.input_device_name.clone();
-            self.sync_input_monitor();
-            let mode_txt = match mode {
-                MonitorMode::In => "IN (always active with FX)",
-                MonitorMode::Auto => "AUTO (active when Stopped / Recording)",
-                MonitorMode::Off => "OFF",
-            };
-            self.status_message =
-                format!("🎧 Monitoring {mode_txt} on \"{track_name}\" · {device_name}");
-            return;
-        }
-
-        match InputMonitor::start(
-            &self.settings.audio.saved,
-            self.audio_record_stereo,
-            rack,
-            fx_gain,
-            mix.gain,
-            mix.pan,
-        ) {
-            Ok(monitor) => {
-                let device_name = monitor.input_device_name.clone();
-                let ch_label = if self.audio_record_stereo {
-                    "Stereo"
-                } else {
-                    "Mono"
-                };
-                self.input_monitor = Some(ActiveInputMonitor {
-                    monitor,
-                    track_id,
-                    mode,
-                });
-                self.sync_input_monitor();
-                let mode_txt = match mode {
-                    MonitorMode::In => "IN (always active with FX)",
-                    MonitorMode::Auto => "AUTO (active when Stopped / Recording)",
-                    MonitorMode::Off => "OFF",
-                };
-                self.status_message = format!(
-                    "🎧 Monitoring {mode_txt} on \"{track_name}\" · {device_name} ({ch_label})"
-                );
-            }
-            Err(error) => {
-                self.status_message = format!("Input monitoring: {error}");
-            }
-        }
-    }
-
-    pub(in crate::ui) fn sync_input_monitor(&mut self) {
-        let Some(active) = &self.input_monitor else {
-            return;
-        };
-        if active.monitor.failed() {
-            self.input_monitor = None;
-            self.status_message = "Monitoring audio input disconnected".into();
-            return;
-        }
-        let Some(index) = self.tracks.iter().position(|t| t.id == active.track_id) else {
-            self.input_monitor = None;
-            return;
-        };
-        let rack = self.effect_rack(index);
-        let fx_gain = self.own_track_fx_gain(index);
-        let mix = effective_mix(&self.tracks, &self.track_levels, &self.track_pans, index);
-        let playing = self.player.is_some();
-        let recording_this = self
-            .audio_recorder
-            .as_ref()
-            .is_some_and(|r| r.track_id == active.track_id);
-        let should_hear = mix.audible
-            && match active.mode {
-                MonitorMode::Off => false,
-                MonitorMode::In => true,
-                MonitorMode::Auto => !playing || recording_this,
-            };
-        active.monitor.set_fx(rack, fx_gain);
-        active.monitor.set_mix(mix.gain, mix.pan);
-        active.monitor.set_stereo(self.audio_record_stereo);
-        active.monitor.set_active(should_hear);
-        let bpm = self.timeline.tempo.bpm() as f32;
-        for effect in self.lua_components.instances.values() {
-            effect.set_bpm(bpm);
-        }
-    }
-
     fn recordings_dir(&self) -> PathBuf {
         if let Some(project_dir) = self.project.path.as_ref().and_then(|p| p.parent()) {
             return project_dir.join("recordings");
@@ -318,6 +142,7 @@ impl DawApp {
         let track_name = track.name.to_string();
         let safe_name: String = track_name
             .chars()
+            .take(128)
             .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
             .collect();
         let stamp = SystemTime::now()
@@ -448,7 +273,7 @@ impl DawApp {
         let play_beat = self.player.as_ref().map(|p| (p.beat(), p.is_counting_in()));
         let mut finish_punch = false;
         if let Some(active) = &mut self.audio_recorder {
-            if active.recorder.failed() {
+            if active.recorder.failed() || active.recorder.stalled(std::time::Instant::now()) {
                 self.finish_audio_recording();
                 self.status_message = format!("Recording interrupted · {}", self.status_message);
                 return;
@@ -492,17 +317,35 @@ impl DawApp {
             return;
         }
         let decoded = match AudioFile::decode(&take.path) {
-            Ok(file) => Arc::new(file),
+            Ok(file)
+                if file.frames.len() as u64 == take.frames
+                    && file.sample_rate == take.sample_rate =>
+            {
+                Arc::new(file)
+            }
+            Ok(_) => {
+                self.status_message = self
+                    .tr_fmt(
+                        "audio.take_mismatch",
+                        &[("file", &take.path.display().to_string())],
+                    )
+                    .to_string();
+                return;
+            }
             Err(error) => {
-                self.status_message = format!("WAV saved, but could not decode it: {error}");
+                self.status_message = format!("Cannot decode {} · {error}", take.path.display());
                 return;
             }
         };
-        let track_index = self
-            .tracks
-            .iter()
-            .position(|t| t.id == active.track_id)
-            .unwrap_or(active.track_index.min(self.tracks.len().saturating_sub(1)));
+        let Some(track_index) = self.tracks.iter().position(|t| t.id == active.track_id) else {
+            self.status_message = self
+                .tr_fmt(
+                    "audio.take_orphan",
+                    &[("file", &take.path.display().to_string())],
+                )
+                .to_string();
+            return;
+        };
         let name = take
             .path
             .file_stem()
@@ -527,6 +370,9 @@ impl DawApp {
             .filter(|r| Some(*r) == self.audio_loop && self.timeline.tempo.bpm() == active.bpm)
             && take.dropped_frames == 0
             && take.device_xruns == 0
+            && take.damaged_frames == 0
+            && !take.at_limit
+            && !take.interrupted
             && let Some(takes) = elevate::musical::takes::Takes::new(
                 (b - a) * 60. / active.bpm,
                 take.frames as f64 / f64::from(take.sample_rate),
@@ -552,12 +398,18 @@ impl DawApp {
         let mut drop_note = String::new();
         for (count, key) in [
             (take.dropped_frames, "audio.take_gaps"),
+            (take.damaged_frames, "audio.take_invalid"),
+            (take.full_scale_frames, "audio.take_fullscale"),
             (u64::from(take.device_xruns), "audio.take_xruns"),
         ] {
             if count > 0 {
                 drop_note.push_str(" · ⚠ ");
                 drop_note.push_str(&self.tr(key).replace("{n}", &count.to_string()));
             }
+        }
+        if take.at_limit {
+            drop_note.push_str(" · ");
+            drop_note.push_str(&self.tr("audio.take_limit"));
         }
         self.status_message = format!(
             "🎙 Clip recorded on \"{}\": {name} ({secs:.1}s · {} Hz · {mode}{drop_note})",

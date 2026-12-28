@@ -45,19 +45,54 @@ fn wav_header_f32_stereo(sample_rate: u32, data_bytes: u32) -> [u8; 44] {
     header
 }
 
+pub(super) const MAX_FRAMES: u64 = (u32::MAX as u64 - 36) / 8;
+
+pub(super) fn open(path: &Path, sample_rate: u32) -> Result<File, String> {
+    let mut file = File::create_new(path)
+        .map_err(|e| format!("Could not create recording file {}: {e}", path.display()))?;
+    if let Err(e) = file.write_all(&wav_header_f32_stereo(sample_rate, 0)) {
+        if let Ok(identity) = file.metadata() {
+            drop(file);
+            crate::audio::file_identity::remove_owned(path, &identity);
+        }
+        return Err(format!(
+            "Cannot initialize recording {}: {e}",
+            path.display()
+        ));
+    }
+    Ok(file)
+}
+
+#[cfg(test)]
 pub(super) fn run_wav_writer(
     path: &Path,
+    sample_rate: u32,
+    consumer: Consumer<CapturedFrame>,
+    shared: &RecorderShared,
+) -> Result<u64, String> {
+    write_stream(open(path, sample_rate)?, sample_rate, consumer, shared)
+}
+
+// Update only the two size words. Publish the RIFF size last, after the PCM.
+// A process exit between checkpoints leaves a playable prefix on disk.
+fn checkpoint(writer: &mut BufWriter<File>, frames: u64) -> std::io::Result<()> {
+    let bytes = (frames * 8) as u32;
+    writer.seek(SeekFrom::Start(40))?;
+    writer.write_all(&bytes.to_le_bytes())?;
+    writer.seek(SeekFrom::Start(4))?;
+    writer.write_all(&(bytes + 36).to_le_bytes())?;
+    writer.seek(SeekFrom::End(0))?;
+    Ok(())
+}
+
+pub(super) fn write_stream(
+    file: File,
     sample_rate: u32,
     mut consumer: Consumer<CapturedFrame>,
     shared: &RecorderShared,
 ) -> Result<u64, String> {
-    let file = File::create(path)
-        .map_err(|e| format!("Could not create recording file {}: {e}", path.display()))?;
     let mut writer = BufWriter::with_capacity(65_536, file);
-    writer
-        .write_all(&wav_header_f32_stereo(sample_rate, 0))
-        .map_err(|e| format!("Error writing WAV header: {e}"))?;
-
+    let mut saved = 0;
     let mut total_frames: u64 = 0;
     let mut bytes_buf = Vec::with_capacity(4096 * 8);
     loop {
@@ -68,6 +103,9 @@ pub(super) fn run_wav_writer(
                 break;
             };
             let next = total_frames + drained as u64;
+            if at >= MAX_FRAMES || at < next {
+                return Err("Invalid WAV frame position".into());
+            }
             if at > next {
                 writer
                     .write_all(&bytes_buf)
@@ -85,6 +123,11 @@ pub(super) fn run_wav_writer(
                 .write_all(&bytes_buf)
                 .map_err(|e| format!("Error writing recorded audio: {e}"))?;
             total_frames += drained as u64;
+            if total_frames - saved >= u64::from(sample_rate) {
+                checkpoint(&mut writer, total_frames)
+                    .map_err(|e| format!("Cannot checkpoint recording: {e}"))?;
+                saved = total_frames;
+            }
             continue;
         }
         // The last callback can have published frames between the empty pop
@@ -92,6 +135,9 @@ pub(super) fn run_wav_writer(
         if shared.stop_writer.load(Ordering::Acquire) {
             if consumer.is_empty() {
                 let end = shared.elapsed_frames.load(Ordering::Acquire);
+                if end > MAX_FRAMES {
+                    return Err("Recording exceeds the WAV format limit".into());
+                }
                 if end > total_frames {
                     fill_gap(&mut writer, end - total_frames)?;
                     total_frames = end;
@@ -103,19 +149,10 @@ pub(super) fn run_wav_writer(
         thread::sleep(Duration::from_millis(8));
     }
 
+    checkpoint(&mut writer, total_frames).map_err(|e| format!("Cannot finalize take: {e}"))?;
     writer
-        .flush()
-        .map_err(|e| format!("Error flushing recording buffer: {e}"))?;
-    let mut file = writer
-        .into_inner()
-        .map_err(|e| format!("Error finalizing WAV file: {e}"))?;
-    let data_bytes = u32::try_from(total_frames.saturating_mul(8))
-        .map_err(|_| "Recording exceeded the 4 GB WAV format limit".to_string())?;
-    file.seek(SeekFrom::Start(0))
-        .map_err(|e| format!("Error updating WAV header: {e}"))?;
-    file.write_all(&wav_header_f32_stereo(sample_rate, data_bytes))
-        .map_err(|e| format!("Error writing final WAV header: {e}"))?;
-    file.flush()
-        .map_err(|e| format!("Error syncing WAV file: {e}"))?;
+        .get_ref()
+        .sync_all()
+        .map_err(|e| format!("Could not persist recording: {e}"))?;
     Ok(total_frames)
 }

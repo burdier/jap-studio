@@ -12,6 +12,10 @@ struct Lane {
     power: f32,
     crossings: u32,
     last_quiet: bool,
+    previous_power: f32,
+    reference_power: f32,
+    dense_jump: u8,
+    oscillation: u8,
     noisy: u8,
     hot: u8,
     sum: f32,
@@ -120,7 +124,7 @@ impl Lane {
         // Persistently near-square or heavily overloaded even when individual
         // samples dip below the rail. Isolated peaks remain untouched.
         self.hot = if power >= 0.94 * 0.94 {
-            self.hot + 1
+            self.hot.saturating_add(1)
         } else {
             0
         };
@@ -131,12 +135,29 @@ impl Lane {
         // a high sign-change density, excluding ordinary loud tonal material.
         let dense = power >= 0.5 * 0.5 && crossings * 100 >= n * 35;
         self.noisy = if dense && (self.last_quiet || self.noisy > 0) {
-            self.noisy + 1
+            self.noisy.saturating_add(1)
         } else {
             0
         };
+        // Remember one transition window: a burst need not begin exactly on
+        // a window edge. Also handle a burst on the first callback or over music.
+        let before = self.previous_power.min(self.reference_power);
+        self.dense_jump =
+            if dense && (self.dense_jump > 0 || (before <= 0.2 * 0.2 && power >= 16. * before)) {
+                self.dense_jump.saturating_add(1)
+            } else {
+                0
+            };
+        // Persistent HF oscillation may rise slowly and never cross a rail.
+        self.oscillation = if power >= 0.6 * 0.6 && crossings * 100 >= n * 55 {
+            self.oscillation.saturating_add(1)
+        } else {
+            0
+        };
+        self.reference_power = self.previous_power;
+        self.previous_power = power;
         self.last_quiet = power < 0.03 * 0.03;
-        if self.noisy >= 3 {
+        if self.noisy >= 3 || self.dense_jump >= 4 || self.oscillation >= 15 {
             return Some(Fault::Noise);
         }
         None

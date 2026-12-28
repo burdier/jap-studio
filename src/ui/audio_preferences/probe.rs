@@ -28,7 +28,9 @@ impl DawApp {
         }
         self.settings.audio.busy = true;
         let config = self.settings.audio.draft.clone();
-        let work = cx.background_spawn(async move { DeviceProbe::start(&config, input) });
+        let requested = config.clone();
+        let epoch = crate::audio::safety::MONITORS.probe_epoch();
+        let work = cx.background_spawn(async move { DeviceProbe::start(&config, input, epoch) });
         self.settings.audio.task = Some(cx.spawn(async move |this, cx| {
             let result = work.await;
             let _ = this.update(cx, |this, cx| {
@@ -36,7 +38,18 @@ impl DawApp {
                 this.settings.audio.task = None;
                 if this.settings.is_visible() && this.settings.category == super::super::settings::SettingsCategory::Audio {
                     match result {
-                        Ok(probe) => { this.settings.audio.probe = Some(probe); this.audio_message(true, if input { "Input active · meter only; does not record or route audio to output" } else { "440 Hz tone · −24 dBFS · 2 seconds" }.into()); }
+                        Ok(probe) if requested == this.settings.audio.draft
+                            && !this.transport_active() && !this.is_any_recording() => {
+                            probe.arm();
+                            this.settings.audio.probe = Some(probe);
+                            let message=if input {
+                                "Input active · meter only; does not record or route audio to output"
+                            } else {
+                                "440 Hz tone · −24 dBFS · 2 seconds"
+                            };
+                            this.audio_message(true,message.into());
+                        }
+                        Ok(_) => this.audio_message(false, this.tr("audio.probe_cancelled").to_string()),
                         Err(error) => this.audio_message(false, error),
                     }
                 }
@@ -62,6 +75,8 @@ impl DawApp {
             let probe = self.settings.audio.probe.take().unwrap();
             let message = if probe.failed() {
                 "The interface stopped responding; refresh devices".to_string()
+            } else if probe.cancelled() {
+                self.tr("audio.probe_cancelled").to_string()
             } else {
                 format!(
                     "Test complete · observed buffer: {} frames · {:.2} ms per block",
@@ -69,7 +84,7 @@ impl DawApp {
                     1000. * f64::from(probe.frames()) / f64::from(probe.rate)
                 )
             };
-            self.audio_message(!probe.failed(), message);
+            self.audio_message(!probe.failed() && !probe.cancelled(), message);
         }
     }
 }
