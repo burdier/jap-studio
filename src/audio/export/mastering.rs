@@ -1,14 +1,7 @@
 //! Offline EBU R128 metering, LUFS loudness normalization, and 4× True Peak limiter.
 //! Does not import GPUI or CPAL; processes in blocks with bounded memory.
 use ebur128::{EbuR128, Mode};
-use std::{
-    collections::VecDeque,
-    f32::consts::PI,
-    fs::{self, File, OpenOptions},
-    io::{BufReader, BufWriter, Read, Seek, SeekFrom, Write},
-    path::PathBuf,
-    sync::atomic::{AtomicU64, Ordering},
-};
+use std::{collections::VecDeque, f32::consts::PI};
 
 /// Summary of loudness metering and processing for the exported file.
 #[derive(Clone, Debug, Default)]
@@ -48,6 +41,7 @@ impl LoudnessSummary {
 pub(super) struct ExportMeter {
     ebu: EbuR128,
     pub has_signal: bool,
+    pub samples: u64,
     channels: usize,
 }
 
@@ -61,16 +55,29 @@ impl ExportMeter {
             ebu,
             channels: ch,
             has_signal: false,
+            samples: 0,
         })
     }
 
-    pub fn push_interleaved(&mut self, samples: &[f32]) {
+    pub fn push_interleaved(&mut self, samples: &[f32]) -> Result<(), String> {
         if samples.is_empty() {
-            return;
+            return Ok(());
+        }
+        if !samples.len().is_multiple_of(self.channels)
+            || !samples
+                .iter()
+                .copied()
+                .all(crate::audio::safety::valid_bus_sample)
+        {
+            return Err("Invalid or excessive PCM in export. Check levels and FX.".into());
         }
         // Measure the final PCM before codec dither, including short clips without LUFS.
         self.has_signal = self.has_signal || samples.iter().any(|s| s.abs() > 1e-7);
-        let _ = self.ebu.add_frames_f32(samples);
+        self.ebu
+            .add_frames_f32(samples)
+            .map_err(|e| format!("Cannot measure export loudness: {e:?}"))?;
+        self.samples += samples.len() as u64;
+        Ok(())
     }
 
     pub fn integrated_lufs(&self) -> Option<f64> {
@@ -143,6 +150,7 @@ pub(super) struct TruePeakLimiter {
     /// Monotonic queue `(frame_index, peak)` for amortized O(1) sliding window maximum.
     mono_max: VecDeque<(u64, f32)>,
     fed_frames: u64,
+    drained: bool,
     gain: f32,
     attack_coeff: f32,
     release_coeff: f32,
@@ -154,7 +162,8 @@ impl TruePeakLimiter {
         let ch = channels.clamp(1, 2);
         let sr = sample_rate.max(8_000) as f32;
         let lookahead = ((sr * 0.005).round() as usize).clamp(16, 1024);
-        let total_delay = FIR_CENTER + lookahead;
+        // The newest sample is at TAPS-1, not at index zero.
+        let total_delay = FIR_TAPS - 1 - FIR_CENTER + lookahead;
         // 0.08 dB margin to cover the tolerance between the 12-tap FIR and ebur128's BS.1770-4 filter.
         let ceiling_lin = 10.0_f32.powf(((ceiling_dbtp - 0.08) as f32) / 20.0);
         let phases = [
@@ -173,9 +182,10 @@ impl TruePeakLimiter {
             phases,
             fir_hist: [[0.0; FIR_TAPS]; 2],
             delay_line: VecDeque::with_capacity(total_delay + 1),
-            peak_queue: VecDeque::with_capacity(lookahead + 1),
-            mono_max: VecDeque::with_capacity(lookahead + 1),
+            peak_queue: VecDeque::with_capacity(lookahead + 2),
+            mono_max: VecDeque::with_capacity(lookahead + 2),
             fed_frames: 0,
+            drained: false,
             gain: 1.0,
             attack_coeff,
             release_coeff,
@@ -206,7 +216,12 @@ impl TruePeakLimiter {
     /// Flushes the exact `total_delay` remaining frames, preserving frame-exact duration.
     pub fn flush(&mut self, out: &mut Vec<f32>) {
         out.clear();
-        let remaining = self.total_delay.min(self.fed_frames as usize);
+        if self.drained || self.fed_frames == 0 {
+            return;
+        }
+        self.drained = true;
+        // Even a one-frame clip has to traverse the entire delay line.
+        let remaining = self.total_delay;
         for _ in 0..remaining {
             if let Some(frame) = self.push_frame([0.0, 0.0]) {
                 out.push(frame[0]);
@@ -252,8 +267,8 @@ impl TruePeakLimiter {
         }
         self.mono_max.push_back((idx, tp));
 
-        if self.peak_queue.len() > self.lookahead {
-            let expired_idx = idx.saturating_sub(self.lookahead as u64);
+        if self.peak_queue.len() > self.lookahead + 1 {
+            let expired_idx = idx - self.lookahead as u64 - 1;
             self.peak_queue.pop_front();
             if self
                 .mono_max
@@ -327,97 +342,5 @@ fn sinc_phase_coeffs(frac: f32) -> [f32; FIR_TAPS] {
     coeffs
 }
 
-/// Temporary raw `f32` staging file for 2-pass export (LUFS normalization) with bounded RAM.
-pub(super) struct StageFile {
-    path: PathBuf,
-    writer: Option<BufWriter<File>>,
-    total_samples: u64,
-}
-
-impl StageFile {
-    pub fn create() -> Result<Self, String> {
-        static NEXT: AtomicU64 = AtomicU64::new(1);
-        let path = std::env::temp_dir().join(format!(
-            ".hay-export-stage-{}-{}.f32",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        let file = OpenOptions::new()
-            .write(true)
-            .read(true)
-            .create_new(true)
-            .open(&path)
-            .map_err(|e| format!("Normalization staging file: {e}"))?;
-        Ok(Self {
-            path,
-            writer: Some(BufWriter::with_capacity(64 * 1024, file)),
-            total_samples: 0,
-        })
-    }
-
-    pub fn write(&mut self, samples: &[f32]) -> Result<(), String> {
-        let writer = self.writer.as_mut().ok_or("StageFile closed")?;
-        let mut bytes = [0u8; 4096];
-        let mut offset = 0;
-        while offset < samples.len() {
-            let count = (samples.len() - offset).min(bytes.len() / 4);
-            for (i, &sample) in samples[offset..offset + count].iter().enumerate() {
-                bytes[i * 4..i * 4 + 4].copy_from_slice(&sample.to_ne_bytes());
-            }
-            writer
-                .write_all(&bytes[..count * 4])
-                .map_err(|e| format!("Error writing staging file: {e}"))?;
-            offset += count;
-        }
-        self.total_samples += samples.len() as u64;
-        Ok(())
-    }
-
-    pub fn total_samples(&self) -> u64 {
-        self.total_samples
-    }
-
-    pub fn rewind_reader(&mut self) -> Result<BufReader<File>, String> {
-        let mut writer = self.writer.take().ok_or("StageFile already consumed")?;
-        writer
-            .flush()
-            .map_err(|e| format!("Error flushing staging file: {e}"))?;
-        let mut file = writer
-            .into_inner()
-            .map_err(|e| format!("Error releasing staging file: {e}"))?;
-        file.seek(SeekFrom::Start(0))
-            .map_err(|e| format!("Error rewinding staging file: {e}"))?;
-        Ok(BufReader::with_capacity(64 * 1024, file))
-    }
-}
-
-impl Drop for StageFile {
-    fn drop(&mut self) {
-        self.writer = None;
-        let _ = fs::remove_file(&self.path);
-    }
-}
-
-/// Reads blocks of `f32` from `reader` into `out` (returns the number of samples read).
-pub(super) fn read_f32_chunk(
-    reader: &mut BufReader<File>,
-    byte_buf: &mut [u8],
-    out: &mut Vec<f32>,
-) -> Result<usize, String> {
-    out.clear();
-    let max_bytes = byte_buf.len() - (byte_buf.len() % 8);
-    let mut filled = 0;
-    while filled < max_bytes {
-        match reader.read(&mut byte_buf[filled..max_bytes]) {
-            Ok(0) => break,
-            Ok(n) => filled += n,
-            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
-            Err(e) => return Err(format!("Error reading staging file: {e}")),
-        }
-    }
-    let valid_bytes = filled - (filled % 4);
-    for chunk in byte_buf[..valid_bytes].chunks_exact(4) {
-        out.push(f32::from_ne_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]));
-    }
-    Ok(out.len())
-}
+#[cfg(test)]
+mod checks;

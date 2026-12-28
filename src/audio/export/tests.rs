@@ -722,3 +722,74 @@ fn lab_drive_studio_prints_aligned_track_and_master_without_truncation() {
         "misaligned group, child or master"
     );
 }
+
+#[test]
+fn export_batch_rejects_duplicates_empty_files_and_dangling_targets() {
+    let tmp = Temp::new();
+    let target = tmp.0.join("master.wav");
+    let mut batch = files::Batch::new();
+    drop(batch.create(&target).unwrap());
+    assert!(batch.create(&target).is_err());
+    assert!(batch.commit().is_err());
+    assert!(!target.exists());
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(tmp.0.join("missing"), &target).unwrap();
+        assert!(files::Batch::new().create(&target).is_err());
+        assert!(target.is_symlink());
+    }
+    let name = files::track_name(&"楽器 /".repeat(1000));
+    assert!(name.len() <= 100 && !name.contains('/'));
+}
+#[cfg(unix)]
+#[test]
+fn export_batch_keeps_replacement_and_rolls_back_its_own_output() {
+    use std::io::Write;
+    let tmp = Temp::new();
+    let a = tmp.0.join("a.wav");
+    let b = tmp.0.join("b.wav");
+    let mut batch = files::Batch::new();
+    for name in [&a, &b] {
+        batch.create(name).unwrap().write_all(b"signal").unwrap();
+    }
+    fs::write(&b, b"unrelated").unwrap();
+    assert!(batch.commit().is_err());
+    assert!(!a.exists());
+    assert_eq!(fs::read(&b).unwrap(), b"unrelated");
+    let mut batch = files::Batch::new();
+    let _keep_open = batch.create(&a).unwrap();
+    let part = fs::read_dir(&tmp.0)
+        .unwrap()
+        .flatten()
+        .find(|f| f.path().extension().is_some_and(|x| x == "part"))
+        .unwrap()
+        .path();
+    fs::remove_file(&part).unwrap();
+    fs::write(&part, b"someone else's file").unwrap();
+    assert!(batch.commit().is_err());
+    assert_eq!(fs::read(part).unwrap(), b"someone else's file");
+}
+
+#[test]
+fn extreme_float_file_is_refused_before_it_reaches_a_track() {
+    use std::io::Write;
+    let tmp = Temp::new();
+    let path = tmp.0.join("bad-float.wav");
+    let mut wav = fs::File::create_new(&path).unwrap();
+    wav.write_all(b"RIFF").unwrap();
+    wav.write_all(&44u32.to_le_bytes()).unwrap();
+    wav.write_all(b"WAVEfmt ").unwrap();
+    wav.write_all(&16u32.to_le_bytes()).unwrap();
+    wav.write_all(&3u16.to_le_bytes()).unwrap();
+    wav.write_all(&2u16.to_le_bytes()).unwrap();
+    wav.write_all(&48000u32.to_le_bytes()).unwrap();
+    wav.write_all(&384000u32.to_le_bytes()).unwrap();
+    wav.write_all(&8u16.to_le_bytes()).unwrap();
+    wav.write_all(&32u16.to_le_bytes()).unwrap();
+    wav.write_all(b"data").unwrap();
+    wav.write_all(&8u32.to_le_bytes()).unwrap();
+    wav.write_all(&0.5f32.to_le_bytes()).unwrap();
+    wav.write_all(&(-1e18f32).to_le_bytes()).unwrap();
+    drop(wav);
+    assert!(matches!(AudioFile::decode(&path),Err(e) if e.contains("Extreme level")));
+}

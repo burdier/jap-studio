@@ -77,7 +77,7 @@ pub(super) fn render(
     let racks: Vec<_> = snapshot
         .inputs
         .iter()
-        .filter_map(|input| input.rack.clone())
+        .filter_map(|input| input.rack.clone().map(|rack| (input.id, rack)))
         .collect();
     let mut mix = Mix::prepare(
         std::mem::take(&mut snapshot.inputs),
@@ -236,11 +236,14 @@ pub(super) fn render(
         if block.iter().flatten().any(|sample| !sample.is_finite()) {
             return Err("Render produced non-finite samples".into());
         }
-        if mix.vsts.iter().any(|plugin| plugin.failed())
-            || racks.iter().any(|rack| rack.failed())
-            || master_rack.as_ref().is_some_and(|rack| rack.failed())
-        {
-            return Err("A VST3 plugin failed during export".into());
+        if mix.vsts.iter().any(|plugin| plugin.failed()) {
+            return Err(format!("Instrument failed near frame {position}"));
+        }
+        if let Some((id, _)) = racks.iter().find(|(_, rack)| rack.failed()) {
+            return Err(format!("Track {id:?} FX failed near frame {position}"));
+        }
+        if master_rack.as_ref().is_some_and(|rack| rack.failed()) {
+            return Err(format!("Master FX failed near frame {position}"));
         }
         let skip = start.saturating_sub(position).min(count as u64) as usize;
         let progress = (100.0 * (position + count as u64) as f64 / end as f64).min(100.) as u32;
