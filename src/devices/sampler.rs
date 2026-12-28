@@ -1,5 +1,6 @@
 //! Headless contract for the drum sampler / Simpler. Musical units; no UI or native engine.
 pub mod chop;
+pub mod window;
 use crate::{ParameterId, ParameterSpec, devices::filter::FilterMode};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -70,7 +71,7 @@ impl PadFxPreset {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct SamplerParams {
-    values: [f32; 27],
+    values: [f32; 31],
     pub mode: PlayMode,
     pub chop: Option<chop::Chop>,
     pub looped: bool,
@@ -112,6 +113,10 @@ pub const EQ_MID_FREQ: usize = 23;
 pub const EQ_MID_GAIN: usize = 24;
 pub const EQ_HIGH_FREQ: usize = 25;
 pub const EQ_HIGH_GAIN: usize = 26;
+pub const FADE_IN: usize = 27;
+pub const FADE_OUT: usize = 28;
+pub const CLASSIC_START: usize = 29;
+pub const CLASSIC_LENGTH: usize = 30;
 
 /// First optional parameter for backward compatibility with projects saved before the 3-band EQ.
 pub const FIRST_OPTIONAL_PARAM: usize = LOOP_END;
@@ -136,7 +141,7 @@ const fn spec(
     }
 }
 
-pub const PARAMS: [ParameterSpec; 27] = [
+pub const PARAMS: [ParameterSpec; 31] = [
     spec(START, "start", "Start", "%", 0., 99.9, 0.),
     spec(END, "end", "End", "%", 0.1, 100., 100.),
     spec(LOOP_START, "loop_start", "Loop", "%", 0., 99.9, 0.),
@@ -196,6 +201,18 @@ pub const PARAMS: [ParameterSpec; 27] = [
         6000.,
     ),
     spec(EQ_HIGH_GAIN, "eq_high_gain", "High dB", "dB", -18., 18., 0.),
+    spec(FADE_IN, "fade_in", "Fade In", "ms", 0., 10000., 0.1),
+    spec(FADE_OUT, "fade_out", "Fade Out", "ms", 0., 10000., 0.1),
+    spec(CLASSIC_START, "classic_start", "Start", "%", 0., 99.9, 0.),
+    spec(
+        CLASSIC_LENGTH,
+        "classic_length",
+        "Length",
+        "%",
+        0.1,
+        100.,
+        100.,
+    ),
 ];
 
 impl Default for SamplerParams {
@@ -224,6 +241,12 @@ impl SamplerParams {
         }
         let s = PARAMS[id];
         let value = value.clamp(s.min, s.max);
+        if matches!(id, FADE_IN | FADE_OUT)
+            && value != self.values[id]
+            && let Some(chop) = &mut self.chop
+        {
+            chop.legacy_envelope = false;
+        }
         self.values[id] = if matches!(id, ROOT | VOICES) {
             value.round()
         } else {
@@ -261,7 +284,9 @@ impl SamplerParams {
     }
     pub fn fraction(&self, id: usize) -> f32 {
         let s = PARAMS[id];
-        if matches!(id, CUTOFF | EQ_LOW_FREQ | EQ_MID_FREQ | EQ_HIGH_FREQ) {
+        if matches!(id, FADE_IN | FADE_OUT) {
+            self.get(id).ln_1p() / s.max.ln_1p()
+        } else if matches!(id, CUTOFF | EQ_LOW_FREQ | EQ_MID_FREQ | EQ_HIGH_FREQ) {
             ((self.get(id) / s.min).ln() / (s.max / s.min).ln()).clamp(0., 1.)
         } else {
             ((self.get(id) - s.min) / (s.max - s.min)).clamp(0., 1.)
@@ -274,7 +299,9 @@ impl SamplerParams {
     pub fn value_at(id: usize, fraction: f32) -> f32 {
         let s = PARAMS[id];
         let f = fraction.clamp(0., 1.);
-        if matches!(id, CUTOFF | EQ_LOW_FREQ | EQ_MID_FREQ | EQ_HIGH_FREQ) {
+        if matches!(id, FADE_IN | FADE_OUT) {
+            (s.max.ln_1p() * f).exp_m1().min(s.max)
+        } else if matches!(id, CUTOFF | EQ_LOW_FREQ | EQ_MID_FREQ | EQ_HIGH_FREQ) {
             s.min * (s.max / s.min).powf(f)
         } else {
             s.min + f * (s.max - s.min)
@@ -299,8 +326,15 @@ impl SamplerParams {
             || (id == TUNE && self.chop.is_some() && self.mode == PlayMode::OneShot)
     }
 
+    pub fn loop_active(&self) -> bool {
+        self.looped && self.chop.is_none_or(|c| c.page == chop::Page::Classic)
+    }
+
     pub fn retriggers_held_key(&self) -> bool {
-        self.choke && self.mode == PlayMode::OneShot
+        // A new strike on a Trigger slice always starts a voice. Poly without
+        // Retrig lets the previous voice finish, Mono/Thru replace it.
+        (self.mode == PlayMode::OneShot && (self.choke || self.slices().is_some()))
+            || self.chop.is_some_and(|c| !c.is_polyphonic() || c.retrig)
     }
 
     pub fn play_full_sample(&mut self) {
@@ -523,9 +557,6 @@ pub fn live_control_normalized(id: usize, norm: f32) -> Option<(u8, f32)> {
 
 /// Private high-resolution CCs for the SFZ instrument. Changes do not rebuild voices.
 pub fn live_control(params: &SamplerParams, id: usize) -> Option<(u8, f32)> {
-    if params.chop.is_some() && params.mode == PlayMode::OneShot && matches!(id, ATTACK | RELEASE) {
-        return None;
-    }
     match id {
         TUNE | CUTOFF | RESONANCE | ATTACK | DECAY | SUSTAIN | RELEASE | GAIN | PAN | HOLD
         | PITCH_ENV | PITCH_DECAY => Some((80 + id as u8, params.fraction(id))),
