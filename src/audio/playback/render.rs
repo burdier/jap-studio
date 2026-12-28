@@ -68,6 +68,22 @@ impl Player {
                         retire,
                     } = receiver.active.as_mut();
                     if stopping {
+                        // A new strike can arrive on the standalone sampler
+                        // while Stop is still draining its old transport voice.
+                        // Honor targeted cuts, never start fresh notes here.
+                        for _ in 0..512 {
+                            match live_midi.pop() {
+                                Ok(Some((id, MidiMessage::AllNotesOff))) => {
+                                    mix.live_midi(id, MidiMessage::AllNotesOff);
+                                }
+                                Ok(None) => mix.all_live_notes_off(),
+                                Ok(_) => {}
+                                Err(_) => break,
+                            }
+                        }
+                        if all_off.swap(false, Ordering::AcqRel) {
+                            mix.all_live_notes_off();
+                        }
                         let tail: &mut transport::StopTail = stop_tail.get_or_insert_with(|| {
                             let at = cursor.frame();
                             let frames = mix

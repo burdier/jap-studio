@@ -627,6 +627,7 @@ fn switching_sampler_modes_during_play_changes_the_next_hit_on_the_same_wav() {
             clips: vec![],
             hilo: None,
             source: VoiceSource::Sampler(SamplerSnapshot {
+                live_hits: None,
                 asset: asset.clone(),
                 params: params.clone(),
             }),
@@ -719,6 +720,7 @@ fn two_sampler_instances_with_different_samples_mix_with_wav() {
             instrument,
             clips: vec![MidiClip::new("note", index, 0.0, pattern)],
             source: VoiceSource::Sampler(SamplerSnapshot {
+                live_hits: None,
                 asset: sampler_fixture(hz),
                 params: SamplerParams::default(),
             }),

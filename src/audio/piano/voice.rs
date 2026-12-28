@@ -69,7 +69,7 @@ impl InstrumentVoice {
                     SynthBackend::Sampler(_) | SynthBackend::Coopiano(_)
                 ))
             && !matches!(self.synth, SynthBackend::NativeSynth(_))
-            && !self.retriggers_held_key()
+            && !matches!(&self.synth, SynthBackend::Sampler(s) if s.ignores_key_release() && s.retriggers_held_key())
         {
             // Pitch-addressed engines cannot release a clip key independently
             // of an identical key still physically held by the performer.
@@ -281,10 +281,13 @@ impl PreparedArrangementVoice {
                 }
                 (synth, Some(filter))
             }
-            VoiceSource::Sampler(snapshot) => (
-                SynthBackend::Sampler(crate::audio::sampler::SfizzEngine::prepare(snapshot, rate)?),
-                None,
-            ),
+            VoiceSource::Sampler(snapshot) => {
+                let mut engine = crate::audio::sampler::SfizzEngine::prepare(snapshot, rate)?;
+                if !live {
+                    engine.enable_freewheeling();
+                }
+                (SynthBackend::Sampler(engine), None)
+            }
             VoiceSource::Synth(params) => (
                 SynthBackend::NativeSynth(Box::new(if live {
                     crate::audio::synth::live_engine(params, rate)

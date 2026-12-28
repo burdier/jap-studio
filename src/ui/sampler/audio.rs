@@ -144,6 +144,7 @@ impl DawApp {
                         self.status_message = "Play MIDI queue is full; play the note again".into();
                         return;
                     }
+                    sampler.replace_standalone_tail(note);
                 } else if let Some((gain, pan, fx)) = mix {
                     if (sampler.held(note) && !sampler.params.retriggers_held_key())
                         || self.audio_feedback.has_silent_note(id, note)
@@ -156,6 +157,13 @@ impl DawApp {
                     } else {
                         match sampler.start(gain, self.utility.clone(), pan, fx) {
                             Ok(()) => {
+                                // Stop lets instrument tails ring in the retiring mix.
+                                // A fresh mono attack owns this sampler in both streams.
+                                if sampler.replaces_tail(note)
+                                    && let Some(tail) = &self.tail_player
+                                {
+                                    tail.send_live_midi(id, MidiMessage::AllNotesOff);
+                                }
                                 sampler.note_on(note, velocity);
                                 self.clear_audio_output_error();
                             }
@@ -187,24 +195,27 @@ impl DawApp {
                 sampler.all_off();
                 self.record_instrument_midi(id, message);
             }
-            MidiMessage::ControlChange { cc, value } => {
+            MidiMessage::ControlChange { .. } | MidiMessage::PitchBend { .. } => {
+                sampler.controller(message, shared.is_some());
                 if let Some(player) = shared {
                     player.send_live_midi(id, message);
-                } else {
-                    sampler.midi(0xb0, cc, value);
-                }
-            }
-            MidiMessage::PitchBend { bend } => {
-                if let Some(player) = shared {
-                    player.send_live_midi(id, message);
-                } else {
-                    let value = (bend as i32 + 8192).clamp(0, 16383) as u16;
-                    sampler.midi(0xe0, (value & 127) as u8, (value >> 7) as u8);
                 }
             }
             MidiMessage::ProgramChange { .. } => {}
         }
     }
+    pub(in crate::ui) fn handoff_samplers(&mut self, player: &crate::audio::Player) {
+        for (id, sampler) in std::iter::once((self.active_sampler_id, &mut self.sampler))
+            .chain(self.sampler_instances.iter_mut().map(|(&id, s)| (id, s)))
+        {
+            if player.has_instrument(id) {
+                for message in sampler.handoff_live_midi() {
+                    player.send_live_midi(id, message);
+                }
+            }
+        }
+    }
+
     pub(in crate::ui) fn play_sampler_clip(
         &mut self,
         clip: &elevate::musical::clip::MidiClip,

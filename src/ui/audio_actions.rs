@@ -432,8 +432,17 @@ impl DawApp {
         }
     }
     pub(super) fn poll_midi_hotplug(&mut self) -> bool {
-        let Some((added, removed)) = self.midi_hw.poll_hotplug() else {
-            return false;
+        let changes = self.midi_hw.poll_hotplug();
+        // A manual reconnect can replace a port without a hotplug diff.
+        let releases = self
+            .midi_hw
+            .disconnected_releases(self.controller.sustain());
+        let released = !releases.is_empty();
+        if released {
+            self.apply_midi_inputs(releases);
+        }
+        let Some((added, removed)) = changes else {
+            return released;
         };
         if !added.is_empty() {
             self.sync_midi_focus();
@@ -476,7 +485,39 @@ impl DawApp {
                 .as_nanos() as u64;
             self.midi_event_ns_override = Some(event_ns);
             match item.event {
-                crate::audio::HardwareMessage::Routed(event) => self.apply_midi_inputs([event]),
+                crate::audio::HardwareMessage::Routed(event) => {
+                    if matches!(event.message, MidiMessage::ControlChange { cc: 121, .. }) {
+                        // Reset the server's pedal latch and live bend before
+                        // the instrument receives its own controller reset.
+                        self.midi_pitch_bend = 0;
+                        self.publish_lab_inputs(vec![
+                            MidiInputEvent {
+                                channel: event.channel,
+                                message: MidiMessage::ControlChange { cc: 64, value: 0 },
+                            },
+                            MidiInputEvent {
+                                channel: event.channel,
+                                message: MidiMessage::PitchBend { bend: 0 },
+                            },
+                        ]);
+                    }
+                    self.apply_midi_inputs([event]);
+                }
+                crate::audio::HardwareMessage::AllSoundOff(event) => {
+                    self.apply_midi_inputs([event]);
+                    // AllNotesOff releases held keys. Trigger may be ringing
+                    // with no key held, so cut only the focused live samplers.
+                    for index in 0..self.midi_server.active_targets().len() {
+                        if let MidiTarget::Instrument(id) = self.midi_server.active_targets()[index]
+                            && self.is_sampler_id(id)
+                        {
+                            self.sampler_midi_to(id, MidiMessage::AllNotesOff);
+                            if let Some(tail) = &self.tail_player {
+                                tail.send_live_midi(id, MidiMessage::AllNotesOff);
+                            }
+                        }
+                    }
+                }
                 crate::audio::HardwareMessage::Pressure(bytes) => self.lab_pressure(bytes),
             }
             self.midi_event_ns_override = None;
@@ -1287,6 +1328,9 @@ impl DawApp {
         if let Some(player) = &self.player {
             player.all_live_notes_off();
         }
+        if let Some(player) = &self.tail_player {
+            player.all_live_notes_off();
+        }
         self.vst.all_off();
         for vst in self.vst_instances.values_mut() {
             vst.all_off();
@@ -1302,6 +1346,7 @@ impl DawApp {
         let controller_off = self.controller.release_all();
         self.apply_midi(controller_off);
         self.piano_roll.unrouted_keys.fill(0);
+        self.midi_hw.forget_held();
         let server_off = self.midi_server.release_all();
         self.dispatch_routed_midi(server_off);
         let now = self.now_ns();
@@ -1935,14 +1980,21 @@ impl DawApp {
         }
     }
     pub(super) fn stop_instrument(&mut self) {
+        self.stop_voices(false);
+    }
+    fn stop_voices(&mut self, keep_trigger_tails: bool) {
         let _ = self.piano_roll.chord_sequence.audition.release();
         self.vst.silence();
         for vst in self.vst_instances.values_mut() {
             vst.silence();
         }
-        self.sampler.silence();
-        for sampler in self.sampler_instances.values_mut() {
-            sampler.silence();
+        for sampler in std::iter::once(&mut self.sampler).chain(self.sampler_instances.values_mut())
+        {
+            if keep_trigger_tails {
+                sampler.release_performance();
+            } else {
+                sampler.silence();
+            }
         }
         self.synth.silence();
         for synth in self.synth_instances.values_mut() {
@@ -1984,19 +2036,7 @@ impl DawApp {
                 }
             }
         }
-        let active_sampler_id = self.active_sampler_id;
-        if player.has_instrument(active_sampler_id) {
-            for (note, velocity) in self.sampler.handoff_held_notes() {
-                forward.push((active_sampler_id, note, velocity));
-            }
-        }
-        for (&id, sampler) in &mut self.sampler_instances {
-            if player.has_instrument(id) {
-                for (note, velocity) in sampler.handoff_held_notes() {
-                    forward.push((id, note, velocity));
-                }
-            }
-        }
+        self.handoff_samplers(player);
         for (id, note, velocity) in forward {
             player.send_live_midi(id, MidiMessage::NoteOn { note, velocity });
         }
@@ -2041,10 +2081,11 @@ impl DawApp {
         self.controller.release_all();
         self.piano_roll.unrouted_keys.fill(0);
         self.midi_server.release_all();
+        self.midi_hw.forget_held();
         self.audio_feedback.clear_silent_notes();
         self.file_playback = None;
         self.clear_transport_state();
-        self.stop_instrument();
+        self.stop_voices(true);
         if was_audio_recording {
             self.finish_audio_recording();
         } else if was_recording {

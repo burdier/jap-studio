@@ -103,7 +103,11 @@ impl PreparedSamplePreview {
             clip,
             track,
             bpm,
-            super::piano::VoiceSource::Sampler(SamplerSnapshot { asset, params }),
+            super::piano::VoiceSource::Sampler(SamplerSnapshot {
+                live_hits: None,
+                asset,
+                params,
+            }),
             audio,
         )
     }
