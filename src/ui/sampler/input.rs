@@ -156,23 +156,7 @@ impl DawApp {
                 .map(|s| s.params.clone())
                 .unwrap_or_default()
         };
-        if params.chop.is_some() {
-            params.set(sampler::START, 0.);
-            params.set(sampler::END, 100.);
-            params.set(sampler::LOOP_START, 0.);
-            params.set(sampler::LOOP_END, 100.);
-            params
-                .chop
-                .as_mut()
-                .unwrap()
-                .replace((1..8).map(|i| i as f32 * 12.5));
-        }
-        if let Some((note, cents)) = root {
-            params.set(sampler::ROOT, f32::from(note));
-            params.set(sampler::TUNE, -(cents as f32) / 100.0);
-            params.keytrack = true;
-        }
-        params.sync_chop();
+        Self::set_loaded_range(&mut params, root);
         self.status_message = format!("Loading {}…", path.display());
         let work = cx.background_spawn(async move {
             let asset = SampleAsset::load(&path)?;
@@ -195,14 +179,36 @@ impl DawApp {
                     match result {
                         Ok((asset, engine, params)) => {
                             this.commit_history_now("");
-                            if target_instrument == this.active_sampler_id {
-                                if root.is_some() || params.chop.is_some() {
-                                    this.sampler.params = params;
+                            let active = target_instrument == this.active_sampler_id;
+                            let target = if active {
+                                &mut this.sampler
+                            } else if let Some(t) =
+                                this.sampler_instances.get_mut(&target_instrument)
+                            {
+                                t
+                            } else {
+                                this.prepare_next_sampler(cx);
+                                return;
+                            };
+                            // A page or gate change made while decoding wins over the
+                            // snapshot taken when the file was dropped.
+                            let mut current = target.params.clone();
+                            Self::set_loaded_range(&mut current, root);
+                            let changed = current.region_config() != params.region_config();
+                            target.params = current;
+                            if changed {
+                                target.stop();
+                                target.asset = Some(asset);
+                                if !this.sampler_ui.pending.contains(&target_instrument) {
+                                    this.sampler_ui.pending.push_back(target_instrument);
                                 }
+                            } else {
+                                target.install(asset, engine);
+                            }
+                            if active {
                                 this.sampler_ui.wave_zoom = None;
                                 this.sampler_ui.wave_hover = None;
                                 this.sampler_ui.drums.clear();
-                                this.sampler.install(asset, engine);
                                 this.status_message = format!(
                                     "{} · ready in {}",
                                     this.sampler.name(),
@@ -212,13 +218,7 @@ impl DawApp {
                                         "Hay Sampler"
                                     }
                                 );
-                            } else if let Some(sampler) =
-                                this.sampler_instances.get_mut(&target_instrument)
-                            {
-                                if root.is_some() || params.chop.is_some() {
-                                    sampler.params = params;
-                                }
-                                sampler.install(asset, engine);
+                            } else {
                                 this.status_message = "Sampler loaded on its track".into();
                             }
                             this.track_revision = this.track_revision.wrapping_add(1);
@@ -228,9 +228,7 @@ impl DawApp {
                         Err(error) => this.status_message = error,
                     }
                 }
-                if this.sampler_ui.pending {
-                    this.prepare_sampler(cx);
-                }
+                this.prepare_next_sampler(cx);
                 cx.notify();
             });
         }));
@@ -387,63 +385,6 @@ impl DawApp {
             }
         }
     }
-    pub(in crate::ui) fn prepare_sampler(&mut self, cx: &mut Context<Self>) {
-        if self.sampler_ui.busy {
-            self.sampler_ui.pending = true;
-            return;
-        }
-        self.sampler_ui.pending = false;
-        let Some(asset) = self.sampler.asset.clone() else {
-            return;
-        };
-        let target_instrument = self.active_sampler_id;
-        self.sampler_ui.busy = true;
-        let params = self.sampler.params.clone();
-        let work = cx.background_spawn(async move {
-            Sampler::prepare(asset.clone(), params).map(|engine| (asset, engine))
-        });
-        self.sampler_ui.task = Some(cx.spawn(async move |this, cx| {
-            let result = work.await;
-            let _ = this.update(cx, |this, cx| {
-                this.sampler_ui.busy = false;
-                this.sampler_ui.task = None;
-                let pending = this.sampler_ui.pending;
-                if !this
-                    .tracks
-                    .iter()
-                    .any(|t| t.instrument == Some(target_instrument))
-                {
-                    this.status_message = "Preparation discarded: the sampler was removed".into();
-                } else if !pending || target_instrument != this.active_sampler_id {
-                    match result {
-                        Ok((asset, engine)) => {
-                            if target_instrument == this.active_sampler_id {
-                                this.sampler.install(asset, engine);
-                            } else if let Some(sampler) =
-                                this.sampler_instances.get_mut(&target_instrument)
-                            {
-                                sampler.install(asset, engine);
-                            }
-                            this.track_revision = this.track_revision.wrapping_add(1);
-                            let live = this.player.is_some() || this.file_playback.is_some();
-                            if live {
-                                this.publish_routing_edit();
-                                this.status_message = "Sampler updated · playback continues".into();
-                            } else {
-                                this.status_message = "Sampler updated · play to listen".into();
-                            }
-                        }
-                        Err(e) => this.status_message = e,
-                    }
-                }
-                if pending {
-                    this.sampler_ui.pending = false;
-                    this.prepare_sampler(cx);
-                }
-                cx.notify();
-            });
-        }));
-    }
     pub(in crate::ui) fn set_sample_param(
         &mut self,
         id: usize,
@@ -459,13 +400,10 @@ impl DawApp {
             {
                 player.send_sampler_control(self.active_sampler_id, cc, v);
             }
-        } else if self.sampler_ui.drag.is_none() && self.sampler_ui.wave_drag.is_none() {
-            self.prepare_sampler(cx);
         }
-        if id == sampler::TUNE
-            && self.sampler.params.chop.is_some()
-            && self.sampler.params.mode == PlayMode::OneShot
+        if self.sampler.params.requires_prepare(id)
             && self.sampler_ui.drag.is_none()
+            && self.sampler_ui.wave_drag.is_none()
         {
             self.prepare_sampler(cx);
         }
@@ -479,7 +417,15 @@ impl DawApp {
         cx.notify();
     }
     pub(in crate::ui) fn sample_mode(&mut self, mode: PlayMode, cx: &mut Context<Self>) {
-        self.sampler.params.mode = mode;
+        if mode == PlayMode::OneShot {
+            self.sampler.params.play_full_sample();
+            self.sampler.params.choke = true;
+        } else {
+            if self.sampler.params.mode == PlayMode::OneShot {
+                self.sampler.params.choke = false;
+            }
+            self.sampler.params.mode = mode;
+        }
         self.track_revision = self.track_revision.wrapping_add(1);
         self.prepare_sampler(cx);
         cx.notify();
@@ -489,11 +435,7 @@ impl DawApp {
             self.prepare_sampler(cx);
         }
         if let Some((id, _, _)) = self.sampler_ui.drag.take() {
-            if sampler::live_control(&self.sampler.params, id).is_none()
-                || (id == sampler::TUNE
-                    && self.sampler.params.chop.is_some()
-                    && self.sampler.params.mode == PlayMode::OneShot)
-            {
+            if self.sampler.params.requires_prepare(id) {
                 self.prepare_sampler(cx);
             }
         }

@@ -65,10 +65,7 @@ impl DawApp {
                 )
             });
         let press: NotePress = Rc::new(cx.listener(|this, note: &u8, _, cx| {
-            this.release_mouse_note();
-            this.sampler.mouse = Some(*note);
-            this.follow_played_key(false, *note);
-            this.sample_note_on(*note, 100);
+            this.press_sampler_key(*note, 100);
             cx.notify();
         }));
         let keyboard = midi_keyboard(

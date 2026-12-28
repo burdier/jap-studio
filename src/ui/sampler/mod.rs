@@ -7,6 +7,7 @@ mod chop_view;
 mod controls;
 mod hilo;
 mod input;
+mod prepare;
 mod view;
 mod waveform;
 
@@ -38,7 +39,7 @@ pub(in crate::ui) struct WaveDrag {
 pub(super) struct SamplerUi {
     pub drums: candidates::DrumSearch,
     pub busy: bool,
-    pub pending: bool,
+    pub pending: std::collections::VecDeque<elevate::musical::model::InstrumentId>,
     pub task: Option<Task<()>>,
     pub picker: Option<Task<()>>,
     pub drag: Option<(usize, Pixels, f32)>,

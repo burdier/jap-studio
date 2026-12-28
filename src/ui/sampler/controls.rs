@@ -72,7 +72,11 @@ impl DawApp {
         labeled_knob(
             ds,
             82.,
-            match (self.sampler.params.chop.is_some(), id) {
+            match (
+                self.sampler.params.chop.is_some()
+                    && self.sampler.params.mode == elevate::devices::sampler::PlayMode::OneShot,
+                id,
+            ) {
                 (true, ATTACK) => "Fade in",
                 (true, RELEASE) => "Fade out",
                 _ => spec.name,

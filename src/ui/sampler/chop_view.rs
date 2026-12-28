@@ -135,9 +135,11 @@ impl DawApp {
         let hint = if sliced {
             "Click to play · Double-click to cut · Drag a marker · Right-click to remove · Wheel to zoom"
         } else if classic {
-            "Play chords · Drag the edges to trim · With Loop on, drag the lower handles to loop"
+            "Hold to play · Release to fade · Play chords · Loop repeats while held"
+        } else if c.gate {
+            "Hold to play · Release to fade · Next hit replaces the last"
         } else {
-            "Fixed pitch · Trigger plays to the end · Gate follows the key · New hits cut previous hits"
+            "Tap once to play to the end · Next hit replaces the last, even on the same key"
         };
         let mut controls = vec![START, END];
         if classic && p.looped {

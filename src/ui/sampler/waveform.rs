@@ -171,7 +171,7 @@ impl DawApp {
                         cx,
                         |this, _| {
                             let note = this.sampler.params.get(ROOT) as u8;
-                            this.sample_note_on(note, 110);
+                            this.press_sampler_key(note, 110);
                         },
                     ))
                     .child(self.wave_tool_btn(

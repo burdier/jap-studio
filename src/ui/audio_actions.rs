@@ -964,55 +964,7 @@ impl DawApp {
                     }
                 }
                 MidiTarget::Instrument(id) if self.is_sampler_id(id) => {
-                    if id == self.active_sampler_id {
-                        self.sampler_midi(message);
-                    } else if self.sampler_instances.contains_key(&id) {
-                        let player_has = self
-                            .player
-                            .as_ref()
-                            .is_some_and(|player| player.has_instrument(id));
-                        if let Some(sampler) = self.sampler_instances.get_mut(&id) {
-                            match message {
-                                MidiMessage::NoteOn { note, velocity } => {
-                                    if player_has {
-                                        if sampler.note_on_shared(note, velocity) {
-                                            if self
-                                                .player
-                                                .as_ref()
-                                                .is_some_and(|p| p.send_live_midi(id, message))
-                                            {
-                                                self.record_instrument_midi(id, message);
-                                            } else {
-                                                sampler.note_off_shared(note);
-                                            }
-                                        }
-                                    } else {
-                                        sampler.note_on(note, velocity);
-                                        self.record_instrument_midi(id, message);
-                                    }
-                                }
-                                MidiMessage::NoteOff { note } => {
-                                    if player_has {
-                                        if let Some(player) = &self.player {
-                                            player.send_live_midi(id, message);
-                                        }
-                                        sampler.note_off_shared(note);
-                                    } else {
-                                        sampler.note_off(note);
-                                    }
-                                    self.record_instrument_midi(id, message);
-                                }
-                                MidiMessage::AllNotesOff => {
-                                    if player_has && let Some(player) = &self.player {
-                                        player.send_live_midi(id, message);
-                                    }
-                                    sampler.all_off();
-                                    self.record_instrument_midi(id, message);
-                                }
-                                _ => {}
-                            }
-                        }
-                    }
+                    self.sampler_midi_to(id, message);
                 }
                 MidiTarget::Instrument(id) if self.is_synth_id(id) => {
                     if let MidiMessage::NoteOff { note } = message
@@ -1258,8 +1210,7 @@ impl DawApp {
                 .audio_feedback
                 .take_silent_note(self.active_sampler_id, note)
         {
-            self.sampler.note_off(note);
-            self.record_instrument_midi(self.active_sampler_id, MidiMessage::NoteOff { note });
+            self.sampler_midi_to(self.active_sampler_id, MidiMessage::NoteOff { note });
             return;
         }
         if self.synth.held(note)
@@ -1300,58 +1251,35 @@ impl DawApp {
         }
     }
     pub(super) fn release_mouse_note(&mut self) {
-        if let Some(note) = self.vst.mouse.take() {
-            self.vst_midi_to(self.vst.id, MidiMessage::NoteOff { note });
-        }
-        let released: Vec<_> = self
-            .vst_instances
-            .values_mut()
-            .filter_map(|vst| {
-                let note = vst.mouse.take()?;
-                vst.midi(0x80, note, 64);
-                Some((vst.id, note))
-            })
-            .collect();
-        for (id, note) in released {
-            self.record_instrument_midi(id, MidiMessage::NoteOff { note });
-        }
-        if let Some(note) = self.sampler.mouse.take() {
-            if self
-                .player
-                .as_ref()
-                .is_some_and(|player| player.has_instrument(self.active_sampler_id))
-            {
-                if let Some(player) = &self.player {
-                    player.send_live_midi(self.active_sampler_id, MidiMessage::NoteOff { note });
-                }
-                self.sampler.note_off_shared(note);
-            } else {
-                self.sampler.note_off(note);
+        // Mouse-up belongs to the original instrument even after a focus change.
+        let mut releases = Vec::new();
+        let mut release = |id, key: Option<u8>| {
+            if let Some(note) = key {
+                releases.push(RoutedMidi {
+                    target: MidiTarget::Instrument(id),
+                    message: MidiMessage::NoteOff { note },
+                });
             }
-            self.record_instrument_midi(self.active_sampler_id, MidiMessage::NoteOff { note });
+        };
+        release(self.vst.id, self.vst.mouse.take());
+        for vst in self.vst_instances.values_mut() {
+            release(vst.id, vst.mouse.take());
         }
-        if let Some(note) = self.synth.mouse.take() {
-            self.synth_midi(MidiMessage::NoteOff { note });
+        release(self.active_sampler_id, self.sampler.mouse.take());
+        for (&id, sampler) in &mut self.sampler_instances {
+            release(id, sampler.mouse.take());
         }
-        for synth in self.synth_instances.values_mut() {
-            if let Some(note) = synth.mouse.take() {
-                synth.note_off(note);
-            }
+        release(self.active_synth_id, self.synth.mouse.take());
+        for (&id, synth) in &mut self.synth_instances {
+            release(id, synth.mouse.take());
         }
-        if let Some(note) = self.instrument.take_mouse_note() {
-            self.piano_note_off(note);
+        release(self.instrument.id(), self.instrument.take_mouse_note());
+        for (&id, piano) in &mut self.piano_instances {
+            release(id, piano.take_mouse_note());
         }
-        let selected_piano = self.instrument.id();
-        let released: Vec<_> = self
-            .piano_instances
-            .iter_mut()
-            .filter_map(|(id, piano)| piano.take_mouse_note().map(|note| (*id, note)))
-            .collect();
-        for (id, note) in released {
-            self.activate_piano(id);
-            self.piano_note_off(note);
+        if !releases.is_empty() {
+            self.dispatch_routed_midi(releases);
         }
-        self.activate_piano(selected_piano);
     }
     pub(super) fn all_notes_off(&mut self) {
         let _ = self.piano_roll.chord_sequence.audition.release();
@@ -1364,6 +1292,9 @@ impl DawApp {
             vst.all_off();
         }
         self.sampler.all_off();
+        for sampler in self.sampler_instances.values_mut() {
+            sampler.all_off();
+        }
         self.synth.all_notes_off();
         for synth in self.synth_instances.values_mut() {
             synth.all_notes_off();

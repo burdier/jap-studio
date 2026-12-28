@@ -160,10 +160,7 @@ impl DawApp {
     pub(super) fn play_chop(&mut self, index: usize) {
         self.select_drum_pad(index);
         let key = FIRST_KEY + index as u8;
-        self.release_mouse_note();
-        self.sampler.mouse = Some(key);
-        self.follow_played_key(false, key);
-        self.sample_note_on(key, 110);
+        self.press_sampler_key(key, 110);
     }
     pub(super) fn apply_chop(&mut self, cx: &mut Context<Self>) {
         self.sampler.params.sync_chop();
@@ -179,7 +176,9 @@ impl DawApp {
             return;
         };
         match action {
-            Page(page) => c.page = page,
+            Page(page) if page == c.page => return,
+            Page(page) => c.select_page(page),
+            Gate(g) if g == c.gate => return,
             Gate(g) => c.gate = g,
             Snap => c.snap = !c.snap,
             Loop => p.looped = !p.looped,
@@ -253,9 +252,8 @@ impl DawApp {
                                 this.sampler.params.chop.as_mut().unwrap().replace(cuts);
                                 this.apply_chop(cx);
                             }
-                        } else if this.sampler_ui.pending {
-                            this.prepare_sampler(cx);
                         }
+                        this.prepare_next_sampler(cx);
                         cx.notify();
                     });
                 }));

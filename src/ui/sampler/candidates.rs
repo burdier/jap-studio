@@ -301,9 +301,7 @@ impl DawApp {
                         Err(e) => app.status_message = e,
                     }
                 }
-                if app.sampler_ui.pending {
-                    app.prepare_sampler(cx);
-                }
+                app.prepare_next_sampler(cx);
                 cx.notify();
             });
         }));
