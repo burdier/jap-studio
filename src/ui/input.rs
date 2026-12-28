@@ -3,7 +3,6 @@ use super::{
     CenterView, DawApp,
     cursor_fx::CursorFxMode,
     design::ThemePreset,
-    i18n::Language,
     shortcuts::{KeyInput, ShortcutAction, ShortcutPreset},
     toolbar::ToolbarAction,
     views::tracks::{TcpControlStyle, TcpLayoutPreset},
@@ -808,16 +807,9 @@ impl DawApp {
                     self.status_message = "Usage: :keymap <jap | ableton | fl>".into();
                 }
             }
+            "lang" | "language" => self.language_command(""),
             cmd if cmd.starts_with("lang ") || cmd.starts_with("language ") => {
-                let raw = cmd
-                    .trim_start_matches("language ")
-                    .trim_start_matches("lang ")
-                    .trim();
-                if let Some(lang) = Language::parse(raw) {
-                    self.set_language(lang);
-                } else {
-                    self.status_message = "Usage: :lang <es | en | pt | fr | ja>".into();
-                }
+                self.language_command(cmd.split_once(' ').map_or("", |(_, arg)| arg));
             }
             cmd if cmd.starts_with("drum.swing ") => {
                 if let Ok(val) = cmd.trim_start_matches("drum.swing ").trim().parse::<i16>() {

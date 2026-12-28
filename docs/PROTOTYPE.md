@@ -1,5 +1,7 @@
 # Prototype Status and Next Increment
 
+**Simplified Chinese.** Choose 简体中文 at first launch, in Settings → Appearance, or with `:lang zh`. The profile stores `LANGUAGE=zh`. The translated catalog includes monitoring and recovery messages. The browser also accepts original preset names when searching for translated creative racks and MIDI actions. Text outside the catalog and third-party plugin interfaces may still use their own language.
+
 **Audio safeguards under review.** The output detector also looks for a sudden, dense burst over low-level audio and for sustained rapid oscillation. These heuristics can miss faults or react to intentional sounds. They cannot predict acoustic levels at the listener. A trip mutes both channels until manual reset. Check the route and turn down monitoring before resetting. Processor checks reject invalid values and extreme internal samples (absolute value of 64 or higher). Native plugins still run in process.
 
 **Monitoring and file recovery.** Hover over the transport monitor button when it shows a warning to inspect lost, skipped, missing and invalid monitor frames. The recorder updates its WAV header periodically and reports damaged frames separately from full-scale peaks. Keep a flagged take for inspection. Two-pass exports check the intermediate audio and verify stem lengths before publication. File identity checks reduce accidental cleanup of replacements but cannot guarantee recovery from a concurrent filesystem change or power loss. The changes in this round still need compilation and runtime checks.

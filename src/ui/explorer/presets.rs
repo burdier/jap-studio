@@ -82,9 +82,10 @@ impl Explorer {
                     return None;
                 }
                 let name = super::actions::normalized(&format!(
-                    "{} {} {}",
+                    "{} {} {} {}",
                     p.name,
                     p.category,
+                    p.aliases().join(" "),
                     if p.category.starts_with("Grain") {
                         "granular"
                     } else {
@@ -99,9 +100,11 @@ impl Explorer {
             .collect();
         b.current = selected
             .and_then(|(category, name)| {
-                b.visible
-                    .iter()
-                    .position(|&i| b.entries[i].name == name && b.entries[i].category == category)
+                b.visible.iter().position(|&i| {
+                    let entry = &b.entries[i];
+                    entry.category == category
+                        && (entry.name == name || entry.aliases().contains(&name.as_str()))
+                })
             })
             .unwrap_or(0);
         b.scroll.scroll_to_item(b.current, ScrollStrategy::Nearest);

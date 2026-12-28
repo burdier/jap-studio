@@ -31,6 +31,13 @@ enum Source {
 }
 
 impl Preset {
+    pub(in crate::ui) fn aliases(&self) -> &[&'static str] {
+        match &self.source {
+            Source::Creative(rack) => &rack.titles,
+            _ => &[],
+        }
+    }
+
     pub(in crate::ui) fn collection(&self) -> &'static str {
         match &self.source {
             Source::Saved(_) => "saved",

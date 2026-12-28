@@ -172,7 +172,7 @@ impl Actions {
                     });
                 let mut aliases = format!("{} {} {}", recipe.id, recipe.name, d.id);
                 if d.id == "hay.midi.harmonic_journeys" {
-                    aliases.push_str(" viajes armónicos progresiones grados progressions degrees");
+                    aliases.push_str(" viajes armónicos progresiones grados progressions degrees 和弦进行 和声进行 级数");
                 }
                 for (name, _) in recipe.translations.values() {
                     aliases.push(' ');
@@ -406,6 +406,12 @@ mod tests {
             ] {
                 shelf.filter(genre, None);
                 assert_eq!(shelf.visible.len(), 12, "{genre}");
+            }
+            if language == Language::Zh {
+                shelf.filter("薄雾", None);
+                let found = shelf.selected().unwrap();
+                assert_eq!(found.action.journey(), Some("trap_01"));
+                assert!(found.detail.contains("小调"));
             }
             shelf.filter("neblina", None);
             let insert = &shelf.selected().unwrap().action;

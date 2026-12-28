@@ -87,7 +87,7 @@ fn every_recipe_is_distinct_and_respects_the_selected_notes() {
         ));
         assert!(!en.is_empty() && !preset.description.is_empty());
         assert!(titles.insert(("en", en)));
-        for lang in ["es", "fr", "pt", "ja"] {
+        for lang in ["es", "fr", "pt", "ja", "zh"] {
             let (title, detail) = &preset.translations[lang];
             assert!(
                 !title.trim().is_empty() && !detail.trim().is_empty(),

@@ -63,6 +63,7 @@ const KNOWN: &[(&str, &str)] = &[
     ("lang pt", "Idioma: Português"),
     ("lang fr", "Langue: Français"),
     ("lang ja", "言語: 日本語"),
+    ("lang zh", "语言 · 简体中文"),
     ("browse", "Open browser"),
     ("capture", "Capture played MIDI"),
     ("click", "Toggle metronome (Ctrl+K)"),
