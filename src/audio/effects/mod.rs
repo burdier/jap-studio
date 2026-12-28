@@ -65,15 +65,15 @@ impl<'a> SidechainInputs<'a> {
                 .find(|(tid, _)| *tid == id)
                 .map(|(_, buf)| buf.as_slice())?,
         };
-        let end = (self.offset + self.len).min(slice.len());
+        let end = self.offset.saturating_add(self.len).min(slice.len());
         (self.offset < end).then(|| &slice[self.offset..end])
     }
     pub fn subslice(&self, rel_offset: usize, len: usize) -> Self {
         Self {
             drums: self.drums,
             tracks: self.tracks,
-            offset: self.offset + rel_offset,
-            len,
+            offset: self.offset.saturating_add(rel_offset),
+            len: len.min(self.len.saturating_sub(rel_offset)),
         }
     }
 }
@@ -83,6 +83,7 @@ pub(crate) struct Effect {
     engine: UnsafeCell<VstEngine>,
     busy: AtomicBool,
     pub failed: AtomicBool,
+    reported: AtomicBool,
     pub editor: EditorHandle,
     pub rate: u32,
     pub name: String,
@@ -93,6 +94,9 @@ pub(crate) struct Effect {
 unsafe impl Send for Effect {}
 unsafe impl Sync for Effect {}
 impl Effect {
+    pub(crate) fn take_failure(&self) -> bool {
+        self.failed.load(Ordering::Acquire) && !self.reported.swap(true, Ordering::AcqRel)
+    }
     pub(crate) fn has_sidechain(&self) -> bool {
         self.buses[0].iter().any(|b| b.sidechain)
     }
@@ -134,6 +138,7 @@ impl Effect {
             engine: UnsafeCell::new(engine),
             busy: AtomicBool::new(false),
             failed: AtomicBool::new(false),
+            reported: AtomicBool::new(false),
             rate,
         })
     }
@@ -173,7 +178,11 @@ impl Effect {
             .compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed)
             .is_err()
         {
-            self.failed.store(true, Ordering::Relaxed);
+            // Another live route owns this instance for this block only.
+            // Do not latch a plug-in failure on a temporary busy lease.
+            if let Some(aux) = pins {
+                aux.silence();
+            }
             frames.fill([0.; 2]);
             return;
         }
@@ -363,4 +372,19 @@ impl Routing {
             }
         });
     }
+}
+
+#[cfg(test)]
+#[test]
+fn split_sidechain_stays_inside_parent_window() {
+    let drums = [[0.05; 2]; 16];
+    let key = SidechainInputs {
+        drums: Some(&drums),
+        tracks: &[],
+        offset: 3,
+        len: 6,
+    };
+    let src = elevate::musical::fx::SidechainSource::Drums;
+    assert_eq!(key.subslice(4, 32).resolve(src).unwrap().len(), 2);
+    assert!(key.subslice(usize::MAX, 1).resolve(src).is_none());
 }

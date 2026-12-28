@@ -120,6 +120,8 @@ impl Plan {
 
     pub(super) fn failed(&self) -> bool {
         match self {
+            Self::Observe(plan) => plan.failed(),
+            Self::Component(_, effect, _) => effect.failed(),
             Self::Effect(_, effect, _, _) => {
                 effect.failed.load(std::sync::atomic::Ordering::Relaxed)
             }
@@ -250,6 +252,9 @@ impl Plan {
             }
             Self::Effect(fx_id, effect, _, sc_src) => {
                 if rate != effect.rate {
+                    if let Some(aux) = ports {
+                        aux.silence();
+                    }
                     frames.fill([0.; 2]);
                     return;
                 }

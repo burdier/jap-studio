@@ -35,6 +35,8 @@ pub(crate) struct ComponentEffect {
     controls: Vec<(ParameterId, AtomicU32)>,
     fixed_controls: Vec<bool>,
     busy: AtomicBool,
+    failed: AtomicBool,
+    reported: AtomicBool,
 }
 
 // process is the sole writer to the processor; the UI only publishes atomic values.
@@ -42,6 +44,12 @@ unsafe impl Send for ComponentEffect {}
 unsafe impl Sync for ComponentEffect {}
 
 impl ComponentEffect {
+    pub(crate) fn failed(&self) -> bool {
+        self.failed.load(Ordering::Acquire)
+    }
+    pub(crate) fn take_failure(&self) -> bool {
+        self.failed() && !self.reported.swap(true, Ordering::AcqRel)
+    }
     pub fn band_change_db(&self) -> [f32; 3] {
         self.band_db
             .each_ref()
@@ -165,6 +173,8 @@ impl ComponentEffect {
             preparation: std::sync::Mutex::new(()),
             controls,
             busy: AtomicBool::new(false),
+            failed: AtomicBool::new(false),
+            reported: AtomicBool::new(false),
         }))
     }
 
@@ -228,8 +238,25 @@ impl ComponentEffect {
         sidechain: Option<&[[f32; 2]]>,
         bpm: Option<f64>,
         transport_beat: Option<f64>,
-        control_out: Option<&mut [f32]>,
+        mut control_out: Option<&mut [f32]>,
     ) {
+        if let Some(cv) = control_out.as_deref_mut() {
+            cv.fill(0.);
+        }
+        if self.failed() {
+            frames.fill([0.; 2]);
+            return;
+        }
+        if frames
+            .iter()
+            .flatten()
+            .chain(sidechain.unwrap_or_default().iter().flatten())
+            .any(|&x| !crate::audio::safety::valid_bus_sample(x))
+        {
+            self.failed.store(true, Ordering::Release);
+            frames.fill([0.; 2]);
+            return;
+        }
         if self
             .busy
             .compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed)
@@ -276,24 +303,47 @@ impl ComponentEffect {
                 let _ = processor.set_parameter(*id, effective);
             }
             processor.process_sidechain_with_sleep(frames, sidechain, super::sleep_enabled());
+            if frames
+                .iter()
+                .flatten()
+                .any(|&x| !crate::audio::safety::valid_bus_sample(x))
+            {
+                self.failed.store(true, Ordering::Release);
+                frames.fill([0.; 2]);
+                return;
+            }
             // Patched plans cap each block at 512 frames. Copy before releasing the
             // processor so a concurrent render can never replace this block's CV.
             if let Some(dst) = control_out
                 && let Some(src) = processor.control_output()
             {
                 let n = dst.len().min(src.len()).min(frames.len());
+                if !src[..n]
+                    .iter()
+                    .copied()
+                    .all(crate::audio::safety::valid_bus_sample)
+                {
+                    self.failed.store(true, Ordering::Release);
+                    frames.fill([0.; 2]);
+                    return;
+                }
                 dst[..n].copy_from_slice(&src[..n]);
             }
-            if let Some(v) = processor.monitor_value() {
+            if let Some(v) = processor.monitor_value().filter(|v| v.is_finite()) {
                 self.monitor.store(v.to_bits(), Ordering::Relaxed);
             }
             if let Some(bands) = processor.band_change_db() {
                 for (meter, db) in self.band_db.iter().zip(bands) {
-                    meter.store(db.to_bits(), Ordering::Relaxed);
+                    if db.is_finite() {
+                        meter.store(db.to_bits(), Ordering::Relaxed);
+                    }
                 }
             }
-            self.last_gr_db
-                .store(processor.gain_reduction_db().to_bits(), Ordering::Relaxed);
+            let reduction = processor.gain_reduction_db();
+            if reduction.is_finite() {
+                self.last_gr_db
+                    .store(reduction.to_bits(), Ordering::Relaxed);
+            }
         });
         self.busy.store(false, Ordering::Release);
     }
@@ -354,4 +404,39 @@ mod tests {
         assert_eq!(fresh.sample_rate(), 96000);
         assert_eq!(actual, expected);
     }
+}
+
+#[cfg(test)]
+#[test]
+fn corrupted_component_does_not_poison_next_effect_or_leave_cv() {
+    let descriptor = Arc::new(
+        elevate::scripting::audio_components::parse(include_str!(
+            "../../../assets/scripts/components/audio/filter.lua"
+        ))
+        .unwrap(),
+    );
+    let effect = ComponentEffect::prepare(descriptor, 48000).unwrap();
+    let id = elevate::musical::fx::FxId(3);
+    let rack = super::Rack::new(super::Plan::Component(id, effect.clone(), None), 48000);
+    let mut block = [[0.1, 0.2]; 64];
+    let mut cv = [1.; 64];
+    let mut bad_key = [[0.25, 0.1]; 64];
+    bad_key[63][1] = f32::NAN;
+    effect.process_automated_sidechain(
+        &mut block,
+        48000,
+        None,
+        Some(&bad_key),
+        None,
+        None,
+        Some(&mut cv),
+    );
+    assert!(rack.failed());
+    assert_eq!(block, [[0.; 2]; 64]);
+    assert_eq!(cv, [0.; 64]);
+    assert!(effect.take_failure());
+    assert!(!effect.take_failure());
+    block.fill([0.1; 2]);
+    effect.process_automated_sidechain(&mut block, 48000, None, None, None, None, None);
+    assert_eq!(block, [[0.; 2]; 64]);
 }

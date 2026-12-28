@@ -477,3 +477,25 @@ impl DawApp {
         )
     }
 }
+
+impl DawApp {
+    pub(in crate::ui) fn poll_vst_instrument_faults(&mut self) {
+        if self.vst.failed() {
+            let name = self.vst.name.clone();
+            self.vst.unload();
+            self.report_audio_output_error(format!(
+                "{name}: VST3 instrument or output failed. Reload from [+]."
+            ));
+        }
+        for vst in self.vst_instances.values_mut() {
+            if vst.failed() {
+                let name = vst.name.clone();
+                vst.unload();
+                self.report_audio_output_error(format!(
+                    "{name}: VST3 output failed; reload it from [+]"
+                ));
+                break;
+            }
+        }
+    }
+}

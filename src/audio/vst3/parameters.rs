@@ -8,6 +8,7 @@ use vst3::{
 pub(super) struct Point {
     id: Cell<ParamID>,
     value: Cell<f64>,
+    ready: Cell<bool>,
 }
 impl Class for Point {
     type Interfaces = (IParamValueQueue,);
@@ -17,10 +18,10 @@ impl IParamValueQueueTrait for Point {
         self.id.get()
     }
     unsafe fn getPointCount(&self) -> i32 {
-        1
+        i32::from(self.ready.get())
     }
     unsafe fn getPoint(&self, index: i32, offset: *mut i32, value: *mut f64) -> tresult {
-        if index != 0 || offset.is_null() || value.is_null() {
+        if !self.ready.get() || index != 0 || offset.is_null() || value.is_null() {
             return kInvalidArgument;
         }
         unsafe {
@@ -30,12 +31,16 @@ impl IParamValueQueueTrait for Point {
         kResultOk
     }
     unsafe fn addPoint(&self, _: i32, value: f64, index: *mut i32) -> tresult {
+        if !value.is_finite() {
+            return kInvalidArgument;
+        }
         if !index.is_null() {
             unsafe {
                 *index = 0;
             }
         }
-        self.value.set(value);
+        self.value.set(value.clamp(0., 1.));
+        self.ready.set(true);
         kResultOk
     }
 }
@@ -51,6 +56,7 @@ impl Changes {
                     let point = ComWrapper::new(Point {
                         id: Cell::new(0),
                         value: Cell::new(0.),
+                        ready: Cell::new(false),
                     });
                     let interface = point.to_com_ptr().unwrap();
                     (point, interface)
@@ -61,17 +67,23 @@ impl Changes {
     }
     pub fn send_latest(&self, queue: &mut rtrb::Producer<(u32, f64)>) {
         for (point, _) in &self.points[..self.count.get()] {
-            let _ = queue.push((point.id.get(), point.value.get()));
+            if point.ready.get() {
+                let _ = queue.push((point.id.get(), point.value.get()));
+            }
         }
     }
     pub fn clear(&self) {
         self.count.set(0);
     }
     pub fn set(&self, id: ParamID, value: f64) {
+        if !value.is_finite() {
+            return;
+        }
         let mut index = 0;
         let queue = unsafe { self.addParameterData(&id, &mut index) };
         if !queue.is_null() {
             self.points[index as usize].0.value.set(value.clamp(0., 1.));
+            self.points[index as usize].0.ready.set(true);
         }
     }
 }
@@ -107,6 +119,7 @@ impl IParameterChangesTrait for Changes {
         if found.is_none() {
             self.count.set(slot + 1);
             self.points[slot].0.id.set(id);
+            self.points[slot].0.ready.set(false);
         }
         unsafe {
             *index = slot as i32;
@@ -130,6 +143,29 @@ mod tests {
             assert!(!changes.getParameterData(1023).is_null());
             assert_eq!(changes.points[1023].0.id.get(), 1023);
             assert!((changes.points[1023].0.value.get() - 1023.0 / 1024.0).abs() < 1e-9);
+        }
+    }
+
+    #[test]
+    fn queue_reuse_does_not_send_stale_or_invalid_values() {
+        let changes = Changes::new(1);
+        let (mut tx, mut rx) = rtrb::RingBuffer::new(8);
+        changes.set(10, 0.25);
+        changes.set(10, f64::NAN);
+        changes.send_latest(&mut tx);
+        assert_eq!(rx.pop().unwrap(), (10, 0.25));
+        changes.clear();
+        let mut i = 0;
+        unsafe {
+            changes.addParameterData(&42, &mut i);
+            let point = &changes.points[0].0;
+            assert_eq!(point.getPointCount(), 0);
+            assert_eq!(point.addPoint(0, f64::INFINITY, &mut i), kInvalidArgument);
+            changes.send_latest(&mut tx);
+            assert!(rx.pop().is_err());
+            assert_eq!(point.addPoint(0, 1.8, &mut i), kResultOk);
+            changes.send_latest(&mut tx);
+            assert_eq!(rx.pop().unwrap(), (42, 1.0));
         }
     }
 }

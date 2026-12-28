@@ -212,22 +212,7 @@ impl Render for DawApp {
             self.on_count_in_finished_for_audio(beat);
         }
         let cursor_animating = self.timeline.advance_visual_transport();
-        if self.vst.failed() {
-            self.vst.unload();
-            self.report_audio_output_error(
-                "VST3 instrument or its output failed; reload it from [+]".into(),
-            );
-        }
-        for vst in self.vst_instances.values_mut() {
-            if vst.failed() {
-                let name = vst.name.clone();
-                vst.unload();
-                self.report_audio_output_error(format!(
-                    "{name}: VST3 output failed; reload it from [+]"
-                ));
-                break;
-            }
-        }
+        self.poll_vst_instrument_faults();
         self.sync_roll_views(cx);
         if self.arrangement_visible() {
             self.timeline.follow_arrangement_playhead();
