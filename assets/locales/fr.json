@@ -1,4 +1,7 @@
 {
+  "rack.previous_page": "Page précédente",
+  "rack.next_page": "Page suivante",
+  "rack.go_page": "Aller à la page",
   "safety.device_failed": "Échec de {name} sur {route}. Vérifiez le périphérique avant de le recharger.",
   "audio.probe_cancelled": "Test du périphérique annulé",
   "audio.take_limit": "Limite de taille WAV atteinte",

@@ -1,4 +1,7 @@
 {
+  "rack.previous_page": "Previous page",
+  "rack.next_page": "Next page",
+  "rack.go_page": "Go to page",
   "safety.device_failed": "{route} · {name} failed. Check the device before reloading it.",
   "audio.probe_cancelled": "Device test cancelled",
   "audio.take_limit": "Take stopped at the WAV size limit",

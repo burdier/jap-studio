@@ -52,6 +52,8 @@ The local [SCNet INT8 model](https://huggingface.co/square-zero-labs/scnet) sepa
 
 **Transport meters.** A short clip flash lasts about a quarter second. The red dot remembers past overs. Click the true peak readout to clear the peak history. Momentary and short-term loudness expire after about 400 ms and three seconds of silence respectively.
 
+**Long effect chains.** In FX Rack → Rack, use the page numbers or arrows below the devices to reach the end of the chain. Narrow panels show arrows and a page counter. The controls disappear when the whole chain fits. Shift + wheel and the scrollbar still work. Changing pages leaves the audio chain and selection intact.
+
 **Switching editors.** With FX Rack in front, select a MIDI clip or choose Piano Roll to bring the editor forward. F4 returns to an open clip with its zoom and selection intact. Press F4 again to close the visible roll.
 
 **Arrangement cuts.** Select a clip and split inside it. The right half is selected. Click the half you want to remove and press Delete. Pressing Delete again with nothing selected leaves the neighboring clips and track intact. Undo restores the selection. If a cut would change the restart point of an audio loop, consolidate the loop first.

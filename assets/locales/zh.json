@@ -1,4 +1,7 @@
 {
+  "rack.previous_page": "上一页",
+  "rack.next_page": "下一页",
+  "rack.go_page": "跳转到此页",
   "safety.device_failed": "{route} · {name} 发生故障。请检查设备后再重新加载。",
   "audio.probe_cancelled": "设备测试已取消",
   "audio.take_limit": "录音已达 WAV 文件大小上限，已停止",

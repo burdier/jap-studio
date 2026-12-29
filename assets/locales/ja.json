@@ -1,4 +1,7 @@
 {
+  "rack.previous_page": "前のページ",
+  "rack.next_page": "次のページ",
+  "rack.go_page": "ページへ移動",
   "safety.device_failed": "{route} の {name} でエラー。再読み込み前にデバイスを確認してください。",
   "audio.probe_cancelled": "デバイステストをキャンセルしました",
   "audio.take_limit": "WAV サイズ上限で録音を停止しました",
