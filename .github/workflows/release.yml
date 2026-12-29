@@ -7,6 +7,11 @@ on:
         description: "Release tag (e.g. v0.9.1 or empty for latest)"
         required: false
         type: string
+      linux_only:
+        description: "Publish only Linux x86_64 (requires a new version tag)"
+        required: false
+        default: false
+        type: boolean
 
 concurrency:
   group: release-${{ github.ref }}
@@ -25,6 +30,8 @@ env:
 
 jobs:
   meta:
+    # A versioned manual release can replace the rolling main build.
+    if: github.ref != 'refs/heads/main' || github.event_name != 'push' || !contains(github.event.head_commit.message, '[skip release]')
     name: Resolve release metadata
     runs-on: ubuntu-24.04
     outputs:
@@ -39,11 +46,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           INPUT_TAG: ${{ inputs.tag }}
+          LINUX_ONLY: ${{ inputs.linux_only }}
         run: |
           set -euo pipefail
-          test "$INPUT_TAG" = "v0.15.0"
-          source="0d36a314b37dc73007ab74aef3c4917f332509f5"
-          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/52429104924" --jq '.head_sha')" = "$source"
+          source="ef29e5427942040c8f5aa6e5f8e8453d6a04429d"
+          test "$INPUT_TAG" = v0.15.0
+          test "$LINUX_ONLY" = false
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/52430880876" --jq '.head_sha')" = "$source"
+          if [[ "$LINUX_ONLY" == true ]]; then
+            [[ "$INPUT_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+            test "$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$INPUT_TAG" --jq length)" = 0
+          fi
           if [[ -n "$INPUT_TAG" && "$INPUT_TAG" != latest ]]; then
             TAG="$INPUT_TAG"
           elif [[ "$GITHUB_REF" == refs/tags/v* ]]; then
@@ -72,6 +85,135 @@ jobs:
           echo "version=$VER" >> "$GITHUB_OUTPUT"
           echo "is_versioned=$IS_VER" >> "$GITHUB_OUTPUT"
 
+  build-linux:
+    name: Linux x86_64 (Flatpak + Tarball)
+    needs: [meta]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.meta.outputs.source }}
+
+      - name: Free disk space on Ubuntu runner
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /usr/local/.ghcup
+
+      - name: Install native audio, graphics, and Flatpak dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config clang libclang-dev cmake ninja-build flatpak \
+            libasound2-dev libpipewire-0.3-dev libspa-0.2-dev \
+            libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev \
+            libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev \
+            libwayland-dev libvulkan-dev libfontconfig1-dev \
+            libssl-dev libsqlite3-dev
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          save-if: "true"
+
+      - name: Build release binary (ui + p2p)
+        env:
+          JAP_RELEASE_VERSION: ${{ needs.meta.outputs.version }}
+        run: cargo build --locked --release --features ui,p2p --bin daw-gpui
+
+      - name: Test non-destructive MIDI expression and chord voicing
+        run: cargo test --release --features ui,p2p --test motion --test chord_accent
+
+      - name: Package portable Linux tarball
+        run: |
+          STAGE="dist/JapStudio-Linux-x86_64"
+          rm -rf "$STAGE"
+          mkdir -p "$STAGE/assets"
+          cp target/release/daw-gpui "$STAGE/jap-studio"
+          strip --strip-unneeded "$STAGE/jap-studio" || true
+          cp -a assets/icons assets/scripts assets/textures assets/themes assets/fonts "$STAGE/assets/"
+          mkdir -p "$STAGE/assets/soundfonts"
+          cp -a assets/soundfonts/UprightPianoKW-20220221.sf2 assets/soundfonts/cc0.txt assets/soundfonts/readme.txt "$STAGE/assets/soundfonts/"
+          cp README.md LICENSE "$STAGE/"
+          tar -C dist -cJf JapStudio-Linux-x86_64.tar.xz JapStudio-Linux-x86_64
+          ls -lh JapStudio-Linux-x86_64.tar.xz
+
+      - name: Build single-file Flatpak bundle
+        run: |
+          flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user -y --noninteractive flathub org.freedesktop.Platform//25.08
+          VERSION="${{ needs.meta.outputs.version }}" bash scripts/build-flatpak-bundle.sh
+          cp "dist/jap-studio-${{ needs.meta.outputs.version }}-x86_64.flatpak" jap-studio-x86_64.flatpak
+          if [[ "${{ needs.meta.outputs.is_versioned }}" == "true" ]]; then
+            cp "dist/jap-studio-${{ needs.meta.outputs.version }}-x86_64.flatpak" "jap-studio-${{ needs.meta.outputs.version }}-x86_64.flatpak"
+          fi
+          ls -lh *.flatpak
+
+      - name: Stage Linux packages in the run's draft
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STAGING: ${{ needs.meta.outputs.staging }}
+        run: |
+          set -euo pipefail
+          sha256sum JapStudio-Linux-x86_64.tar.xz jap-studio-*.flatpak > Linux.sha256
+          gh release upload "$STAGING" JapStudio-Linux-x86_64.tar.xz jap-studio-*.flatpak Linux.sha256 --clobber
+
+  build-windows:
+    if: inputs.linux_only != true
+    name: Windows x64 Portable
+    needs: [meta]
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.meta.outputs.source }}
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          save-if: "true"
+
+      - name: Build release binary (ui + p2p)
+        env:
+          JAP_RELEASE_VERSION: ${{ needs.meta.outputs.version }}
+        run: cargo build --locked --release --features ui,p2p --bin daw-gpui
+
+      - name: Package portable Windows bundle
+        shell: pwsh
+        run: |
+          $stage = "dist\JapStudio-Windows-x64"
+          if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Copy-Item "target\release\daw-gpui.exe" "$stage\jap-studio.exe"
+          if (Test-Path "assets") {
+            Copy-Item -Recurse "assets" "$stage\assets"
+            Remove-Item -Recurse -Force "$stage\assets\soundfonts\freepats" -ErrorAction SilentlyContinue
+            Remove-Item -Recurse -Force "$stage\assets\video-sfx" -ErrorAction SilentlyContinue
+          }
+          foreach ($f in @("README.md", "LICENSE")) {
+            if (Test-Path $f) { Copy-Item $f "$stage\$f" }
+          }
+          Compress-Archive -Path "$stage" -DestinationPath "JapStudio-Windows-x64.zip" -Force
+          Get-Item "JapStudio-Windows-x64.zip" | Select-Object Name, Length
+
+      - name: Stage Windows packages in the run's draft
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STAGING: ${{ needs.meta.outputs.staging }}
+        run: |
+          set -euo pipefail
+          sha256sum JapStudio-Windows-x64.zip > Windows.sha256
+          gh release upload "$STAGING" JapStudio-Windows-x64.zip Windows.sha256 --clobber
+
   build-macos:
     name: macOS Apple Silicon (.app + .zip)
     needs: [meta]
@@ -87,6 +229,11 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-darwin
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: apple-silicon-cross-015
 
       - name: Verify and extract the unchanged Apple Silicon framework set
         env:
@@ -179,3 +326,97 @@ jobs:
           set -euo pipefail
           shasum -a 256 JapStudio-macOS-AppleSilicon.zip > MacOS.sha256
           gh release upload "$STAGING" JapStudio-macOS-AppleSilicon.zip MacOS.sha256 --clobber
+
+  publish-release:
+    name: Publish GitHub Release + Cloudflare R2
+    concurrency: jap-release-publication
+    needs: [meta, build-linux, build-windows, build-macos]
+    if: >-
+      !cancelled() && needs.meta.result == 'success' && needs.build-linux.result == 'success' &&
+      ((inputs.linux_only == true && needs.build-windows.result == 'skipped' && needs.build-macos.result == 'skipped') ||
+       (inputs.linux_only != true && needs.build-windows.result == 'success' && needs.build-macos.result == 'success'))
+    env:
+      LINUX_ONLY: ${{ inputs.linux_only }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.meta.outputs.source }}
+
+      - name: Verify the packages from the selected builders
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STAGING: ${{ needs.meta.outputs.staging }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/52430880876" --jq '.conclusion')" = success
+          test "$(git rev-parse HEAD)" = "ef29e5427942040c8f5aa6e5f8e8453d6a04429d"
+          gh release download "$STAGING" --dir release-assets
+          cd release-assets
+          checks=(Linux.sha256)
+          if [[ "$LINUX_ONLY" != true ]]; then
+            checks+=(Windows.sha256 MacOS.sha256)
+          fi
+          cat "${checks[@]}" > SHA256SUMS.txt
+          mv "${checks[@]}" ..
+          sha256sum --check SHA256SUMS.txt
+          diff -u <(cut -c67- SHA256SUMS.txt | sort) <(ls -1 | grep -vx SHA256SUMS.txt | sort)
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_NAME: ${{ needs.meta.outputs.tag }}
+          IS_VERSIONED: ${{ needs.meta.outputs.is_versioned }}
+        run: |
+          if [[ "$IS_VERSIONED" == "true" ]]; then
+            if [[ "$LINUX_ONLY" == true ]]; then
+              gh release create "$TAG_NAME" release-assets/* --latest=false \
+                --target "$(git rev-parse HEAD)" --title "Jap Studio $TAG_NAME · Linux" \
+                --notes "Linux x86_64 only. [Windows and macOS downloads](https://jap.sevenpitch.dev/)"
+            elif gh release view "$TAG_NAME" >/dev/null 2>&1; then
+              test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG_NAME" --jq .object.sha)" = "$(git rev-parse HEAD)"
+              gh release upload "$TAG_NAME" release-assets/* --clobber
+            else
+              gh release create "$TAG_NAME" release-assets/* --latest \
+                --target "$(git rev-parse HEAD)" --title "Jap Studio $TAG_NAME" \
+                --generate-notes
+            fi
+          else
+            # Rolling release 'latest' automatically updated on every push to main
+            source=$(git rev-parse HEAD)
+            test "$source" = "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"
+            git tag -f latest HEAD
+            git push -f origin refs/tags/latest:refs/tags/latest
+            if gh release view latest >/dev/null 2>&1; then
+              gh release upload latest release-assets/* --clobber
+              gh release edit latest --target main --title "Jap Studio (latest · main)" \
+                --notes "Automated build from \`main\` (\`${source:0:7}\`). Direct downloads at https://jap.sevenpitch.dev/"
+            else
+              gh release create latest release-assets/* \
+                --target main \
+                --title "Jap Studio (latest · main)" \
+                --notes "Automated build from \`main\` (\`${source:0:7}\`). Direct downloads at https://jap.sevenpitch.dev/"
+            fi
+          fi
+
+      - name: Mirror stable packages and refresh each platform's download
+        if: needs.meta.outputs.is_versioned == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ env.CF_ACCOUNT_ID }}
+          TAG_NAME: ${{ needs.meta.outputs.tag }}
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN"
+          python3 scripts/publish-downloads.py
+
+      - name: Remove this run's unpublished staging draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRAFT: ${{ needs.meta.outputs.draft }}
+          STAGING: ${{ needs.meta.outputs.staging }}
+        run: |
+          endpoint="repos/$GITHUB_REPOSITORY/releases/$DRAFT"
+          test "$(gh api "$endpoint" --jq 'select(.draft) | .tag_name')" = "$STAGING"
+          gh api --method DELETE "$endpoint"
