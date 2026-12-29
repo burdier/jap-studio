@@ -5,7 +5,9 @@ use super::{
     device_presets::{FxDevicePreset, presets_for_device},
     presets::fx_presets_dir,
 };
+use crate::audio::effects::ComponentEffect;
 use crate::ui::{DawApp, lua_components::LuaComponents};
+use elevate::musical::fx::FxId;
 use elevate::musical::{
     fx::{
         FxChain, FxEdit, FxKind, FxNode,
@@ -14,7 +16,7 @@ use elevate::musical::{
     track::{TrackDevice, TrackId},
 };
 use gpui::{Context, Window};
-use std::path::PathBuf;
+use std::{collections::BTreeMap, path::PathBuf, sync::Arc};
 
 #[derive(Clone)]
 pub(in crate::ui) struct Preset {
@@ -243,6 +245,27 @@ fn factory(bank: &LuaComponents, source: &Source) -> Result<FxChain, String> {
     chain.apply(FxEdit::Wiring(Some(w)))?;
     Ok(chain)
 }
+// Track creation synchronizes the live racks and retires unowned processors.
+// Keep new instances private until their chain has a destination.
+struct PreparedPreset {
+    chain: FxChain,
+    instances: BTreeMap<FxId, Arc<ComponentEffect>>,
+}
+
+impl PreparedPreset {
+    fn new(bank: &LuaComponents, source: &Source, rate: u32) -> Result<Self, String> {
+        let chain = factory(bank, source)?;
+        let instances =
+            crate::ui::project::effects::prepare_components(&[], &chain, &bank.registry, rate)?;
+        Ok(Self { chain, instances })
+    }
+
+    fn attach(self, bank: &mut LuaComponents) -> FxChain {
+        bank.instances.extend(self.instances);
+        self.chain
+    }
+}
+
 impl DawApp {
     pub(in crate::ui) fn start_with_preset(
         &mut self,
@@ -253,10 +276,8 @@ impl DawApp {
         if !self.tracks.is_empty() || self.import_task.is_some() {
             return;
         }
-        let chain = match factory(&self.lua_components, &p.source).and_then(|chain| {
-            self.prepare_chain_components_sync(&chain)?;
-            Ok(chain)
-        }) {
+        let rate = self.settings.audio.saved.sample_rate.unwrap_or(48_000);
+        let prepared = match PreparedPreset::new(&self.lua_components, &p.source, rate) {
             Ok(c) => c,
             Err(e) => {
                 self.status_message = e;
@@ -276,6 +297,7 @@ impl DawApp {
         let id = self.tracks[0].id;
         self.show_track_fx_for(id);
         self.fx.rack_tree_mode = false;
+        let chain = prepared.attach(&mut self.lua_components);
         self.install_loaded_fx_chain(id, chain, &p.name);
         self.commit_history_now(format!("FX · {}", p.name));
         cx.notify();
@@ -336,17 +358,16 @@ impl DawApp {
             self.load_fx_chain_preset_from_path(id, path, cx);
             return;
         }
-        match factory(&self.lua_components, &p.source).and_then(|chain| {
-            self.prepare_chain_components_sync(&chain)?;
-            Ok(chain)
-        }) {
-            Ok(chain) => {
+        let rate = self.settings.audio.saved.sample_rate.unwrap_or(48_000);
+        match PreparedPreset::new(&self.lua_components, &p.source, rate) {
+            Ok(prepared) => {
                 let creative = matches!(&p.source, Source::Creative(_));
                 if creative {
                     // Preserve pending knob edits as the state Undo returns to.
                     self.commit_history_now("");
                     self.fx.rack_tree_mode = false;
                 }
+                let chain = prepared.attach(&mut self.lua_components);
                 if let Source::Device(_, preset) = p.source {
                     self.fx
                         .active_device_preset
@@ -365,6 +386,42 @@ impl DawApp {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn starters_survive_empty_track_sync_and_pass_audio_on_first_install() {
+        use crate::audio::effects::compile_live;
+        let mut bank = LuaComponents::new();
+        let presets: Vec<_> = starters().collect();
+        assert_eq!(presets.len(), 4);
+        for preset in presets {
+            let staged = PreparedPreset::new(&bank, &preset.source, 48_000).unwrap();
+            // Inserting into an empty arrangement retires every unowned instance.
+            bank.instances.clear();
+            let mut chain = FxChain::default();
+            chain.replace_with(staged.attach(&mut bank));
+            let (plan, _) = compile_live(
+                &chain,
+                &BTreeMap::new(),
+                &bank.instances,
+                &BTreeMap::new(),
+                0,
+            )
+            .unwrap_or_else(|e| panic!("{}: {e}", preset.name));
+            let mut frames = [[0_f32; 2]; 4096];
+            frames[0] = [0.15, -0.09];
+            for block in frames.chunks_mut(256) {
+                plan.process(block, 48_000);
+            }
+            assert!(frames.iter().flatten().all(|x| x.is_finite()));
+            for channel in 0..2 {
+                assert!(
+                    frames.iter().any(|v| v[channel].abs() > 1e-5),
+                    "{}",
+                    preset.name
+                );
+            }
+        }
+    }
+
     #[test]
     fn factory_presets_validate_and_keep_their_connections() {
         let bank = LuaComponents::new();
