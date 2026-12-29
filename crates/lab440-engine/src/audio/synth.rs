@@ -1,6 +1,7 @@
 //! Real-time polyphonic DSP engine for Hay Synth (Stage + Vital-style Voice Lab + Mod Matrix).
 //! 0 allocations in render, 0 locks, 0 external dependencies.
 mod checkpoint;
+mod choir;
 pub use checkpoint::Checkpoint;
 pub use performance::WorkerSlot;
 /// Host-independent per-note changes. Dispatch at the sample boundary.
@@ -45,6 +46,7 @@ const CHORUS_BUF: usize = 2048;
 
 /// Hi-Fi bank of 8 wavetables × 6 band-limited mip-maps × 8 frames × 256 samples.
 struct WavetableBank {
+    choir: Option<Box<choir::Pulses>>,
     mips: Vec<Box<[[[f32; WT_SIZE]; WT_FRAMES]; CUSTOM_WT_MIPS]>>,
 }
 
@@ -220,7 +222,10 @@ impl WavetableBank {
         let mips = (0..WT_TABLES)
             .map(|t| build_bandlimited_mips(&data[t]))
             .collect();
-        Self { mips }
+        Self {
+            mips,
+            choir: Some(choir::prepare()),
+        }
     }
 
     #[inline]
@@ -255,18 +260,27 @@ impl MipSelector {
         let m1 = m0 + 1;
         let mf = mip_f - m0 as f32;
 
-        let fp = frame_pos.clamp(0.0, 1.0) * (WT_FRAMES - 1) as f32;
-        let f0 = (fp.floor() as usize).min(WT_FRAMES - 2);
-        let f1 = f0 + 1;
-        let ff = fp - f0 as f32;
-
         Self {
             m0,
             m1,
             mf,
+            f0: 0,
+            f1: 1,
+            ff: 0.,
+        }
+        .with_frame(frame_pos)
+    }
+
+    // Reuse the pitch-dependent mip pair across singers at different efforts.
+    #[inline]
+    fn with_frame(self, frame_pos: f32) -> Self {
+        let fp = frame_pos.clamp(0.0, 1.0) * (WT_FRAMES - 1) as f32;
+        let f0 = (fp as usize).min(WT_FRAMES - 2);
+        Self {
             f0,
-            f1,
-            ff,
+            f1: f0 + 1,
+            ff: fp - f0 as f32,
+            ..self
         }
     }
 }
@@ -484,6 +498,7 @@ struct MpePitchRamp {
 }
 
 struct Voice {
+    choir: choir::Section,
     circuit: performance::Stack,
     channel: u8,
     deferred: bool,
@@ -535,6 +550,7 @@ impl Voice {
     fn new(seed: u32) -> Self {
         Self {
             circuit: performance::Stack::new(),
+            choir: choir::Section::default(),
             channel: 0,
             deferred: false,
             active: false,
@@ -641,6 +657,15 @@ impl Voice {
             self.env = 1.;
             self.stage = EnvStage::Sustain;
             return;
+        }
+        if params.engine == SynthEngineKind::Choir {
+            self.choir.start(
+                params,
+                sr,
+                (age as u32).wrapping_mul(0x9e3779b9) ^ u32::from(note),
+                self.velocity,
+            );
+            self.env = 0.;
         }
         self.pitch_env = 1.0;
         self.timbre_env = 1.0;
@@ -958,7 +983,13 @@ impl NativeSynthEngine {
         params.clamp_all();
         let sr = sample_rate.max(8_000);
         let voices = (0..MAX_VOICES)
-            .map(|i| Voice::new((i as u32 + 1) * 19937))
+            .map(|i| {
+                let mut voice = Voice::new((i as u32 + 1) * 19937);
+                if !matches!(usage, Preparation::LabPlugin) {
+                    voice.choir.prepare_guides();
+                }
+                voice
+            })
             .collect();
         let init_gain = params.gain * 0.36;
         let init_dist = params.distance;
@@ -968,7 +999,10 @@ impl NativeSynthEngine {
         // Factory tables are independent of sample rate and patch. Resolve
         // the shared bank here so rendering only dereferences a plain pointer.
         static FACTORY: OnceLock<WavetableBank> = OnceLock::new();
-        static EMPTY: WavetableBank = WavetableBank { mips: Vec::new() };
+        static EMPTY: WavetableBank = WavetableBank {
+            mips: Vec::new(),
+            choir: None,
+        };
         let (parallel, wt) = match usage {
             Preparation::LabPlugin => (true, &EMPTY),
             Preparation::Native | Preparation::Serial => (
@@ -1014,6 +1048,9 @@ impl NativeSynthEngine {
     }
 
     pub fn control(&mut self, control_id: u8, value: f32) {
+        if !value.is_finite() {
+            return;
+        }
         let v = value.clamp(0.0, 1.0);
         match control_id {
             cc::ENGINE => self.control_param(crate::devices::synth::param::ENGINE, value),
@@ -1040,10 +1077,12 @@ impl NativeSynthEngine {
     }
 
     pub fn control_param(&mut self, id: u16, value: f32) {
+        let was_choir = self.params.engine == SynthEngineKind::Choir;
         let was_lab = self.params.engine == SynthEngineKind::Lab440;
         let old_mpe = was_lab && self.params.get_param(crate::devices::lab440::MPE) >= 0.5;
         self.params.set_param(id, value);
-        if was_lab != (self.params.engine == SynthEngineKind::Lab440)
+        if was_choir != (self.params.engine == SynthEngineKind::Choir)
+            || was_lab != (self.params.engine == SynthEngineKind::Lab440)
             || (was_lab && old_mpe != (self.params.get_param(crate::devices::lab440::MPE) >= 0.5))
         {
             self.panic();
@@ -1119,6 +1158,12 @@ impl NativeSynthEngine {
         let target = midi_to_hz(note);
         self.sustained_notes[usize::from(note.min(127))] = false;
 
+        if self.params.engine == SynthEngineKind::Choir
+            && self.choir_link(note, velocity, pan, channel, key)
+        {
+            return;
+        }
+
         // True legato in mono mode: if a note is still held with glide active,
         // slide its frequency without resetting phases or envelope (zero clicks).
         if mono_mode && self.params.glide > 0.02 {
@@ -1140,8 +1185,13 @@ impl NativeSynthEngine {
         // instead of cutting them abruptly on the same sample.
         for v in &mut self.voices {
             let same = v.note == note
-                && (self.params.engine != SynthEngineKind::Lab440
-                    || (channel == v.channel && key == v.note_id));
+                && match self.params.engine {
+                    SynthEngineKind::Lab440 => channel == v.channel && key == v.note_id,
+                    SynthEngineKind::Choir => {
+                        channel == v.channel && key.map(|k| k.0) == v.note_id.map(|k| k.0)
+                    }
+                    _ => true,
+                };
             if v.active && (mono_mode || same) && v.stage != EnvStage::StealFade {
                 v.stage = EnvStage::StealFade;
                 v.env2_stage = EnvStage::Release;
@@ -1260,6 +1310,10 @@ impl NativeSynthEngine {
             self.release_lab(|v| v.note_id == Some(key));
             return;
         }
+        if self.params.engine == SynthEngineKind::Choir {
+            self.release_choir(|v| v.note_id == Some(key) && v.note == pitch);
+            return;
+        }
         let mut matched = false;
         for v in &mut self.voices {
             if v.active && v.note_id == Some(key) {
@@ -1286,6 +1340,10 @@ impl NativeSynthEngine {
     }
 
     pub fn note_off(&mut self, note: u8) {
+        if self.params.engine == SynthEngineKind::Choir {
+            self.release_choir(|v| v.note == note && v.note_id.is_none());
+            return;
+        }
         if self.params.engine == SynthEngineKind::Lab440 {
             self.release_lab(|v| v.note == note && v.note_id.is_none());
             return;
@@ -1316,6 +1374,10 @@ impl NativeSynthEngine {
         self.reset_members();
         for v in &mut self.voices {
             if v.active {
+                if self.params.engine == SynthEngineKind::Choir {
+                    v.choir.stop_link();
+                    v.deferred = false;
+                }
                 v.stage = EnvStage::Release;
                 v.env2_stage = EnvStage::Release;
             }
@@ -1323,6 +1385,10 @@ impl NativeSynthEngine {
     }
 
     pub fn panic(&mut self) {
+        self.dc_x_l = 0.;
+        self.dc_x_r = 0.;
+        self.dc_y_l = 0.;
+        self.dc_y_r = 0.;
         self.probe.reset();
         self.sustain_pedal = false;
         self.sustained_notes.fill(false);
@@ -1343,6 +1409,37 @@ impl NativeSynthEngine {
     pub fn midi(&mut self, command: u8, data1: u8, data2: u8) {
         if self.params.engine == SynthEngineKind::Lab440 && self.lab_midi(command, data1, data2) {
             return;
+        }
+        if self.params.engine == SynthEngineKind::Choir {
+            let channel = command & 15;
+            match command & 0xf0 {
+                0x90 if data2 > 0 => {
+                    self.trigger_note(data1, data2, 0., channel, None);
+                    return;
+                }
+                0x80 | 0x90 => {
+                    self.release_choir(|v| {
+                        v.channel == channel && v.note == data1 && v.note_id.is_none()
+                    });
+                    return;
+                }
+                0xb0 if data1 == 64 => {
+                    self.sustain_pedal = data2 >= 64;
+                    if !self.sustain_pedal {
+                        for v in &mut self.voices {
+                            if v.deferred {
+                                v.choir_release(0);
+                            }
+                        }
+                    }
+                    return;
+                }
+                0xb0 if data1 == 120 => {
+                    self.panic();
+                    return;
+                }
+                _ => {}
+            }
         }
         match command & 0xf0 {
             0x90 if data2 > 0 => self.note_on(data1, data2, 0.0),
@@ -1390,7 +1487,9 @@ impl NativeSynthEngine {
                 }
                 120 | 123 => self.all_off(),
                 // CC 102..=113: live Stage control during Arrangement playback.
-                102 => self.control(cc::ENGINE, f32::from(data2.min(7))),
+                102 if self.params.engine != SynthEngineKind::Choir => {
+                    self.control(cc::ENGINE, f32::from(data2.min(7)))
+                }
                 103 => self.control(cc::ROOM, f32::from(data2.min(3))),
                 104 => self.control(cc::DISTANCE, f32::from(data2) / 127.0),
                 105 => self.control(cc::SHAPE, f32::from(data2) / 127.0),
@@ -1533,7 +1632,11 @@ impl NativeSynthEngine {
                     }
                     EnvStage::Sustain => {}
                     EnvStage::Release => {
-                        v.env *= rel_mul;
+                        if params.engine == SynthEngineKind::Choir {
+                            v.choir_tail(rel_mul, inv_sr);
+                        } else {
+                            v.env *= rel_mul;
+                        }
                         if v.env < 0.00015 {
                             v.env = 0.0;
                             v.stage = EnvStage::Off;
@@ -1552,6 +1655,17 @@ impl NativeSynthEngine {
                     }
                 }
 
+                if params.engine == SynthEngineKind::Choir {
+                    let Some(pulses) = self.wt.choir.as_deref() else {
+                        continue;
+                    };
+                    let [l, r] =
+                        v.choir_frame(params, sr, self.pitch_bend_ratio, self.mod_wheel, pulses);
+                    let amp = v.env * (0.28 + 0.72 * vel_eff);
+                    sum_l += l * amp * (1. - v.pan).min(1.);
+                    sum_r += r * amp * (1. + v.pan).min(1.);
+                    continue;
+                }
                 // ── ENV 2 (Mod) ──
                 match v.env2_stage {
                     EnvStage::Off | EnvStage::StealFade => {}
@@ -1746,7 +1860,9 @@ impl NativeSynthEngine {
 
                 // ── OSC A (7 original engines + 8th Vital-style Wavetable engine) ──
                 let (mut sl, mut sr_ch) = match params.engine {
-                    SynthEngineKind::Lab440 => unreachable!("Lab has a dedicated signal path"),
+                    SynthEngineKind::Lab440 | SynthEngineKind::Choir => {
+                        unreachable!("dedicated signal path")
+                    }
                     SynthEngineKind::Sub808 => {
                         let drop_semi = shape_eff * 18.0 * v.pitch_env;
                         let f = hz * 2.0_f32.powf(drop_semi / 12.0);

@@ -3,7 +3,7 @@ use crate::{
     instruments::synth::{SYNTH_ID, Synth},
     ui::DawApp,
 };
-use elevate::devices::lab440;
+use elevate::devices::{lab440, synth::choir};
 use elevate::{
     devices::{
         serum_import,
@@ -406,7 +406,10 @@ impl SynthUi {
         list.extend(
             self.user_presets
                 .iter()
-                .filter(|p| (p.params.engine == SynthEngineKind::Lab440) == lab)
+                .filter(|p| {
+                    p.params.engine != SynthEngineKind::Choir
+                        && (p.params.engine == SynthEngineKind::Lab440) == lab
+                })
                 .cloned(),
         );
         list
@@ -508,6 +511,9 @@ impl DawApp {
     }
 
     pub(in crate::ui) fn activate_synth(&mut self, id: InstrumentId) {
+        if self.is_choir(id) {
+            self.synth_ui.ensure_user_presets_loaded();
+        }
         if id == self.active_synth_id {
             return;
         }
@@ -522,6 +528,8 @@ impl DawApp {
     }
 
     fn reset_synth_browser(&mut self) {
+        self.finish_synth_drag();
+        self.synth_ui.armed_mod_source = None;
         self.synth_ui.preset_menu_open = false;
         self.synth_ui.preset_search_focused = false;
         self.synth_ui.preset_source = PresetSource::HayNative;
@@ -542,10 +550,21 @@ impl DawApp {
     }
 
     pub(in crate::ui) fn synth_family(&self, id: InstrumentId) -> &'static str {
-        if self.is_lab440(id) {
+        if self.is_choir(id) {
+            "Hay Choir"
+        } else if self.is_lab440(id) {
             "Lab 440"
         } else {
             "Vitalis"
+        }
+    }
+    fn is_choir(&self, id: InstrumentId) -> bool {
+        if id == self.active_synth_id {
+            self.synth.params.engine == SynthEngineKind::Choir
+        } else {
+            self.synth_instances
+                .get(&id)
+                .is_some_and(|s| s.params.engine == SynthEngineKind::Choir)
         }
     }
     pub(in crate::ui) fn is_lab440(&self, id: InstrumentId) -> bool {
@@ -598,22 +617,25 @@ impl DawApp {
         let physical = circuit && params.is_some_and(|p| p.get_param(lab440::FILTER_MODEL) >= 0.25);
         let physical_b =
             circuit && params.is_some_and(|p| p.get_param(lab440::B_FILTER_MODEL) >= 0.25);
-        elevate::devices::synth::AUTOMATABLE_PARAMS
-            .iter()
-            .filter(move |s| {
-                matches!(s.id, param::TOUCH | param::GAIN | param::GLIDE)
-                    || match s.id {
-                        lab440::variation::PITCH_SPREAD..=lab440::variation::LEVEL => independent,
-                        lab440::VINTAGE => circuit && !independent,
-                        lab440::FIRST..=lab440::IMPERFECTIONS => circuit,
-                        lab440::FILTER_CAP..=lab440::RES_TIME => physical,
-                        lab440::B_FILTER_CAP | lab440::B_TEMPERATURE => physical_b,
-                        lab440::SECOND_LEVEL..=lab440::LAST
-                        | lab440::FIRST_LEVEL..=lab440::BEND_RANGE
-                        | lab440::SAW..=lab440::PARAM_END => circuit,
-                        _ => !circuit,
-                    }
-            })
+        let lanes = if self.is_choir(id) {
+            choir::LANES
+        } else {
+            elevate::devices::synth::AUTOMATABLE_PARAMS
+        };
+        lanes.iter().filter(move |s| {
+            matches!(s.id, param::TOUCH | param::GAIN | param::GLIDE)
+                || match s.id {
+                    lab440::variation::PITCH_SPREAD..=lab440::variation::LEVEL => independent,
+                    lab440::VINTAGE => circuit && !independent,
+                    lab440::FIRST..=lab440::IMPERFECTIONS => circuit,
+                    lab440::FILTER_CAP..=lab440::RES_TIME => physical,
+                    lab440::B_FILTER_CAP | lab440::B_TEMPERATURE => physical_b,
+                    lab440::SECOND_LEVEL..=lab440::LAST
+                    | lab440::FIRST_LEVEL..=lab440::BEND_RANGE
+                    | lab440::SAW..=lab440::PARAM_END => circuit,
+                    _ => !circuit,
+                }
+        })
     }
 
     pub(in crate::ui) fn synth_name(&self, id: InstrumentId) -> &str {
@@ -636,18 +658,24 @@ impl DawApp {
     }
 
     pub(in crate::ui) fn add_lab440(&mut self, track: usize) {
-        self.add_native_synth(track, true);
+        self.add_native_synth(track, SynthEngineKind::Lab440);
     }
 
     pub(in crate::ui) fn add_synth(&mut self, track: usize) {
-        self.add_native_synth(track, false);
+        self.add_native_synth(track, SynthEngineKind::Analog);
     }
 
-    fn add_native_synth(&mut self, mut track: usize, lab: bool) {
+    pub(in crate::ui) fn add_choir(&mut self, track: usize) {
+        self.add_native_synth(track, SynthEngineKind::Choir);
+    }
+
+    fn add_native_synth(&mut self, mut track: usize, engine: SynthEngineKind) {
+        let lab = engine == SynthEngineKind::Lab440;
+        let choir = engine == SynthEngineKind::Choir;
         // Opening the other instrument must never overwrite a playing patch.
         if let Some(id) = self.tracks.get(track).and_then(|t| t.instrument)
             && self.is_synth_id(id)
-            && self.is_lab440(id) != lab
+            && (self.is_lab440(id) != lab || self.is_choir(id) != choir)
         {
             let count = self.tracks.len();
             self.insert_audio_track_at_end();
@@ -664,7 +692,7 @@ impl DawApp {
             return;
         }
         self.synth_ui.ensure_user_presets_loaded();
-        if !lab {
+        if !lab && !choir {
             self.synth_ui.ensure_external_bank();
         }
         let existing = self.tracks[track]
@@ -687,7 +715,14 @@ impl DawApp {
         self.activate_synth(id);
         if existing.is_none() {
             self.reset_synth_browser();
-            if lab || self.synth.params.engine == SynthEngineKind::Lab440 {
+            if choir {
+                self.install_synth_patch(choir::preset(0));
+            } else if lab
+                || matches!(
+                    self.synth.params.engine,
+                    SynthEngineKind::Lab440 | SynthEngineKind::Choir
+                )
+            {
                 self.install_synth_patch(if lab {
                     lab440::preset(lab440::MEDIANOCHE)
                 } else {
@@ -1038,6 +1073,16 @@ impl DawApp {
 
     pub(in crate::ui) fn step_synth_preset(&mut self, delta: isize) {
         self.synth_ui.ensure_user_presets_loaded();
+        if self.synth.params.engine == SynthEngineKind::Choir {
+            let current = choir::NAMES
+                .iter()
+                .position(|n| *n == self.synth.params.preset_name)
+                .unwrap_or(0);
+            self.install_synth_patch(choir::preset(
+                (current as isize + delta).rem_euclid(choir::NAMES.len() as isize) as usize,
+            ));
+            return;
+        }
         if self.synth.params.engine == SynthEngineKind::Lab440 && self.step_lab_bank(delta) {
             return;
         }
@@ -1067,7 +1112,9 @@ impl DawApp {
     }
 
     pub(in crate::ui) fn reset_synth_init(&mut self) {
-        self.install_synth_patch(if self.synth.params.engine == SynthEngineKind::Lab440 {
+        self.install_synth_patch(if self.synth.params.engine == SynthEngineKind::Choir {
+            choir::preset(0)
+        } else if self.synth.params.engine == SynthEngineKind::Lab440 {
             lab440::preset(0)
         } else {
             SynthParams::init_clean()
@@ -1360,6 +1407,16 @@ impl DawApp {
         let h = f32::from(bounds.size.height).max(1.0);
         let nx = ((f32::from(position.x) - f32::from(bounds.origin.x)) / w).clamp(0.0, 1.0);
         let ny = ((f32::from(position.y) - f32::from(bounds.origin.y)) / h).clamp(0.0, 1.0);
+        if self.synth.params.engine == SynthEngineKind::Choir {
+            self.set_synth_voice_param(param::SHAPE, nx);
+            self.set_synth_voice_param(param::TONE, ny);
+            self.status_message = format!(
+                "Hay Choir · Front {:.0}% · Open {:.0}%",
+                100. * nx,
+                100. * ny
+            );
+            return true;
+        }
         let distance = (1.0 - ny).clamp(0.0, 1.0);
         self.set_synth_voice_param(param::TONE, nx);
         self.set_synth_voice_param(param::DISTANCE, distance);
@@ -1396,7 +1453,11 @@ impl DawApp {
             self.status_message = format!(
                 "{} · {}",
                 self.synth_family(self.active_synth_id),
-                format_synth_param_value(drag.param_id, next)
+                if self.synth.params.engine == SynthEngineKind::Choir {
+                    choir::readout(drag.param_id, next)
+                } else {
+                    format_synth_param_value(drag.param_id, next)
+                }
             );
             return true;
         }

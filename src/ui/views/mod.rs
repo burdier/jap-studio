@@ -6,6 +6,7 @@ mod arrangement_repeat;
 mod arrangement_scroll;
 mod arrangement_tools;
 mod automation_picker;
+mod choir;
 pub(super) mod chrome;
 mod clip_menu;
 mod command_bar;

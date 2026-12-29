@@ -740,7 +740,11 @@ impl DawApp {
                         }
                     } else if self.is_synth_id(inst_id) {
                         if let Ok(id16) = u16::try_from(pid)
-                            && let Some(label) = elevate::devices::synth::param_label(id16)
+                            && let Some(label) = self
+                                .synth_automation_params(inst_id)
+                                .find(|spec| spec.id == id16)
+                                .map(|spec| spec.label)
+                                .or_else(|| elevate::devices::synth::param_label(id16))
                         {
                             return label.to_string();
                         }

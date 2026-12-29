@@ -23,21 +23,14 @@ impl DawApp {
         self.render_synth_host(false, cx)
     }
 
-    pub(super) fn render_synth_host(
-        &self,
-        rack: bool,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement + use<> {
+    fn synth_header(&self, rack: bool, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let ds = &self.ds;
         let params = &self.synth.params;
-        let active_notes = self.synth.active_note_count();
-        let last_vel = self.synth.last_velocity;
         let tab = self.synth_ui.tab;
         let lab = params.engine == elevate::devices::synth::SynthEngineKind::Lab440;
         let page = self.synth_ui.lab_tab;
         let browsing = lab && page == LabTab::Bank;
         let hide_scope = self.synth_ui.bank_hide_scope;
-        let hide_keyboard = self.synth_ui.bank_hide_keyboard;
 
         let active_routes = params
             .voice
@@ -424,7 +417,35 @@ impl DawApp {
                     .when(!rack, |el| el.child(self.render_window_button(cx))),
             );
 
-        let tab_content = if lab {
+        header
+    }
+
+    pub(super) fn render_synth_host(
+        &self,
+        rack: bool,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let ds = &self.ds;
+        let params = &self.synth.params;
+        let active_notes = self.synth.active_note_count();
+        let last_vel = self.synth.last_velocity;
+        let tab = self.synth_ui.tab;
+        let lab = params.engine == elevate::devices::synth::SynthEngineKind::Lab440;
+        let choir = params.engine == elevate::devices::synth::SynthEngineKind::Choir;
+        let page = self.synth_ui.lab_tab;
+        let browsing = lab && page == LabTab::Bank;
+        let hide_scope = self.synth_ui.bank_hide_scope;
+        let hide_keyboard = self.synth_ui.bank_hide_keyboard;
+
+        let menu_open = !choir && self.synth_ui.preset_menu_open;
+        let header = if choir {
+            self.choir_header(rack, cx).into_any_element()
+        } else {
+            self.synth_header(rack, cx).into_any_element()
+        };
+        let tab_content = if choir {
+            self.choir_panel(cx).into_any_element()
+        } else if lab {
             match page {
                 LabTab::Panel => self.render_lab440(cx).into_any_element(),
                 LabTab::Fx => self.render_lab_fx(cx).into_any_element(),
@@ -551,7 +572,7 @@ impl DawApp {
                             .pb_1()
                             .text_size(px(9.5))
                             .text_color(rgb(ds.muted))
-                            .child(if lab {match page {
+                            .child(if choir {"Drag between vowels · Link gaps joins short rests · Solo glides across held keys · Mod wheel adds vibrato"}else if lab {match page {
                 LabTab::Bank=>self.tr("lab_bank.hint"),
                 LabTab::Variation=>"Stable sub zeros pitch spread, pitch drift and start phase · Drop, bend, unison and cables stay as patched · Double-click to reset",
                 LabTab::Lfo=>"Hold a key to measure the latest voice · Shift for fine adjustments · Double-click a dial to reset · Save stores the active settings",

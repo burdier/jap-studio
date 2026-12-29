@@ -50,6 +50,7 @@ Hover over **CPU**. **XR** counts callbacks whose own work exceeded one buffer p
 
 ### Native Instruments and VST3 Host
 
+- **[Hay Choir](HAY_CHOIR.md)** (`:choir` or `:coro`) turns MIDI into singing vowels. Play chords in Poly or connect a melody in Solo. Drag between seven vowels and blend in mouth and nose propagation with **Vocal tract**.
 - **Hay Synth (Voice Lab):** native Hi-Fi *band-limited* synthesizer with
   **Space, Body, and Intention** controls, a **12-slot Mod Matrix**, true legato, anti-click micro-fades,
   a live oscilloscope/transient/ADSR viewer, and a clear signal-flow bar.

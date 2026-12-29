@@ -41,4 +41,4 @@ On Fedora, install `pipewire-devel`, `clang-devel` and `alsa-lib-devel` in your 
 
 </details>
 
-[Feature guide](docs/FEATURES.md) · [Lua](docs/LUA.md) · [Collaboration](docs/LORO_SESSION.md) · [GPL-3.0](LICENSE) · [Credits](docs/FEATURES.md#bundled-soundfont-credits)
+[Feature guide](docs/FEATURES.md) · [Hay Choir](docs/HAY_CHOIR.md) · [Lua](docs/LUA.md) · [Collaboration](docs/LORO_SESSION.md) · [GPL-3.0](LICENSE) · [Credits](docs/FEATURES.md#bundled-soundfont-credits)

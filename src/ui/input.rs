@@ -749,6 +749,10 @@ impl DawApp {
                 if self.track_accepts_clips(self.cursor_row) { self.add_sampler(self.cursor_row); }
             }
             "sy" | "track.insert_synth" => self.insert_synth_track(),
+            "choir" | "coro" => {
+                if self.tracks.is_empty() { self.edit_track_structure(elevate::musical::track::TrackEdit::Insert); }
+                if self.track_accepts_clips(self.cursor_row) { self.add_choir(self.cursor_row); }
+            }
             "lab440" => {
                 if self.tracks.is_empty() { self.edit_track_structure(elevate::musical::track::TrackEdit::Insert); }
                 if self.track_accepts_clips(self.cursor_row) { self.add_lab440(self.cursor_row); }

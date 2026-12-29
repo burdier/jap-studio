@@ -1,5 +1,19 @@
 # Prototype Architecture
 
+## Hay Choir
+
+Native engine ID 9 uses the same scheduling, voice allocation, envelopes, MIDI, room and project storage as the other native synths. The normalized engine selector keeps its original eight choices. The catalog selects Choir directly. The dedicated control map reuses normalized patch lanes, with front and opening in Shape and Tone. Keep those IDs stable for automation and project recall.
+
+Each of twelve note slots supports up to fourteen singers. Each singer has an independent glottal phase, vibrato, drift, breath, five vowel resonances and a nasal pole/zero approximation. The wavetable bank prepares band-limited glottal pulses at eight effort levels before rendering. The vocal tract model approximates vowel sounds without voice recordings.
+
+The optional Vocal tract lane reuses Sub Level in Choir. Zero keeps the original resonators alone. Each singer feeds the same glottal excitation into eight oral tube segments and a side branch of five nasal segments. Mouth profiles approximate the first four target resonances. A three-way junction couples the nose to the mouth. Fractional delays represent round trips with the common flight time removed. The mix changes smoothly and activation waits for a scheduled gesture update to preserve the dry performance. Native engines reserve delay buffers during preparation, outside the callback. The Lab plugin skips them.
+
+The shared pulse bank stores cubic interpolation coefficients for adjacent effort and frequency levels together. The resonators process independent bands in parallel and sum in the original order. The waveguide calculates forward pressure first, then groups independent reflections. See the [listening guide and timing results](HAY_CHOIR.md#what-we-measured).
+
+Each singer tracks the performed vowel at a different rate. At roughly 250 Hz a seeded gesture model varies jaw and tongue position, breath support, vocal effort and vibrato onset. The renderer interpolates the targets at audio rate. Timing spread scales the individual pitch offsets during a slide. Each offset decays to zero at the destination. Legato keeps the current breath, vibrato phase and glottal phase.
+
+Link gaps (Glide) can continue a released phrase on the same channel and clip across intervals of up to seven semitones. Poly protects held keys. Solo (Filter Drive) also connects overlapping notes. Pedal-held notes remain separate. Nasal uses the Osc B Level lane.
+
 ## Shared output recovery
 
 The playback renderer owns the frame clock, mixer, voices, effects and MIDI consumers. A one-slot queue returns this renderer when CPAL destroys its callback. Only one stream can own it at a time. A worker locates the same device ID and opens a paused stream with the original configuration. Only the current player may start it. Stop cancels the handoff. The first 3 ms of the restored hardware output fade in after the meter tap.

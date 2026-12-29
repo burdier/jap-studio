@@ -579,6 +579,16 @@ pub const CATALOG: &[CatalogEntry] = &[
         action: CatalogAction::Invoke("sampler"),
     },
     CatalogEntry {
+        id: "instrument.choir",
+        kind: EntryKind::Instrument,
+        name: "Hay Choir",
+        summary: "Polyphonic choir · morph vowels and shape up to 14 singers per note",
+        keywords: &[
+            "choir", "voices", "vowel", "vocal", "coro", "voces", "coral", "singers",
+        ],
+        action: CatalogAction::Invoke("choir"),
+    },
+    CatalogEntry {
         id: "instrument.lab440",
         kind: EntryKind::Instrument,
         name: "Lab 440",

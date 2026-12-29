@@ -46,6 +46,7 @@ impl PaletteCategory {
                         || entry.id == "instrument.chop"
                         || entry.id == "instrument.sampler"
                         || entry.id == "instrument.synth"
+                        || entry.id == "instrument.choir"
                         || entry.id == "instrument.lab440"
                         || entry.id.starts_with("hay.")
                         || entry.id.starts_with("hey.")

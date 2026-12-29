@@ -1,5 +1,6 @@
 //! Headless model for Hay Synth: Space + Body + Intent/Touch + Vital-style Voice Lab.
 //! No GPUI or CPAL; serializable in `.loro` projects, P2P, and JSON presets.
+pub mod choir;
 use std::sync::Arc;
 
 pub const CUSTOM_WT_FRAMES: usize = 8;
@@ -134,6 +135,7 @@ pub enum SynthEngineKind {
     Texture = 6,
     Wavetable = 7,
     Lab440 = 8,
+    Choir = 9,
 }
 
 impl SynthEngineKind {
@@ -159,6 +161,7 @@ impl SynthEngineKind {
             Self::Texture => "Texture",
             Self::Wavetable => "Wavetable",
             Self::Lab440 => "Lab 440",
+            Self::Choir => "Hay Choir",
         }
     }
 
@@ -173,6 +176,7 @@ impl SynthEngineKind {
             Self::Texture => "Air / Grain",
             Self::Wavetable => "WT Frame",
             Self::Lab440 => "Pulse width",
+            Self::Choir => "Vowel front",
         }
     }
 
@@ -187,6 +191,7 @@ impl SynthEngineKind {
             6 => Self::Texture,
             7 => Self::Wavetable,
             8 => Self::Lab440,
+            9 => Self::Choir,
             _ => Self::Analog,
         }
     }
@@ -1668,7 +1673,14 @@ impl SynthParams {
             param::OSC_A_UNISON | param::OSC_B_UNISON => 1.0 + n * 6.0,
             // Normalized legacy lanes only select the eight Vitalis engines.
             // Lab 440 has its own instrument and uses raw ID 8 in projects.
-            param::ENGINE if self.engine == SynthEngineKind::Lab440 => return,
+            param::ENGINE
+                if matches!(
+                    self.engine,
+                    SynthEngineKind::Lab440 | SynthEngineKind::Choir
+                ) =>
+            {
+                return;
+            }
             param::ENGINE => n * 7.0,
             param::OSC_A_TABLE | param::OSC_B_TABLE => n * 7.0,
             param::ROOM | param::DIST_MODE => n * 3.0,
@@ -1697,7 +1709,7 @@ impl SynthParams {
                 self.lab[super::lab440::offset(id)] = value.clamp(0., 1.)
             }
             param::ENGINE => {
-                self.engine = SynthEngineKind::from_u8(value.round().clamp(0.0, 8.0) as u8)
+                self.engine = SynthEngineKind::from_u8(value.round().clamp(0.0, 9.0) as u8)
             }
             param::ROOM => self.room = RoomKind::from_u8(value.round().clamp(0.0, 3.0) as u8),
             param::DISTANCE => self.distance = value.clamp(0.0, 1.0),
