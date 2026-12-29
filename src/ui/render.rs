@@ -95,7 +95,7 @@ impl Render for DawApp {
         {
             self.instrument.request_resources();
         }
-        self.poll_piano_resources(cx);
+        let piano_loading = self.poll_piano_resources(cx);
         let piano_editor = self.editor_instrument_track().is_some_and(|(_, track)| {
             self.arrangement_visible() && track.instrument == Some(self.instrument.id())
         });
@@ -261,7 +261,7 @@ impl Render for DawApp {
             || cursor_fx_alive
             || self.export_job.is_some()
             || self.settings.audio.probe.is_some()
-            || self.instrument.loading()
+            || piano_loading
             || (piano_editor && self.instrument.is_running())
             || self.drum_note_repeat.is_active()
             || self

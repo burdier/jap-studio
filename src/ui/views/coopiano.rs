@@ -1,4 +1,5 @@
 //! The model's own Sevenpitch faceplate, independent of the workspace theme.
+mod pedals;
 use crate::ui::components::keyboard::{NotePress, midi_keyboard};
 use crate::{
     instruments::{piano::ChoppinPreset, piano_params::ParamId::*},
@@ -275,17 +276,10 @@ impl DawApp {
                     .child(status.to_owned()),
             );
         let knobs = div().flex().flex_wrap().items_center().children(
-            [
-                BendRange,
-                Expression,
-                ReverbSend,
-                Pan,
-                MasterVolume,
-                Sustain,
-            ]
-            .into_iter()
-            .map(|id| self.piano_knob(ds, id, cx))
-            .collect::<Vec<_>>(),
+            [BendRange, Expression, ReverbSend, Pan, MasterVolume]
+                .into_iter()
+                .map(|id| self.piano_knob(ds, id, cx))
+                .collect::<Vec<_>>(),
         );
         let controls = div()
             .flex()
@@ -323,7 +317,7 @@ impl DawApp {
                     .child(title)
                     .child(voices)
                     .child(self.mic_pad(ds, cx))
-                    .child(knobs),
+                    .child(knobs.child(self.choppin_pedals(ds, cx))),
             )
             .child(
                 div()

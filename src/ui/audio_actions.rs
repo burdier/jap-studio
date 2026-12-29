@@ -3,9 +3,8 @@ use super::{CenterView, DawApp};
 mod lab_midi;
 use crate::instruments::piano_params::{self, Applies, ParamId, SPECS};
 use elevate::musical::{
-    controller::DEFAULT_VELOCITY,
     drums::DrumPlaybackSource,
-    midi::{MidiInputEvent, MidiMessage, MidiTarget, RoutedMidi},
+    midi::{MidiInputEvent, MidiMessage, MidiTarget, PIANO_PEDALS, RoutedMidi},
     midi_map::{MappedEffect, MidiAction, MidiBindTarget},
     model::InstrumentId,
     pitch::note_name,
@@ -308,10 +307,6 @@ impl DawApp {
         self.midi_event_ns_override
             .unwrap_or_else(|| self.session_epoch.elapsed().as_nanos() as u64)
     }
-    pub(super) fn note_on(&mut self, note: u8) {
-        self.follow_played_key(false, note);
-        self.note_on_velocity(note, DEFAULT_VELOCITY);
-    }
     /// Determines the MIDI client from the current context and updates the server.
     /// If focus moves away from another instrument/sequencer, the server automatically
     /// releases any notes held by the previous client.
@@ -487,26 +482,19 @@ impl DawApp {
             match item.event {
                 crate::audio::HardwareMessage::Routed(event) => {
                     if matches!(event.message, MidiMessage::ControlChange { cc: 121, .. }) {
-                        // Reset the server's pedal latch and live bend before
-                        // the instrument receives its own controller reset.
+                        // MidiServer resets the input channel's pedals and
+                        // restores any others still down after CC121.
                         self.midi_pitch_bend = 0;
-                        self.publish_lab_inputs(vec![
-                            MidiInputEvent {
-                                channel: event.channel,
-                                message: MidiMessage::ControlChange { cc: 64, value: 0 },
-                            },
-                            MidiInputEvent {
-                                channel: event.channel,
-                                message: MidiMessage::PitchBend { bend: 0 },
-                            },
-                        ]);
+                        self.publish_lab_inputs(vec![MidiInputEvent {
+                            channel: event.channel,
+                            message: MidiMessage::PitchBend { bend: 0 },
+                        }]);
                     }
                     self.apply_midi_inputs([event]);
                 }
                 crate::audio::HardwareMessage::AllSoundOff(event) => {
                     self.apply_midi_inputs([event]);
-                    // AllNotesOff releases held keys. Trigger may be ringing
-                    // with no key held, so cut only the focused live samplers.
+                    // Trigger tails and pedalled strings can ring with no held keys.
                     for index in 0..self.midi_server.active_targets().len() {
                         if let MidiTarget::Instrument(id) = self.midi_server.active_targets()[index]
                             && self.is_sampler_id(id)
@@ -515,6 +503,11 @@ impl DawApp {
                             if let Some(tail) = &self.tail_player {
                                 tail.send_live_midi(id, MidiMessage::AllNotesOff);
                             }
+                        } else if let MidiTarget::Instrument(id) =
+                            self.midi_server.active_targets()[index]
+                            && self.is_coopiano_id(id)
+                        {
+                            self.silence_choppin(id);
                         }
                     }
                 }
@@ -576,6 +569,17 @@ impl DawApp {
             let mut learned = false;
             let mut consumed_by_map = false;
             for effect in effects {
+                // The factory CC64 binding is the same gesture routed below.
+                // Keep it in MIDI capture and out of the last visible piano.
+                if let MidiMessage::ControlChange { cc: 64, value } = input.message
+                    && let MappedEffect::SetNormalized {
+                        target: MidiBindTarget::InstrumentParam(7),
+                        fraction,
+                    } = effect
+                    && fraction == f32::from(value) / 127.
+                {
+                    continue;
+                }
                 if matches!(effect, MappedEffect::Learned { .. }) {
                     learned = true;
                 } else {
@@ -974,6 +978,13 @@ impl DawApp {
                             self.piano_note_on(note, velocity)
                         }
                         MidiMessage::NoteOff { note } => self.piano_note_off(note),
+                        MidiMessage::ControlChange { cc, value }
+                            if cc == 64
+                                || (self.instrument.is_coopiano()
+                                    && matches!(cc, 66 | 67 | 121)) =>
+                        {
+                            self.route_piano_pedal(cc, value);
+                        }
                         MidiMessage::ControlChange { cc: 1, value }
                             if self.instrument.is_coopiano() =>
                         {
@@ -1159,22 +1170,6 @@ impl DawApp {
         if self.audio_feedback.output_error.is_none() {
             self.status_message = self.controller_status();
         }
-    }
-    fn note_on_velocity(&mut self, note: u8, velocity: u8) {
-        if self.vst_selected() {
-            self.vst_midi(MidiMessage::NoteOn { note, velocity });
-            return;
-        }
-        if self.sampler_selected() {
-            self.sample_note_on(note, velocity);
-            return;
-        }
-        if self.synth_selected() {
-            self.synth_note_on(note, velocity);
-            return;
-        }
-        self.sampler.silence();
-        self.piano_note_on(note, velocity);
     }
     fn piano_note_on(&mut self, note: u8, velocity: u8) {
         self.publish_track_fx();
@@ -1783,7 +1778,7 @@ impl DawApp {
 
     pub(super) fn set_piano_param(&mut self, id: ParamId, value: f32) {
         let restart = self.instrument.set_param(id, value);
-        let applied = self.instrument.param(id);
+        let applied = self.instrument.playing_value(id);
         let piano_id = self.instrument.id();
         if let Some(player) = &self.player
             && player.has_instrument(piano_id)
@@ -1868,49 +1863,6 @@ impl DawApp {
                 );
             }
             Err(error) => self.status_message = format!("SoundFont bank: {error}"),
-        }
-    }
-    pub(in crate::ui) fn poll_piano_resources(&mut self, cx: &mut gpui::Context<Self>) {
-        if let Some(result) = self.instrument.poll_resources() {
-            let active_id = self.instrument.id();
-            let playing_bank = result.is_ok()
-                && self
-                    .player
-                    .as_ref()
-                    .is_some_and(|p| p.has_instrument(active_id));
-            if playing_bank {
-                self.publish_routing_edit();
-            }
-            self.status_message = match result {
-                Ok(()) => format!("{} · ready", self.instrument.active_name()),
-                Err(error) => format!("Piano: {error}"),
-            };
-            cx.notify();
-        }
-        let mut resume_other = false;
-        let ids: Vec<_> = self.piano_instances.keys().copied().collect();
-        for id in ids {
-            let Some(piano) = self.piano_instances.get_mut(&id) else {
-                continue;
-            };
-            if let Some(result) = piano.poll_resources() {
-                if result.is_ok()
-                    && self
-                        .player
-                        .as_ref()
-                        .is_some_and(|p| p.has_instrument(piano.id()))
-                {
-                    resume_other = true;
-                }
-                self.status_message = match result {
-                    Ok(()) => format!("{} · ready", piano.active_name()),
-                    Err(error) => format!("Piano: {error}"),
-                };
-                cx.notify();
-            }
-        }
-        if resume_other {
-            self.publish_routing_edit();
         }
     }
     pub(super) fn select_soundfont_bank(&mut self, index: usize) {
@@ -2012,8 +1964,25 @@ impl DawApp {
         {
             let id = piano.id();
             if player.has_instrument(id) {
+                // Set the hammer shift before striking; catch held keys
+                // with sostenuto only after they have reached the player.
+                let pedals = piano.live_pedals();
+                for (cc, value) in PIANO_PEDALS.into_iter().zip(pedals) {
+                    if cc != 66 && value > 0 {
+                        player.send_live_midi(id, MidiMessage::ControlChange { cc, value });
+                    }
+                }
                 for (note, velocity) in piano.handoff_held_notes() {
-                    forward.push((id, note, velocity));
+                    player.send_live_midi(id, MidiMessage::NoteOn { note, velocity });
+                }
+                if pedals[1] >= 64 {
+                    player.send_live_midi(
+                        id,
+                        MidiMessage::ControlChange {
+                            cc: 66,
+                            value: pedals[1],
+                        },
+                    );
                 }
             }
         }

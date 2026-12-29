@@ -50,14 +50,14 @@ impl Render for DetachedPanel {
             {
                 app.instrument.request_resources();
             }
-            app.poll_piano_resources(cx);
+            let piano_loading = app.poll_piano_resources(cx);
             (
                 app.render_instrument(cx).into_any_element(),
                 app.ds.clone(),
                 app.ds.rem_size(),
                 format!("Jap Studio · {}", app.active_instrument_name()),
                 {
-                    let moving = app.instrument.loading()
+                    let moving = piano_loading
                         || app.instrument.is_running()
                         || app.sampler.clip_playing()
                         || app.vst.clip_playing()

@@ -21,6 +21,8 @@ pub(crate) enum ParamId {
     FilterMode,
     Cutoff,
     Resonance,
+    Sostenuto,
+    SoftPedal,
 }
 
 /// When a change takes effect.
@@ -75,6 +77,9 @@ impl ParamSpec {
             }
             .into();
         }
+        if matches!(self.id, ParamId::Sustain | ParamId::SoftPedal) {
+            return format!("{:.0}%", value * 100.);
+        }
         if self.is_toggle() {
             return if value >= 0.5 { "ON" } else { "OFF" }.into();
         }
@@ -106,7 +111,20 @@ const fn spec(
 }
 
 use Applies::{Live, Restart};
-pub(crate) const SPECS: [ParamSpec; 18] = [
+// Older .loro files store the first 18 values, then optional microphone coordinates.
+pub(crate) const BASE_PARAMS: usize = 18;
+
+pub(crate) fn specs(choppin: bool) -> &'static [ParamSpec] {
+    if choppin {
+        &SPECS
+    } else {
+        &SPECS[..BASE_PARAMS]
+    }
+}
+
+pub(crate) const PEDAL_IDS: [ParamId; 3] =
+    [ParamId::Sustain, ParamId::Sostenuto, ParamId::SoftPedal];
+pub(crate) const SPECS: [ParamSpec; BASE_PARAMS + 2] = [
     spec(
         ParamId::MasterVolume,
         "Master",
@@ -159,7 +177,16 @@ pub(crate) const SPECS: [ParamSpec; 18] = [
         "",
         Live,
     ),
-    spec(ParamId::Sustain, "Sustain", 0.0, 1.0, 0.0, 1.0, "", Live),
+    spec(
+        ParamId::Sustain,
+        "Sustain",
+        0.0,
+        1.0,
+        0.0,
+        1.0 / 127.,
+        "",
+        Live,
+    ),
     spec(
         ParamId::PitchBend,
         "Pitch bend",
@@ -242,6 +269,17 @@ pub(crate) const SPECS: [ParamSpec; 18] = [
         " Q",
         Live,
     ),
+    spec(ParamId::Sostenuto, "Sostenuto", 0., 1., 0., 1., "", Live),
+    spec(
+        ParamId::SoftPedal,
+        "Una corda",
+        0.,
+        1.,
+        0.,
+        1. / 127.,
+        "",
+        Live,
+    ),
 ];
 
 pub(crate) fn spec_of(id: ParamId) -> &'static ParamSpec {
@@ -284,7 +322,9 @@ pub(crate) fn controls(id: ParamId, value: f32) -> Vec<Control> {
         ParamId::Modulation => vec![cc(1, value)],
         ParamId::ReverbSend => vec![cc(91, value)],
         ParamId::ChorusSend => vec![cc(93, value)],
-        ParamId::Sustain => vec![cc(64, if value >= 0.5 { 127.0 } else { 0.0 })],
+        ParamId::Sustain => vec![cc(64, value * 127.)],
+        ParamId::Sostenuto => vec![cc(66, if value >= 0.5 { 127. } else { 0. })],
+        ParamId::SoftPedal => vec![cc(67, value * 127.)],
         ParamId::PitchBend => {
             let scale = if value < 0. { 8192. } else { 8191. };
             let raw = (8192.0 + value.clamp(-1.0, 1.0) * scale).round() as u16;
@@ -362,6 +402,27 @@ impl PianoParams {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pedals_keep_their_continuous_cc_depth_and_old_automation_indices() {
+        let mut p = PianoParams::new();
+        for (idx, id, cc) in [
+            (7, ParamId::Sustain, 64),
+            (18, ParamId::Sostenuto, 66),
+            (19, ParamId::SoftPedal, 67),
+        ] {
+            assert_eq!(SPECS[idx].id, id);
+            for n in 0..=127u8 {
+                let v = p.set(id, f32::from(n) / 127.);
+                let expected = if cc == 66 {
+                    if n >= 64 { 127 } else { 0 }
+                } else {
+                    n
+                };
+                assert_eq!(controls(id, v), vec![Control::Midi(0xb0, cc, expected)]);
+            }
+        }
+    }
 
     #[test]
     fn pitch_bend_is_14_bit_centered_and_fine_tune_uses_rpn_one() {

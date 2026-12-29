@@ -51,10 +51,43 @@ mod tests {
     }
 
     #[test]
+    fn choppin_retries_a_failed_output_on_the_next_key_only() {
+        let mut piano = Piano::new();
+        // Both attempts fail before a real device can be selected.
+        piano.output_config.host = Some("missing-test-backend".into());
+        let (tx, rx) = mpsc::sync_channel(1);
+        piano.loading.job = Some((0, rx));
+        assert!(tx.send(Err("Disconnected".into())).is_ok());
+        assert!(piano.poll_resources().unwrap().is_err());
+        piano.request_resources();
+        assert!(!piano.loading());
+        assert!(piano.note_on(64, 87, 1., UtilitySlot::new()).unwrap());
+        assert!(piano.loading() && piano.held(64));
+        assert!(piano.note_off(64));
+        assert!(piano.loading.pending.is_none());
+    }
+
+    #[test]
+    fn late_audition_failure_preserves_play_handoff_and_mouse_release() {
+        let mut piano = Piano::new();
+        let (tx, rx) = mpsc::sync_channel(1);
+        piano.loading.job = Some((0, rx));
+        piano.set_mouse_note(Some(60));
+        assert!(piano.note_on(60, 102, 1., UtilitySlot::new()).unwrap());
+        assert!(piano.note_on(71, 70, 1., UtilitySlot::new()).unwrap());
+        assert!(piano.note_off(71));
+        assert_eq!(piano.handoff_held_notes(), vec![(60, 102)]);
+        assert!(tx.send(Err("Output busy".into())).is_ok());
+        let (_, unsounded) = piano.poll_resources().unwrap().unwrap_err();
+        assert!(unsounded.is_empty());
+        assert_eq!(piano.take_mouse_note(), Some(60));
+        assert!(piano.note_off_shared(60));
+        assert!(!piano.held(71));
+    }
+
+    #[test]
     fn failed_load_keeps_bank_choices_and_clears_pending_notes() {
         let mut piano = Piano::new();
-        piano.held.insert(60, 100);
-        piano.mouse = Some(60);
         let bank = SoundFontBank {
             path: "missing.sf2".into(),
             name: "Missing".into(),
@@ -62,14 +95,15 @@ mod tests {
         };
         let (tx, rx) = mpsc::sync_channel(1);
         piano.loading.job = Some((0, rx));
+        assert!(piano.note_on(60, 100, 1., UtilitySlot::new()).unwrap());
         assert!(
             tx.send(Ok((vec![bank], 0, Err("Failed to load".into()))))
                 .is_ok()
         );
-        assert!(piano.poll_resources().unwrap().is_err());
+        let (_, unsounded) = piano.poll_resources().unwrap().unwrap_err();
+        assert_eq!(unsounded, vec![60]);
         assert_eq!(piano.banks().len(), 1);
         assert!(!piano.held(60));
-        assert_eq!(piano.take_mouse_note(), None);
         piano.request_resources();
         assert!(
             !piano.loading(),
@@ -168,7 +202,8 @@ impl Piano {
         });
     }
 
-    pub fn poll_resources(&mut self) -> Option<Result<(), String>> {
+    /// Return any unsounded keys to the capture controller for their real NoteOff.
+    pub fn poll_resources(&mut self) -> Option<Result<(), (String, Vec<u8>)>> {
         let (generation, receiver) = self.loading.job.as_ref()?;
         let result = match receiver.try_recv() {
             Ok(result) => result,
@@ -181,14 +216,19 @@ impl Piano {
             self.request_resources();
             return None;
         }
-        let result = self.finish_loading(result);
-        if let Err(error) = &result {
+        let requested_notes = matches!(self.loading.pending, Some(PendingPlayback::Notes { .. }));
+        Some(self.finish_loading(result).map_err(|error| {
             self.loading.error = Some(error.clone());
             self.loading.pending = None;
-            self.held.clear();
-            self.mouse = None;
-        }
-        Some(result)
+            // A background load can finish after Play took these keys. Never
+            // discard the releases owed to the shared instrument in that case.
+            let unsounded = if requested_notes {
+                self.held.0.drain(..).map(|(note, _)| note).collect()
+            } else {
+                Vec::new()
+            };
+            (error, unsounded)
+        }))
     }
 
     fn finish_loading(&mut self, result: Result<Loaded, String>) -> Result<(), String> {

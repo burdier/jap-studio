@@ -29,6 +29,8 @@ pub(crate) struct Piano {
     mouse: Option<u8>,
     layout: KeyboardLayout,
     params: PianoParams,
+    // A player's foot belongs to this performance, never to the saved preset.
+    live_pedals: [u8; 3],
     mics: [u8; 2],
     choppin: ChoppinPreset,
     banks: Vec<SoundFontBank>,
@@ -86,6 +88,7 @@ impl Piano {
             mouse: None,
             layout: KeyboardLayout::new(FIRST_NOTE, LAST_NOTE),
             params: PianoParams::new(),
+            live_pedals: [0; 3],
             mics: [64; 2],
             choppin: ChoppinPreset::default(),
             banks,
@@ -300,6 +303,34 @@ impl Piano {
         self.params.get(id)
     }
 
+    pub fn live_pedals(&self) -> [u8; 3] {
+        self.live_pedals
+    }
+
+    pub fn playing_value(&self, id: ParamId) -> f32 {
+        let stored = self.params.get(id);
+        if let Some(index) = piano_params::PEDAL_IDS.iter().position(|&key| key == id) {
+            return stored.max(f32::from(self.live_pedals[index]) / 127.);
+        }
+        stored
+    }
+
+    // Return the effective CC for the shared arrangement player as well.
+    pub fn live_pedal(&mut self, cc: u8, value: u8) -> u8 {
+        let Some(index) = elevate::musical::midi::PIANO_PEDALS
+            .iter()
+            .position(|&key| key == cc)
+        else {
+            return value;
+        };
+        self.live_pedals[index] = value.min(127);
+        let depth = (127. * self.playing_value(piano_params::PEDAL_IDS[index])).round() as u8;
+        if let Some(player) = &self.player {
+            player.midi(0xb0, cc, depth);
+        }
+        depth
+    }
+
     pub fn filter_settings(&self) -> elevate::devices::filter::FilterSettings {
         self.params.filter()
     }
@@ -315,7 +346,7 @@ impl Piano {
         match piano_params::spec_of(id).applies {
             Applies::Live => {
                 if let Some(player) = &self.player {
-                    send(player, id, value);
+                    send(player, id, self.playing_value(id));
                     if matches!(
                         id,
                         ParamId::FilterEnabled
@@ -369,7 +400,7 @@ impl Piano {
             midi.extend([(0xB0, 0x00, preset.bank), (0xC0, preset.patch, 0)]);
         }
         let mut master_volume = 0.7;
-        for spec in piano_params::SPECS {
+        for spec in piano_params::specs(self.is_coopiano()) {
             for control in piano_params::controls(spec.id, self.params.get(spec.id)) {
                 match control {
                     Control::Midi(command, a, b) => midi.push((command, a, b)),
@@ -395,9 +426,9 @@ impl Piano {
             return Ok(true);
         }
         let Some(prepared) = self.loading.prepared.take() else {
-            if let Some(error) = &self.loading.error {
-                return Err(error.clone());
-            }
+            // A new performance gesture can retry a disconnected output.
+            // Passive editor refreshes still leave a failed load alone.
+            self.loading.error = None;
             self.request_resources();
             return Ok(false);
         };
@@ -410,11 +441,11 @@ impl Piano {
         if let Some(preset) = self.presets.get(self.preset_index) {
             send_preset(&player, preset);
         }
-        for spec in piano_params::SPECS
+        for spec in piano_params::specs(self.is_coopiano())
             .iter()
             .filter(|s| s.applies == Applies::Live)
         {
-            send(&player, spec.id, self.params.get(spec.id));
+            send(&player, spec.id, self.playing_value(spec.id));
         }
         self.send_mics(&player);
         player.set_fx_rack(self.fx_rack.clone());
@@ -478,8 +509,8 @@ impl Piano {
             if let Some(preset) = self.presets.get(self.preset_index) {
                 send_preset(player, preset);
             }
-            for spec in piano_params::SPECS {
-                send(player, spec.id, self.params.get(spec.id));
+            for spec in piano_params::specs(self.is_coopiano()) {
+                send(player, spec.id, self.playing_value(spec.id));
             }
             self.send_mics(player);
             player.play_pattern(
@@ -543,14 +574,21 @@ impl Piano {
             self.loading.pending = None;
         }
         self.mouse = None;
-        if self.held.is_empty() {
-            return false;
-        }
-        if let Some(player) = &self.player {
+        let changed = !self.held.is_empty() || self.live_pedals != [0; 3];
+        self.live_pedals = [0; 3];
+        if let Some(player) = &self.player
+            && (changed || self.is_coopiano())
+        {
+            // A key-up can leave strings ringing under a depressed damper.
             player.all_notes_off();
+            if self.is_coopiano() {
+                for id in piano_params::PEDAL_IDS {
+                    send(player, id, self.params.get(id));
+                }
+            }
         }
         self.held.clear();
-        true
+        changed
     }
 
     pub fn stop(&mut self) {
@@ -595,6 +633,21 @@ impl Piano {
 #[cfg(test)]
 mod instance_tests {
     use super::*;
+
+    #[test]
+    fn physical_pedals_follow_the_performance_without_rewriting_the_project() {
+        let mut p = Piano::new();
+        p.set_param(ParamId::Sustain, 32. / 127.);
+        let before = p.project_state();
+        assert_eq!(p.live_pedal(64, 79), 79);
+        assert_eq!(p.live_pedal(66, 127), 127);
+        assert_eq!(p.live_pedal(67, 45), 45);
+        assert_eq!(p.project_state(), before);
+        assert_eq!(p.live_pedal(64, 0), 32);
+        assert!(p.all_notes_off());
+        assert_eq!(p.live_pedals(), [0; 3]);
+        assert_eq!(p.project_state(), before);
+    }
 
     #[test]
     fn two_pianos_keep_distinct_ids_and_parameter_state() {

@@ -467,6 +467,88 @@ fn wav_and_midi_on_one_track_reach_the_same_bus() {
 }
 
 #[test]
+fn live_choppin_on_an_empty_track_reaches_the_mix_over_a_playing_synth_clip() {
+    use crate::instruments::Piano;
+    use elevate::musical::{
+        model::Pattern,
+        time::{PPQ, Tick},
+        track::TrackKind,
+    };
+
+    let piano = Piano::new();
+    let synth = InstrumentId(113);
+    let mut phrase = Pattern::new(Tick(PPQ)).unwrap();
+    phrase.add_note(synth, Tick(0), Tick(PPQ), 52, 96).unwrap();
+    let lane = |index, instrument, source, clips| {
+        let mut part = Track::new("Keys", TrackKind::Synth);
+        part.instrument = Some(instrument);
+        let mut input = track(part.id.0, vec![]);
+        input.midi = Some(MidiTrackInput {
+            index,
+            track: part,
+            instrument,
+            clips,
+            source,
+            hilo: None,
+        });
+        input
+    };
+    let keys = lane(
+        0,
+        piano.id(),
+        VoiceSource::Piano(piano.export_snapshot().unwrap()),
+        vec![],
+    );
+    let backing = lane(
+        1,
+        synth,
+        VoiceSource::Synth(elevate::devices::synth::SynthParams::init_clean()),
+        vec![MidiClip::new("Backing", 1, 0., phrase)],
+    );
+    let (keys_bus, backing_bus) = (Stem::Track(keys.id), Stem::Track(backing.id));
+    let mut mix = Mix::prepare_graph(
+        vec![keys, backing],
+        None,
+        48_000,
+        120.,
+        Meter::default(),
+        None,
+    )
+    .unwrap();
+    let mut taps = StemBuffers::from([(keys_bus, [[0.; 2]; 256]), (backing_bus, [[0.; 2]; 256])]);
+    let mut output = [[0.; 2]; 256];
+    let mut backing_peak = 0_f32;
+    let mut keys_peak = 0_f32;
+    for block in 0..40 {
+        if block == 8 {
+            mix.live_midi(
+                piano.id(),
+                MidiMessage::NoteOn {
+                    note: 64,
+                    velocity: 97,
+                },
+            );
+        }
+        mix.render_block(block * 256, &mut output, None, None, false, Some(&mut taps));
+        for (i, frame) in output.iter().enumerate() {
+            let keys = taps[&keys_bus][i][0];
+            let backing = taps[&backing_bus][i][0];
+            if block < 8 {
+                assert_eq!(keys, 0.);
+            } else {
+                keys_peak = keys_peak.max(keys.abs());
+                backing_peak = backing_peak.max(backing.abs());
+            }
+            assert!((frame[0] - keys - backing).abs() < 1e-5);
+        }
+    }
+    assert!(
+        backing_peak > 1e-4 && keys_peak > 1e-4,
+        "synth={backing_peak}, piano={keys_peak}"
+    );
+}
+
+#[test]
 fn live_piano_note_survives_grouping_and_track_insertion_without_a_midi_clip() {
     use crate::audio::piano::{PianoSettings, PianoSnapshot, VoiceSource};
     use elevate::musical::{
