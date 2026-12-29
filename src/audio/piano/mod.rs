@@ -6,6 +6,7 @@ mod filter;
 mod fluidsynth;
 mod plan;
 mod prepare;
+mod preview;
 mod render;
 mod snapshot;
 mod soundfont;
@@ -22,7 +23,7 @@ use elevate::musical::{
 };
 pub(crate) use fluidsynth::is_available as fluidsynth_available;
 pub(crate) use prepare::PreparedPiano;
-use rtrb::{Consumer, Producer, RingBuffer};
+use rtrb::{Consumer, RingBuffer};
 pub(crate) use snapshot::PianoSnapshot;
 pub(crate) use soundfont::{
     PresetEntry, SoundFontBank, discover as discover_soundfonts, load_path as load_soundfont,
@@ -124,7 +125,7 @@ impl InstrumentState {
 
 pub(crate) struct PianoPlayer {
     _stream: cpal::Stream,
-    commands: Mutex<Producer<NoteCommand>>,
+    commands: Mutex<preview::Sender>,
     spectrum: Mutex<Consumer<[f32; 2]>>,
     pub(crate) lfo_trace: Option<Arc<super::synth::LfoTrace>>,
     state: Arc<InstrumentState>,
@@ -186,7 +187,7 @@ impl PianoPlayer {
     ) -> Result<Self, String> {
         let sample_rate = setup.config.sample_rate;
         let state = Arc::new(InstrumentState::new(gain, utility, pan, fx_gain));
-        let (producer, consumer) = RingBuffer::new(COMMAND_QUEUE_CAP);
+        let (producer, consumer) = preview::queue();
         let lfo_trace = match &backend {
             SynthBackend::NativeSynth(engine) => Some(engine.lfo_trace()),
             _ => None,
@@ -272,7 +273,7 @@ impl PianoPlayer {
     }
     fn push(&self, cmd: NoteCommand) {
         if let Ok(mut guard) = self.commands.lock() {
-            let _ = guard.push(cmd);
+            guard.send(cmd);
         }
     }
     pub fn sampler_control(&self, cc: u8, value: f32) {

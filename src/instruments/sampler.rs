@@ -132,6 +132,28 @@ impl Sampler {
     }
     pub fn install(&mut self, asset: Arc<SampleAsset>, mut engine: SfizzEngine) {
         engine.attach_live_hits(self.live_hits.clone());
+        // A mode edit on the same sample keeps the existing preview stream
+        // warm. Rapid edits with a swap still pending use the cold path.
+        if self.params.chop.is_some()
+            && self.player.is_some()
+            && self
+                .asset
+                .as_ref()
+                .is_some_and(|old| Arc::ptr_eq(old, &asset))
+        {
+            self.stop_clip();
+            self.release_keys();
+            if let Some(player) = self.player.as_mut() {
+                engine.parameters(&self.params);
+                match player.replace_sampler(engine) {
+                    Ok(()) => {
+                        self.controls.restore(player);
+                        return;
+                    }
+                    Err(next) => engine = next,
+                }
+            }
+        }
         let controls = self.controls;
         self.stop();
         self.controls = controls;

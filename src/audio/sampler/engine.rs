@@ -463,7 +463,7 @@ impl Drop for SfizzEngine {
 mod modes;
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use elevate::devices::sampler::ROOT;
     use elevate::musical::{
@@ -474,7 +474,7 @@ mod tests {
     };
     use std::sync::atomic::{AtomicU64, Ordering};
 
-    pub(super) fn sine_asset(hz: f32, seconds: f32) -> Arc<SampleAsset> {
+    pub(crate) fn sine_asset(hz: f32, seconds: f32) -> Arc<SampleAsset> {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let path = std::env::temp_dir().join(format!(
             "hay-sampler-mpe-test-{}-{}.wav",

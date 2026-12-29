@@ -576,6 +576,20 @@ impl PreparedVoices {
         Ok(())
     }
 
+    /// Standalone audition only. The caller returns the displaced engine
+    /// to the control thread. Never free sfizz resources in the callback.
+    pub(super) fn swap_sampler(
+        &mut self,
+        id: InstrumentId,
+        next: &mut crate::audio::sampler::SfizzEngine,
+    ) {
+        if let Some((_, voice, _)) = self.voices.iter_mut().find(|(key, _, _)| *key == id)
+            && let SynthBackend::Sampler(current) = &mut voice.synth
+        {
+            std::mem::swap(current, next);
+        }
+    }
+
     pub fn command(&mut self, id: InstrumentId, command: NoteCommand) -> bool {
         let Some((_, voice, _)) = self.voices.iter_mut().find(|(key, _, _)| *key == id) else {
             return false;
