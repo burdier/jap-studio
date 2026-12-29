@@ -110,6 +110,7 @@ struct Voicing {
     ToneVoicing tone;
     SoundboardVoicing soundboard;
     ResonanceOptions resonance;
+    bool concert_grand = false; // Jap: retain the original scale for legacy presets
 };
 
 inline void validate_voicing(const Voicing& v) {
@@ -200,6 +201,9 @@ struct KeyParams {
     double low_mid_depth_db; // lower-overtone attenuation, before soundboard
     int    n_strings;
     bool   has_damper;
+    bool   concert_grand;
+    double prompt_floor = 0.0;
+    double tail_dynamics = 0.0;
     HammerVoicing hammer;
     StringVoicing strings;
     ToneVoicing tone;
@@ -333,6 +337,22 @@ inline KeyParams make_key_params(double midi, const Voicing& voicing = {}) {
                          * smoothstep((69.0 - midi) / 12.0);
     k.fundamental_gain = std::pow(10.0, voicing.tone.fundamental_boost_db * body_register / 20.0);
     k.low_mid_depth_db = voicing.tone.lower_overtone_cut_db * body_register;
+
+    k.concert_grand = voicing.concert_grand;
+    if (k.concert_grand) {
+        // The wound strings keep their body. Ease out the bridge's 1.7 kHz
+        // peak across the plain strings, where it colours whole chords.
+        const double plain = smoothstep((midi - 46.0) / 17.0);
+        k.tone.bridge_curve_scale *= 1.0 - 0.60 * plain;
+        k.T60_1 *= 1.0 + 0.15 * (1.0 - plain);
+        k.hammer.velocity_exponent -= 0.12 * (1.0 - plain);
+        const double high = smoothstep((midi - 75.0) / 14.0);
+        k.strike_level_gain *= std::exp2(high / 3.0);
+        // Graduate the fast stage across three octaves, so that neighbouring
+        // keys around the treble break settle into their tails at similar rates.
+        k.prompt_floor = 14.5 * smoothstep((midi - 52.0) / 36.0) * (1.0 - 0.15 * high);
+        k.tail_dynamics = 1.15 * smoothstep((midi - 56.0) / 26.0);
+    }
 
     k.n_strings  = (midi < 31) ? 1 : (midi < 41) ? 2 : 3;
     k.has_damper = k.f0 < 1400.0;
@@ -503,6 +523,9 @@ inline ContactResult run_contact(const KeyParams& k, std::vector<StringModes>& s
     const double dt = 1.0 / (FS * (double)OS);
     const int max_steps = (int)(0.030 * FS * OS);
 
+    // Additional felt hardening with impact speed, referenced to 2 m/s.
+    // The entire contact response is solved once off the audio thread.
+    const double stiffness = k.concert_grand ? k.K * std::exp2(0.35 * (v_h0 - 2.0)) : k.K;
     double y_h = 0.0, v_h = v_h0;
     bool touched = false;
     ContactResult res;
@@ -542,7 +565,7 @@ inline ContactResult run_contact(const KeyParams& k, std::vector<StringModes>& s
                 double yd_s = 0.0;
                 for (int n = 0; n < s.n_modes; ++n) yd_s += s.s_a[n] * s.qd[n];
                 double ddot = v_h - yd_s;
-                F = k.K * std::pow(delta, k.p) * (1.0 + 0.12 * ddot);
+                F = stiffness * std::pow(delta, k.p) * (1.0 + 0.12 * ddot);
                 if (F < 0.0) F = 0.0;
             }
             F_tot += F;
@@ -841,7 +864,7 @@ inline void add_phantoms(const KeyParams& k, const std::vector<Parent>& par,
     }
 }
 
-inline void collect_phasors(const KeyParams& k, const std::vector<StringModes>& strs,
+inline void collect_phasors(const KeyParams& k, const std::vector<StringModes>& strs, double velocity,
                             std::vector<Phasor>& out, double* tone_peak = nullptr,
                             const Options& options = {},
                             std::vector<Parent>* scratch_v = nullptr,
@@ -853,6 +876,9 @@ inline void collect_phasors(const KeyParams& k, const std::vector<StringModes>& 
     // Both transverse parents and their longitudinal products use the same
     // release-time scale. add_phantoms doubles this loss for a parent pair.
     const double damp_scale = options.damper_scale;
+    // A harder blow puts more energy into the quickly radiating component.
+    // The two shares below still sum to the exact state at hammer separation.
+    const double tail_response = 1.0 + k.tail_dynamics * (0.53 - velocity);
     const double key_damp_sig = k.has_damper
         ? std::log(1000.0) / std::clamp(damp_scale * 0.25 * std::pow(220.0 / k.f0, 0.3), 0.06 * damp_scale, 0.45 * damp_scale)
         : 0.0;
@@ -898,14 +924,24 @@ inline void collect_phasors(const KeyParams& k, const std::vector<StringModes>& 
             const double early_rate = (n == 0 ? 10.0 : 5.0 + 2.0 * std::min(n, 3) + 3.0 * high)
                                     * (1.0 + 0.6 * last_octave);
             const double early_mix = n == 0 ? high : upper;
-            sgv += early_mix * std::max(0.0, early_rate - sgv);
+            if (k.concert_grand && n == 0) {
+                const double floor = k.prompt_floor * (1.0 + 0.20 * last_octave);
+                sgv += 0.9 * std::max(0.0, floor - sgv);
+            } else {
+                // Leave some upper partials ringing after the bright attack.
+                const double rate = k.concert_grand ? early_rate * (1.0 - 0.24 * top_tail) : early_rate;
+                sgv += early_mix * std::max(0.0, rate - sgv);
+                // A faster fundamental should not leave a halo of bright
+                // overtones when the middle strings settle into sustain.
+                sgv += 0.40 * (1.0 - upper) * std::max(0.0, k.prompt_floor - sgv);
+            }
 
             // Preserve the calibrated low-partial shares. Above C5, reduce
             // the upper-partial tail alongside the faster prompt decay so
             // the strike settles into a quieter, softer sustained tone.
             const double tail_scale = n == 0 ? 1.0 : n == 1 ? 0.85 - 0.20 * high : 0.75 - 0.25 * high;
             const double share = k.strings.horizontal_ratio * aftersound_share(n + 1)
-                               * (1.0 + upper * (tail_scale - 1.0));
+                               * (1.0 + upper * (tail_scale - 1.0)) * tail_response;
             pv.z = polarization_state(q, qd, w, sgv, 1.0 / (1.0 + share));
             pv.w_out = s.w_br[n];
             pv.sigma = sgv;
@@ -1072,7 +1108,7 @@ inline void prep_note_into(const KeyParams& k, double velocity, uint64_t seed,
     trace(PreparationStage::strings);
     ContactResult con = contact(k, strs, v_h, cforce);
     trace(PreparationStage::contact);
-    collect_phasors(k, strs, v.ph, &v.tone_peak_amp, options, &parents_v, &parents_h, reserved);
+    collect_phasors(k, strs, velocity, v.ph, &v.tone_peak_amp, options, &parents_v, &parents_h, reserved);
     trace(PreparationStage::phasors);
 
     v.coff = (int)cforce.size();
@@ -1838,8 +1874,10 @@ class StrikeWorkspace {
     std::vector<detail::Parent> parents_v_, parents_h_;
     struct CachedContact {
         const ContactResponse& response;
+        double shift;
         std::array<double,3> gains{};
-        CachedContact(const ContactResponse& r, uint64_t seed) : response(r) {
+        CachedContact(const ContactResponse& r, uint64_t seed, double una_corda)
+            : response(r), shift(una_corda) {
             std::mt19937_64 rng{seed}; std::uniform_real_distribution<double> u(-1,1);
             for (size_t i = 0; i < detail::KeyAccess::strings(r.key_).size(); ++i)
                 gains[i] = (1+r.key_.parameters().strings.horizontal_ratio)*(1+detail::unison_asymmetry(detail::KeyAccess::strings(r.key_).size(), i)+.13*u(rng));
@@ -1854,8 +1892,17 @@ class StrikeWorkspace {
                 assert(response.force_[s].size() == force.size());
                 std::copy(response.q_[s].begin(), response.q_[s].end(), strings[s].q.begin());
                 std::copy(response.qd_[s].begin(), response.qd_[s].end(), strings[s].qd.begin());
+                // Jap: on a shifted strike the outer unison progressively
+                // misses the hammer. Single bass strings still get struck.
+                // Use the same weight on both sides of hammer separation.
+                double gain = gains[s];
+                if (shift > 0.0 && s + 1 == strings.size()) {
+                    const double weight = 1.0 - shift * (s == 0 ? 0.23 : 1.0);
+                    gain *= weight;
+                    for (auto& w : strings[s].w_br) w *= weight;
+                }
                 for (size_t i = 0; i < force.size(); ++i)
-                    force[i] += gains[s]*response.force_[s][i];
+                    force[i] += gain*response.force_[s][i];
             }
             return response.contact_;
         }
@@ -1884,13 +1931,13 @@ public:
     // Response must originate from this Key (or a copy of it). A mismatched key
     // leaves the previous note intact. Nonfinite synthesis returns false and
     // invalidates the result; neither failure throws on the audio thread.
-    bool prepare(const ContactResponse& response, uint64_t seed) noexcept {
-        if (response.force_[0].empty()
+    bool prepare(const ContactResponse& response, uint64_t seed, double una_corda = 0.0) noexcept {
+        if (!(una_corda >= 0.0 && una_corda <= 1.0) || response.force_[0].empty()
             || &detail::KeyAccess::strings(key_) != &detail::KeyAccess::strings(response.key_))
             return false;
         detail::prep_note_into(key_.parameters(), response.velocity_, seed, note_.data_,
             strings_, force_, parents_v_, parents_h_, options_, detail::NoPreparationTrace{},
-            &detail::KeyAccess::strings(key_), CachedContact(response, seed), true);
+            &detail::KeyAccess::strings(key_), CachedContact(response, seed, una_corda), true);
         if (!detail::note_data_finite(note_.data_)) {
             note_.data_.ph.clear(); note_.data_.attack.clear(); note_.data_.damp_noise.clear();
             return false;
