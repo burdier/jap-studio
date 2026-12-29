@@ -53,7 +53,7 @@ pub(crate) struct SfizzEngine {
     mpe_ramp: Option<SamplerPitchRamp>,
     last_wheel: i32,
     // Keeps the temporary WAV alive until after freeing the engine and its readers.
-    _assets: Vec<Arc<SampleAsset>>,
+    assets: Vec<Arc<SampleAsset>>,
     params: SamplerParams,
 }
 // Transferred to a single thread; never shares the synth or allows concurrent calls.
@@ -143,7 +143,7 @@ impl SfizzEngine {
             classic_bend_cents: 0.0,
             mpe_ramp: None,
             last_wheel: 0,
-            _assets: layers.into_iter().map(|(asset, _, _, _)| asset).collect(),
+            assets: layers.into_iter().map(|(asset, _, _, _)| asset).collect(),
             params,
         };
         let params = result.params.clone();
@@ -160,6 +160,13 @@ impl SfizzEngine {
         const LIVE: i32 = 0;
         const OFFLINE: i32 = 1;
         unsafe {
+            // sfizz 1.2.3 waits on active jobs, but a queued read can still
+            // miss the end of the default 8192-frame preload during a bounce.
+            // Prime up to 4 MiB of stereo data for a single-file offline voice.
+            if let [asset] = self.assets.as_slice() {
+                let frames = asset.file.frames.len().min(512 * 1024);
+                (self.api.set_preload_size)(self.synth, frames as u32);
+            }
             let quality = (self.api.sample_quality)(self.synth, LIVE);
             (self.api.set_sample_quality)(self.synth, OFFLINE, quality);
             (self.api.enable_freewheeling)(self.synth);
