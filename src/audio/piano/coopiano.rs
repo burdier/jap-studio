@@ -253,6 +253,33 @@ mod tests {
         assert!(energy(&released[80000..]) < energy(&ringing[16000..]) * 0.05);
     }
     #[test]
+    fn grand_keeps_a_quieter_after_ring_and_a_brighter_forte() {
+        let mut piano = Coopiano::new(48000, 8).unwrap();
+        let mut strike = |key, velocity, frames| {
+            piano.reset();
+            piano.midi(0xb0, 91, 40);
+            piano.midi(0x90, key, velocity);
+            capture(&mut piano, frames)
+        };
+        // Keep the key down. An early damper could also give a quiet tail.
+        let middle = strike(60, 108, 177600);
+        let tail = energy(&middle[55200..69600]) / (3.0 * energy(&middle[288..5088]));
+        assert!((0.001..0.016).contains(&tail), "C4 tail {tail}");
+        // At 3.5 s the slower polarization should still be audible.
+        let late = energy(&middle[163200..177600]) / (3.0 * energy(&middle[288..5088]));
+        assert!(late > 0.0001 && late < tail, "C4 decay {tail} to {late}");
+        // First-difference energy relative to attack energy is independent
+        // of gain. A louder copy of the quiet attack cannot pass this test.
+        let brightness = |x: &[f32]| {
+            let onset = &x[240..5520];
+            onset.windows(2).map(|w| (w[1] - w[0]).powi(2)).sum::<f32>() / energy(onset)
+        };
+        let soft = brightness(&strike(84, 40, 6000));
+        let firm = brightness(&strike(84, 108, 6000));
+        assert!(firm > soft * 1.05, "C6 attacks {soft} and {firm}");
+    }
+
+    #[test]
     fn mic_position_favors_nearby_register_and_preserves_center() {
         let mut piano = Coopiano::new(48000, 64).unwrap();
         piano.midi(0x90, 40, 88);

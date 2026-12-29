@@ -1,4 +1,4 @@
-// piano.hpp — single-header C++17 piano synthesis library.
+// piano.hpp — C++17 piano synthesis library with Jap Grand calibration.
 // Supported API: Voicing, validate_voicing, Key, Options, prepare_note/Voice, render_bridge_force,
 // prepare_strike/PreparedNote, VoiceCapacity/voice_capacity, ContactResponse/StrikeWorkspace,
 // SympatheticResonance, make_soundboard_ir, convolve_stereo,
@@ -9,6 +9,7 @@
 #ifndef SYNTHPIANO_PIANO_HPP
 #define SYNTHPIANO_PIANO_HPP
 
+#include "grand_response.hpp"
 #include <algorithm>
 #include <array>
 #include <cassert>
@@ -202,6 +203,7 @@ struct KeyParams {
     int    n_strings;
     bool   has_damper;
     bool   concert_grand;
+    GrandResponse response;
     double prompt_floor = 0.0;
     double tail_dynamics = 0.0;
     HammerVoicing hammer;
@@ -340,6 +342,7 @@ inline KeyParams make_key_params(double midi, const Voicing& voicing = {}) {
 
     k.concert_grand = voicing.concert_grand;
     if (k.concert_grand) {
+        k.response = grand_response(midi);
         // The wound strings keep their body. Ease out the bridge's 1.7 kHz
         // peak across the plain strings, where it colours whole chords.
         const double plain = smoothstep((midi - 46.0) / 17.0);
@@ -499,7 +502,7 @@ inline StringModes build_string(const KeyParams& k, double detune_cents) {
         s.s_a.push_back(sa);
         s.g.push_back(2.0 / k.m_s * sa);
         s.w_br.push_back(k.T * (n * PI / k.L) * ((n & 1) ? -1.0 : 1.0)
-                         * bridge_trans(k, fn) * treble_tilt(k, fn)
+                         * bridge_trans(k, fn) * treble_tilt(k, fn) * k.response.radiation(n)
                          * (n == 1 ? k.fundamental_gain : lower_overtone_gain(k, fn)));
         s.q.push_back(0.0);
         s.qd.push_back(0.0);
@@ -525,7 +528,11 @@ inline ContactResult run_contact(const KeyParams& k, std::vector<StringModes>& s
 
     // Additional felt hardening with impact speed, referenced to 2 m/s.
     // The entire contact response is solved once off the audio thread.
-    const double stiffness = k.concert_grand ? k.K * std::exp2(0.35 * (v_h0 - 2.0)) : k.K;
+    // Increase the slope only for harder strikes. The quiet half of
+    // the response keeps its existing contact time and felt compression.
+    const double speed = v_h0 - 2.0;
+    const double stiffness = k.concert_grand
+        ? k.K * std::exp2(0.35 * speed + 0.25 * std::max(speed, 0.0)) : k.K;
     double y_h = 0.0, v_h = v_h0;
     bool touched = false;
     ContactResult res;
@@ -936,12 +943,17 @@ inline void collect_phasors(const KeyParams& k, const std::vector<StringModes>& 
                 sgv += 0.40 * (1.0 - upper) * std::max(0.0, k.prompt_floor - sgv);
             }
 
+            // The slow polarization keeps the aftersound. Store both
+            // rates in the phasors before deriving longitudinal products.
+            sg = sg * k.response.loss_scale + GrandResponse::slow_fraction * k.response.added_loss;
+            sgv = sgv * k.response.loss_scale + k.response.added_loss;
+
             // Preserve the calibrated low-partial shares. Above C5, reduce
             // the upper-partial tail alongside the faster prompt decay so
             // the strike settles into a quieter, softer sustained tone.
             const double tail_scale = n == 0 ? 1.0 : n == 1 ? 0.85 - 0.20 * high : 0.75 - 0.25 * high;
             const double share = k.strings.horizontal_ratio * aftersound_share(n + 1)
-                               * (1.0 + upper * (tail_scale - 1.0)) * tail_response;
+                               * (1.0 + upper * (tail_scale - 1.0)) * tail_response * k.response.tail_gain;
             pv.z = polarization_state(q, qd, w, sgv, 1.0 / (1.0 + share));
             pv.w_out = s.w_br[n];
             pv.sigma = sgv;
@@ -968,7 +980,7 @@ inline void collect_phasors(const KeyParams& k, const std::vector<StringModes>& 
 
             double voicing = n == 0 ? k.fundamental_gain
                                    : lower_overtone_gain(k, w / (2 * PI));
-            double parent_weight = s.w_br[n] / voicing;
+            double parent_weight = s.w_br[n] / (voicing * k.response.radiation(n + 1));
             if (tone_peak)
                 *tone_peak = std::max({*tone_peak, std::abs(pv.z) * std::abs(parent_weight),
                                                    std::abs(ph.z) * std::abs(parent_weight)});
