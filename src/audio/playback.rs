@@ -436,8 +436,13 @@ impl Player {
                     | MidiMessage::AllNotesOff
                     | MidiMessage::NoteOn { velocity: 0, .. }
                     | MidiMessage::ControlChange {
-                        cc: 64,
+                        cc: 64 | 66,
                         value: 0..=63
+                    }
+                    | MidiMessage::ControlChange { cc: 67, value: 0 }
+                    | MidiMessage::ControlChange {
+                        cc: 120 | 121 | 123,
+                        ..
                     }
             )
         {

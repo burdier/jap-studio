@@ -1,6 +1,6 @@
 //! Isolated hardware MIDI input adapter (ALSA/PipeWire via `midir`) + `rtrb` queue.
 //! Does not import GPUI. Converts incoming MIDI bytes to `MidiMessage` without blocking the MIDI thread.
-use elevate::musical::midi::{MidiInputEvent, MidiMessage};
+use elevate::musical::midi::{MidiInputEvent, MidiMessage, PIANO_PEDALS};
 use midir::{Ignore, MidiInput, MidiInputConnection};
 use rtrb::{Consumer, RingBuffer};
 use std::collections::HashSet;
@@ -54,7 +54,7 @@ struct PortStream {
 #[derive(Default)]
 struct HardwareHeld {
     notes: Vec<(u8, u8)>,
-    pedal: [bool; 16],
+    pedals: [[bool; 3]; 16],
     bend: [i16; 16],
 }
 impl HardwareHeld {
@@ -71,11 +71,15 @@ impl HardwareHeld {
             MidiMessage::NoteOn { note, .. } if self.notes.len() < 4096 => {
                 self.notes.push((ch, note))
             }
-            MidiMessage::ControlChange { cc: 64, value } => self.pedal[i] = value >= 64,
             MidiMessage::PitchBend { bend } => self.bend[i] = bend,
             MidiMessage::ControlChange { cc: 121, .. } => {
-                self.pedal[i] = false;
+                self.pedals[i].fill(false);
                 self.bend[i] = 0;
+            }
+            MidiMessage::ControlChange { cc, value } => {
+                if let Some(index) = PIANO_PEDALS.iter().position(|&p| p == cc) {
+                    self.pedals[i][index] = value != 0;
+                }
             }
             MidiMessage::AllNotesOff => *self = Self::default(),
             _ => {}
@@ -92,11 +96,13 @@ impl HardwareHeld {
             .collect();
         for channel in 0..16u8 {
             let i = usize::from(channel);
-            if self.pedal[i] && !(channel == 0 && keyboard_pedal) {
-                out.push(MidiInputEvent {
-                    channel,
-                    message: MidiMessage::ControlChange { cc: 64, value: 0 },
-                });
+            for (cc, active) in PIANO_PEDALS.into_iter().zip(self.pedals[i]) {
+                if active && !(cc == 64 && channel == 0 && keyboard_pedal) {
+                    out.push(MidiInputEvent {
+                        channel,
+                        message: MidiMessage::ControlChange { cc, value: 0 },
+                    });
+                }
             }
             if self.bend[i] != 0 {
                 out.push(MidiInputEvent {
@@ -263,7 +269,9 @@ impl MidiHardwareIn {
             // A surviving port may still own the same channel's controllers.
             for stream in &self.streams {
                 for i in 0..16 {
-                    held.pedal[i] &= !stream.held.pedal[i];
+                    for (active, other) in held.pedals[i].iter_mut().zip(stream.held.pedals[i]) {
+                        *active &= !other;
+                    }
                     if stream.held.bend[i] != 0 {
                         held.bend[i] = 0;
                     }
@@ -402,6 +410,21 @@ mod unplug_tests {
                 MidiMessage::ControlChange { cc: 64, value: 0 },
                 MidiMessage::PitchBend { bend: 0 },
             ]
+        );
+    }
+
+    #[test]
+    fn unplug_clears_partial_damper_sostenuto_and_soft_pedal() {
+        let mut held = HardwareHeld::default();
+        for bytes in [[0xb0, 64, 52], [0xb0, 66, 127], [0xb0, 67, 36]] {
+            held.observe(MidiMessage::input_from_bytes(&bytes).unwrap());
+        }
+        assert_eq!(
+            held.release(false),
+            PIANO_PEDALS.map(|cc| MidiInputEvent {
+                channel: 0,
+                message: MidiMessage::ControlChange { cc, value: 0 },
+            })
         );
     }
 

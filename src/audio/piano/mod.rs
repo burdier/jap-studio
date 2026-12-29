@@ -60,6 +60,10 @@ enum NoteCommand {
         data1: u8,
         data2: u8,
     },
+    ChasedPedal {
+        cc: u8,
+        value: u8,
+    },
     Channel(u8),
     MasterVolume(f32),
     Polyphony(usize),
@@ -361,7 +365,11 @@ impl PianoPlayer {
         });
         for (lane, value) in chased {
             let (command, a, b) = lane.midi(value);
-            self.midi(command, a, b);
+            if command == 0xb0 && elevate::musical::midi::PIANO_PEDALS.contains(&a) {
+                self.push(NoteCommand::ChasedPedal { cc: a, value: b });
+            } else {
+                self.midi(command, a, b);
+            }
         }
         Ok(())
     }

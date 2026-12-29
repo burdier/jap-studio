@@ -45,8 +45,12 @@ impl PreparedArrangementVoice {
     pub fn finish_input(&mut self) {
         self.invalidate_ahead();
         for (_, voice, _) in &mut self.voices.voices {
-            for channel in 0..16 {
-                voice.synth.midi(0xb0 | channel, 64, 0);
+            if let SynthBackend::Coopiano(piano) = &mut voice.synth {
+                piano.release_all_pedals();
+            } else {
+                for channel in 0..16 {
+                    voice.synth.midi(0xb0 | channel, 64, 0);
+                }
             }
             voice.synth.note_off_all();
         }

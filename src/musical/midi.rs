@@ -7,6 +7,9 @@
 use super::{model::InstrumentId, track::HiloMode, weave::WeaveRule};
 use std::collections::{HashMap, HashSet};
 
+mod pedals;
+pub use pedals::PIANO_PEDALS;
+
 const MAX_PENDING_NOTES: usize = 4096;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -116,23 +119,14 @@ pub struct MidiServer {
     note_owners: HashMap<(u8, u8), Vec<Vec<MidiTarget>>>,
     pending_notes: usize,
     capacity_exceeded: bool,
-    sustain_inputs: [bool; 16],
-    sustained_targets: HashSet<MidiTarget>,
+    pedals: pedals::Pedals,
 }
 
 impl MidiServer {
     pub fn new(initial: Option<MidiTarget>) -> Self {
         Self {
             active_targets: initial.into_iter().collect(),
-            held: HashSet::new(),
-            mode: HiloMode::Layer,
-            next_branch: 0,
-            weave_rule: None,
-            note_owners: HashMap::new(),
-            pending_notes: 0,
-            capacity_exceeded: false,
-            sustain_inputs: [false; 16],
-            sustained_targets: HashSet::new(),
+            ..Self::default()
         }
     }
 
@@ -217,17 +211,7 @@ impl MidiServer {
                 released.extend(self.release_target(previous));
             }
         }
-        if self.sustain_inputs.contains(&true) {
-            for &target in &next {
-                if !self.active_targets.contains(&target) {
-                    self.sustained_targets.insert(target);
-                    released.push(RoutedMidi {
-                        target,
-                        message: MidiMessage::ControlChange { cc: 64, value: 127 },
-                    });
-                }
-            }
-        }
+        self.pedals.sync(&next, &mut released);
         self.active_targets = next;
         if self
             .weave_rule
@@ -339,26 +323,8 @@ impl MidiServer {
                     }
                 }
                 MidiMessage::ControlChange { cc, value } => {
-                    if cc == 64 {
-                        self.sustain_inputs[usize::from(channel.min(15))] = value >= 64;
-                        let held = self.sustain_inputs.contains(&true);
-                        for &target in &self.active_targets {
-                            if held == self.sustained_targets.contains(&target) {
-                                continue;
-                            }
-                            if held {
-                                self.sustained_targets.insert(target);
-                            } else {
-                                self.sustained_targets.remove(&target);
-                            }
-                            routed.push(RoutedMidi {
-                                target,
-                                message: MidiMessage::ControlChange {
-                                    cc: 64,
-                                    value: if held { 127 } else { 0 },
-                                },
-                            });
-                        }
+                    if self.pedals.set(channel, cc, value) {
+                        self.pedals.sync(&self.active_targets, &mut routed);
                         continue;
                     }
                     for &target in &self.active_targets {
@@ -366,6 +332,10 @@ impl MidiServer {
                             target,
                             message: MidiMessage::ControlChange { cc, value },
                         });
+                    }
+                    if cc == 121 {
+                        self.pedals.reset_channel(channel);
+                        self.pedals.sync(&self.active_targets, &mut routed);
                     }
                 }
                 MidiMessage::PitchBend { bend } => {
@@ -395,12 +365,7 @@ impl MidiServer {
     /// Releases all held notes for a specific client.
     pub fn release_target(&mut self, target: MidiTarget) -> Vec<RoutedMidi> {
         let mut released = Vec::new();
-        if self.sustained_targets.remove(&target) {
-            released.push(RoutedMidi {
-                target,
-                message: MidiMessage::ControlChange { cc: 64, value: 0 },
-            });
-        }
+        self.pedals.release(target, &mut released);
         for owners in self.note_owners.values_mut() {
             for slot in owners {
                 slot.retain(|owner| *owner != target);
@@ -428,17 +393,8 @@ impl MidiServer {
         self.note_owners.clear();
         self.pending_notes = 0;
         self.capacity_exceeded = false;
-        self.sustain_inputs.fill(false);
-        let mut released: Vec<_> = self
-            .active_targets
-            .iter()
-            .filter(|target| self.sustained_targets.contains(target))
-            .map(|&target| RoutedMidi {
-                target,
-                message: MidiMessage::ControlChange { cc: 64, value: 0 },
-            })
-            .collect();
-        self.sustained_targets.clear();
+        let mut released = Vec::new();
+        self.pedals.release_all(&self.active_targets, &mut released);
         let mut entries: Vec<(MidiTarget, u8)> = self.held.drain().collect();
         entries.sort_by_key(|&(target, note)| {
             (
