@@ -8,11 +8,11 @@ pub(super) struct Targets {
     pub(super) open: f32,
     pub(super) front: f32,
     pub(super) effort: f32,
-    // Multipliers of the breath, vibrato depth and sung amplitude.
+    // Keep effort, air, gain and pitch adjacent for the audio-rate slew.
     pub(super) air: f32,
-    pub(super) vibrato: f32,
     pub(super) gain: f32,
     pub(super) cents: f32,
+    pub(super) vibrato: f32,
 }
 
 #[derive(Default)]
@@ -20,6 +20,7 @@ pub(super) struct Gesture {
     rng: u32,
     age: f32,
     attack: f32,
+    accent: f32,
     vibrato_delay: f32,
     voice: f32,
     tongue: f32,
@@ -55,6 +56,13 @@ impl Gesture {
             rng,
             ..Self::default()
         }
+    }
+
+    pub(super) fn attack_touch(&mut self, accent: f32) {
+        // Gentle attacks spend longer on air before the vowel comes into focus.
+        self.accent = accent;
+        self.attack *= 1. - 0.65 * accent;
+        self.vibrato_delay *= 1. - 0.48 * accent;
     }
 
     pub(super) fn link(&mut self) {
@@ -98,6 +106,7 @@ impl Gesture {
 
         // Settle into pitch with the jaw. Zero tuning spread keeps a clean attack.
         let approach = tuning * (14. * self.tongue - 9.) * onset;
+        let accent = self.accent * onset;
         // Relax the jaw and vocal folds together while the shared envelope
         // controls the tail duration. No new noise stream or phase reset.
         let duration = 0.105 + 0.055 * timing * self.timing_bias;
@@ -105,11 +114,65 @@ impl Gesture {
         Targets {
             open: 0.025 * support - 0.066 * ease - 0.055 * end,
             front: 0.018 * self.tongue + 0.012 * self.pressure + 0.022 * ease * self.tongue,
-            effort: 0.084 * support - 0.105 * ease - 0.19 * end,
-            air: (0.54 + 0.78 * onset + 0.14 * change + 0.42 * end) * (1. - 0.29 * support),
+            effort: 0.084 * support - 0.105 * ease - 0.19 * end + 0.24 * accent,
+            air: (0.54 + 0.78 * onset - 0.85 * accent + 0.14 * change + 0.42 * end)
+                * (1. - 0.29 * support),
             vibrato: vibrato * (1. + 0.15 * self.pressure - 0.30 * change) * (1. - 0.75 * end),
             gain: 1. + 0.095 * support - 0.080 * ease - 0.22 * end,
             cents: cents + approach,
         }
+    }
+}
+
+// The section takes turns breathing. A single clock keeps neighboring singers
+// from dropping out together, even when the player automates ensemble size.
+#[derive(Default)]
+pub(super) struct Breaths {
+    rng: u32,
+    singer: usize,
+    until: f32,
+    age: f32,
+    duration: f32,
+}
+
+impl Breaths {
+    pub(super) fn new(seed: u32, count: usize) -> Self {
+        let mut rng = seed.wrapping_mul(0x9e37_79b9) | 1;
+        Self {
+            singer: rng as usize % count,
+            until: 3.2 + 2.1 * random(&mut rng),
+            rng,
+            ..Self::default()
+        }
+    }
+
+    pub(super) fn advance(&mut self, dt: f32, count: usize, sustained: bool) {
+        self.age += dt;
+        if count < 2 || !sustained {
+            return;
+        }
+        self.until -= dt;
+        if self.until <= 0. && self.age >= self.duration {
+            self.singer = (self.singer + 1) % count;
+            self.until += (5.6 + 2.6 * random(&mut self.rng)) / count as f32;
+            self.duration = 0.26 + 0.105 * random(&mut self.rng);
+            self.age = 0.;
+        }
+    }
+
+    pub(super) fn shape(&self, i: usize, count: usize, breath: f32, g: &mut Targets) {
+        if i != self.singer || count < 2 || self.age >= self.duration {
+            return;
+        }
+        // A short withdrawal followed by a softer, longer return. Keep some
+        // tone in small sections and let the Breath control disable the gesture.
+        let t = self.age / self.duration;
+        let dip = smooth(t / 0.32) * smooth((1. - t) / 0.54);
+        let amount = dip * (breath * 4.).min(1.) * (count as f32 * 0.14).min(1.);
+        g.gain *= 1. - 0.86 * amount;
+        g.vibrato *= 1. - 0.95 * amount;
+        g.effort -= 0.22 * amount;
+        g.air *= 1. + 1.4 * amount;
+        g.open -= 0.05 * amount;
     }
 }

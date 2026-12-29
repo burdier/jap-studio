@@ -275,7 +275,7 @@ impl MipSelector {
     #[inline]
     fn with_frame(self, frame_pos: f32) -> Self {
         let fp = frame_pos.clamp(0.0, 1.0) * (WT_FRAMES - 1) as f32;
-        let f0 = (fp as usize).min(WT_FRAMES - 2);
+        let f0 = usize::from(fp as u16).min(WT_FRAMES - 2);
         Self {
             f0,
             f1: f0 + 1,

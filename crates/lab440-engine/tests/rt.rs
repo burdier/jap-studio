@@ -70,3 +70,24 @@ fn midi_render_and_patch_changes_reuse_prepared_buffers() {
     assert_eq!(TRACKING.replace(None), Some(0));
     assert!(audible);
 }
+
+#[test]
+fn choir_breaths_and_vibrato_reuse_prepared_storage() {
+    use lab440_engine::{audio::synth::NativeSynthEngine, devices::synth::choir};
+    let mut p = choir::preset(2);
+    p.voice.sub_level = 0.35;
+    let mut e = NativeSynthEngine::new(p, 16000);
+    let mut left = [0.; 256];
+    let mut right = left;
+    TRACKING.set(Some(0));
+    e.note_on(57, 85, 0.);
+    for block in 0..460 {
+        match block {
+            200 => e.midi(0xb0, 1, 100),
+            380 => e.note_off(57),
+            _ => {}
+        }
+        e.render(&mut left, &mut right);
+    }
+    assert_eq!(TRACKING.replace(None), Some(0));
+}

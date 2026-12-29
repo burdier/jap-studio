@@ -10,7 +10,7 @@ mod waveguide;
 
 use super::{EnvStage, MipSelector, SynthParams, Voice};
 use crate::devices::synth::choir::{MAX_SINGERS, formants, singers};
-use gesture::{Gesture, Targets};
+use gesture::{Breaths, Gesture, Targets};
 pub(super) use source::{Pulses, prepare};
 use tract::Tract;
 
@@ -56,9 +56,6 @@ struct Frame<'a> {
     tilt: f32,
     pole: f32,
     step: f32,
-    rate: f32,
-    depth: f32,
-    spread: f32,
     air: f32,
     propagation: f32,
     slew: f32,
@@ -102,16 +99,8 @@ impl Singer {
         g.air += (self.target.air - g.air) * f.slew;
         g.gain += (self.target.gain - g.gain) * f.slew;
         g.effort += (self.target.effort - g.effort) * f.slew;
-        g.vibrato += (self.target.vibrato - g.vibrato) * f.slew;
         g.cents += (self.target.cents - g.cents) * f.slew;
-        self.vib += f.rate * self.rate * (1. + 0.09 * self.drift);
-        if self.vib >= 1. {
-            self.vib -= 1.;
-        }
-        let cents = f.spread * (self.bias + 0.8 * self.drift + 0.47 * self.flutter)
-            + g.cents
-            + f.depth * g.vibrato * (1. + 0.26 * self.identity) * sine(self.vib);
-        self.phase += f.step * (1. + cents * 0.00057762);
+        self.phase += f.step * (1. + g.cents * 0.00057762);
         if self.phase >= 1. {
             self.phase -= 1.;
         }
@@ -130,13 +119,14 @@ impl Singer {
             let propagated = w.process(excitation, f.slew);
             y += f.propagation * (propagated - y);
         }
-        y * self.level * g.gain * (1. + 0.06 * self.drift)
+        y * self.level * g.gain
     }
 }
 
 #[derive(Default)]
 pub(super) struct Section {
     people: [Singer; MAX_SINGERS],
+    breaths: Breaths,
     guides: Vec<waveguide::Guide>,
     propagation: f32,
     interval_st: f32,
@@ -177,6 +167,7 @@ impl Section {
         };
         let mut rng = seed | 1;
         let n = singers(p.voice.osc_a_level);
+        self.breaths = Breaths::new(seed, n);
         for (i, s) in self.people.iter_mut().enumerate() {
             let delay = if i == 0 {
                 0.
@@ -185,6 +176,7 @@ impl Section {
             };
             rng = rng.wrapping_mul(1664525).wrapping_add(1013904223);
             *s = Singer::new(rng, (delay * sr) as u32, sr);
+            s.gesture.attack_touch(p.touch * (velocity - 0.65));
         }
         self.radii = tract::radii(sr);
         self.source_pole = 1. - (-std::f32::consts::TAU * 880. / sr).exp();
@@ -196,7 +188,7 @@ impl Section {
         self.nasal = p.voice.osc_b_level;
     }
 
-    fn update(&mut self, p: &SynthParams, sr: f32, slide: f32, pitch: f32, n: usize) {
+    fn update(&mut self, p: &SynthParams, sr: f32, slide: f32, pitch: f32, n: usize, wheel: f32) {
         // Independent bounded fluctuations on two time scales, updated at
         // 250 Hz. Pitch is integrated continuously in each glottal oscillator.
         let open = (p.tone + slide * 0.25).clamp(0., 1.);
@@ -210,20 +202,38 @@ impl Section {
             1.
         };
         let period = (sr * 0.004).round().max(1.);
+        let dt = period / sr;
+        self.breaths.advance(
+            dt,
+            n,
+            self.release_seconds == 0. && self.link_left == 0 && t >= 1.,
+        );
+        let rate = (3.5 + p.voice.lfo1_rate * 4.) * dt;
+        let depth = p.motion * 40. + wheel * 32.;
+        let spread = p.voice.osc_a_detune * 22.;
         for (i, s) in self.people.iter_mut().enumerate() {
             if i >= n && s.level == 0. {
                 continue;
             }
             s.flutter = 0.78 * s.flutter + 0.62 * (random(&mut s.rng) * 2. - 1.);
             s.drift = (0.989 * s.drift + 0.145 * (random(&mut s.rng) * 2. - 1.)).clamp(-1.6, 1.6);
-            let g = s.gesture.update(
-                period / sr,
+            let mut g = s.gesture.update(
+                dt,
                 t,
                 self.interval_st,
                 p.time,
                 p.voice.osc_a_detune,
                 self.release_seconds,
             );
+            self.breaths.shape(i, n, self.breath, &mut g);
+            // One continuous oscillator drives pitch and the smaller changes in
+            // glottal effort and level. Smooth the combined targets at audio rate.
+            s.vib += rate * s.rate * (1. + 0.09 * s.drift);
+            s.vib -= s.vib.floor();
+            let vibrato = depth * g.vibrato * (1. + 0.26 * s.identity) * sine(s.vib);
+            g.cents += spread * (s.bias + 0.8 * s.drift + 0.47 * s.flutter) + vibrato;
+            g.effort += 0.0012 * vibrato;
+            g.gain *= 1. + 0.06 * s.drift + 0.0015 * vibrato;
             s.target = g;
             // Stop the pitch slew before it reaches subnormal values on long notes.
             if g.cents == 0. && s.current.cents.abs() < 1e-6 {
@@ -301,7 +311,7 @@ impl Voice {
         // tick would change the dry singers' random streams mid-phrase.
         let tick = section.update_in == 0;
         if tick {
-            section.update(p, sr, self.mpe_slide, step * sr, n);
+            section.update(p, sr, self.mpe_slide, step * sr, n, wheel);
         }
         section.update_in -= 1;
         section.elapsed = section.elapsed.saturating_add(1);
@@ -332,9 +342,6 @@ impl Voice {
             mip: MipSelector::new(0., step * 48000.),
             effort: section.effort,
             step,
-            rate: (3.5 + v.lfo1_rate * 4.) / sr,
-            depth: p.motion * 40. + wheel * 32.,
-            spread: v.osc_a_detune * 22.,
             air: section.breath,
             nasal: section.nasal,
             propagation: section.propagation,

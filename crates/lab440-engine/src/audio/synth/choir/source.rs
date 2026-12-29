@@ -15,16 +15,24 @@ pub(in crate::audio::synth) struct Pulses {
     tiles: Vec<Tile>,
 }
 
+impl Tile {
+    // Evaluate all four cubic curves together before selecting the crossfade.
+    #[inline(never)]
+    fn evaluate(&self, t: f32) -> [f32; 4] {
+        let [a, b, c, d] = &self.0;
+        std::array::from_fn(|i| ((a[i] * t + b[i]) * t + c[i]) * t + d[i])
+    }
+}
+
 impl Pulses {
     #[inline]
     pub(super) fn sample(&self, sel: MipSelector, phase: f32) -> f32 {
         // Each singer wraps its phase into [0, 1) before lookup.
         let position = phase * WT_SIZE as f32;
-        let index = position as usize;
+        let index = usize::from(position as u16);
         let t = position - index as f32;
         let tile = (sel.m0 * (WT_FRAMES - 1) + sel.f0) * WT_SIZE + (index & (WT_SIZE - 1));
-        let [a, b, c, d] = &self.tiles[tile].0;
-        let v: [f32; 4] = std::array::from_fn(|i| ((a[i] * t + b[i]) * t + c[i]) * t + d[i]);
+        let v = self.tiles[tile].evaluate(t);
         let effort = |lo: f32, hi: f32| {
             if sel.ff < 0.005 {
                 lo

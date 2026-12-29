@@ -1,3 +1,5 @@
+mod articulation;
+
 use super::super::NativeSynthEngine;
 use crate::devices::synth::{SynthEngineKind, choir, param};
 
@@ -403,14 +405,12 @@ fn pedal_and_link_window_postpone_the_end_of_the_vowel() {
     p.glide = 1.;
     let vibrato = |e: &NativeSynthEngine| {
         let v = e.voices.iter().find(|v| v.active).unwrap();
-        v.choir.people[0].current.vibrato
+        v.choir.people[0].target.vibrato
     };
     for pedal in [false, true] {
         let mut e = NativeSynthEngine::new(p.clone(), 48000);
         e.note_on(57, 110, 0.);
         run(&mut e, 24000);
-        let voice = e.voices.iter().find(|v| v.active).unwrap();
-        assert_eq!(voice.choir.people[0].current.cents, 0.);
         if pedal {
             e.midi(0xb0, 64, 127);
         }

@@ -110,7 +110,7 @@ impl Guide {
             return 0.;
         }
         self.delay += (self.target - self.delay) * slew;
-        let n = self.delay as usize;
+        let n = usize::from(self.delay as u16);
         let t = self.delay - n as f32;
         let head = self.cursor.wrapping_sub(n) & 31;
         let recent = &self.history[head];

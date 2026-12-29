@@ -25,6 +25,8 @@ Hay Choir turns MIDI notes into sustained singing vowels. Each singer has a sepa
 
 - **Poly** keeps held chord notes separate. **Solo** connects overlapping melody notes. **Link gaps** can bridge rests up to 180 ms between nearby notes on the same channel and clip. Turn it down for distinct attacks. Notes held by the sustain pedal stay separate.
 - **Timing spread** staggers entrances, pitch transitions and the way singers finish a vowel. **Tuning spread** widens pitch differences and lets each singer settle into the note during the attack. Turn it down to zero for a centered attack. Start with timing if the choir feels too synchronized.
+- Play a note gently, then firmly. Raise **Velocity** to hear more air and a slower vowel onset on softer notes. Vibrato also changes vocal effort and level slightly.
+- Hold a chord for eight seconds with **Breath** around 25%. After a few seconds the singers take turns easing out and coming back in. Each note has its own breathing pattern. Set **Breath** to zero to disable these pauses. A single singer always sustains the note.
 - Once the pedal and **Link gaps** let the note go, vibrato softens, the mouth closes slightly and the tone becomes breathier. Use **Breath** to adjust the air noise.
 - **Nasal** changes how much sound reaches the nose in the propagation model. It also colors the original resonators. **Distance** changes the room sound.
 - Automate **Vowel · Front**, **Vowel · Open** and **Vocal tract** for a changing vowel. The mod wheel adds vibrato. CC74 changes the opening of active voices. CC64 controls sustain.
@@ -35,14 +37,19 @@ The engine can hold 12 notes with up to 14 singers each. Start with **Cámara** 
 
 ### What we measured
 
-On one Intel Core i5-13420H core at 48 kHz, every 256-sample block had 5.33 ms to finish. The table shows the average fraction of that time spent rendering the instrument with **Vocal tract** at 35%. Each version ran twice, with 150 warm-up blocks and 1,000 measured blocks per run. The test swept vowel position while holding the notes.
+The table compares the previous attack and release model (`c87e49c`) with staggered breathing and the revised vibrato renderer. Each number is the percentage of a 5.33 ms audio block used by the isolated engine. Lower is better.
 
-| Held notes | Preset | Before optimization | Optimized |
-| ---: | --- | ---: | ---: |
-| 1 | A solas | 0.6% | 0.5% |
-| 5 | Capilla | 22.4% | 15.5% |
-| 12 | Velo | 63.9% | 43.5% |
+| Held notes | Preset | Vocal tract | Previous | Revised |
+| ---: | --- | ---: | ---: | ---: |
+| 1 | A solas | 0% | 0.43% | 0.37% |
+| 5 | Capilla | 0% | 9.78% | 7.39% |
+| 12 | Velo | 0% | 27.91% | 20.92% |
+| 1 | A solas | 35% | 0.51% | 0.45% |
+| 5 | Capilla | 35% | 15.55% | 12.72% |
+| 12 | Velo | 35% | 43.55% | 35.81% |
 
-Neither version missed a deadline in these paired runs. The figures cover the isolated engine. Audio drivers, other instruments, effects and the desktop can change the available headroom. With five parts of the same 261-note arrangement, the optimized render matched the previous audio sample for sample at 0%, 35% and 100% propagation. This checks preservation of the sound on that material. It does not measure how closely the voices resemble human singers.
+Both versions used the same Intel Core i5-13420H core at 48 kHz with 256 frames per block. Each run held MIDI notes starting at 42 in steps of three semitones at velocity 110 and swept Vowel · Front. Values are the median of four run averages per version, with 150 warm-up blocks and 1,000 timed blocks per run. A pair that overlapped a compiler run was repeated in isolation. Neither engine missed a deadline in the four isolated pairs.
+
+The updated gestures intentionally change the sound of existing patches. These timings exclude other instruments, effects and audio drivers. They do not measure perceived realism.
 
 See the [engine architecture](ARCHITECTURE.md#hay-choir) and [source map](EDITING_GUIDE.md) for implementation details.
