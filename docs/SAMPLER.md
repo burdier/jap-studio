@@ -6,11 +6,14 @@ Run `:chop` or drag audio onto **+ Hay Chop**. A drop on an existing Hay Chop tr
 
 | What you want | Mode | Try this |
 | --- | --- | --- |
-| A pitched instrument | Classic | Play a chord and try a sustain loop. |
-| A hit at its recorded pitch | 1-Shot | Use Trigger to let the sound finish or Gate to stop on release. |
-| A playable break | Slice | Start with the eight regions from C3 (MIDI 48). Double-click to split, drag a marker to move it or right-click to remove it. |
+| A pitched instrument | Classic | Play a chord. Set Start and Length, then enable Loop and adjust the loop handles and XFade. Release a key to enter the envelope's release phase. |
+| A hit that rings until the next hit | 1-Shot → Trigger | Tap and release. The next note replaces the tail, even on the same key at a lower velocity. Turn Keytrack off for fixed pitch. |
+| A hit that ends on release | 1-Shot → Gate | Hold the key and use Fade Out to soften the release. |
+| A playable break | Slice | Use Mono for one cut at a time, Poly for overlapping cuts or Thru to continue through the remaining audio. |
 
-Transients finds attacks. Beats uses the current tempo when pressed. Regions divides the range evenly. Snap looks for a nearby zero crossing. Up to 32 cuts are saved with the loaded sample in the project.
+Switching to 1-Shot or Slice selects Trigger. Use Gate for release-sensitive playing. In Classic and Slice Poly, Retrig replaces the previous voice on the same key while other keys keep playing.
+
+New maps start with eight regions from C2 (MIDI 36). Choose C3 or C4 under First pad to move the mapping. Older maps keep MIDI 48. Use Slices → MIDI to write the pattern at the edit cursor. **Slice by** offers Transient with adjustable Sensitivity, Beat at the current project tempo, Region with 1–64 equal divisions and Manual. Double-click to split, drag a marker to move it or right-click to remove it. Alt-click a transient to pin it. Snap looks for nearby zero crossings. Save the project to keep the edits with the sample.
 
 ### Recover a drum part
 
