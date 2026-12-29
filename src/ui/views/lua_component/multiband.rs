@@ -1,5 +1,5 @@
 use super::*;
-/// Exact analytical 3-band LR4 + SVF response curve for Hay Multiband Filter.
+/// Exact analytical 3-band crossover + SVF response curve for Hay Multiband Filter.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn render_multiband_filter_curve(
     ds: &DesignSystem,
@@ -14,6 +14,8 @@ pub(super) fn render_multiband_filter_curve(
     qs: [f32; 3],
     gains: [f32; 3],
     mix: f32,
+    aligned: bool,
+    complementary: bool,
     overlay: frequency::Overlay,
     cx: &mut Context<DawApp>,
 ) -> impl IntoElement {
@@ -25,7 +27,7 @@ pub(super) fn render_multiband_filter_curve(
         pts.into_iter().map(|(x, db)| (x, db_to_y(db))).collect()
     };
 
-    let resp = MultibandFilter::response_curves(
+    let resp = MultibandFilter::response_for_sound(
         sample_rate,
         low_xover,
         high_xover,
@@ -35,6 +37,8 @@ pub(super) fn render_multiband_filter_curve(
         qs,
         gains,
         mix,
+        aligned,
+        complementary,
     );
 
     let band_colors = [ds.orange, ds.cyan, ds.pink];
@@ -59,6 +63,7 @@ pub(super) fn render_multiband_filter_curve(
         1 => "SOLO LOW",
         2 => "SOLO MID",
         3 => "SOLO HIGH",
+        _ if complementary => "3-Band · 6 dB/oct",
         _ => "3-Band LR4",
     };
     let readout = format!(

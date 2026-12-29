@@ -116,8 +116,7 @@ impl EnvDetector {
         fall_ms: f32,
     ) -> (f32, f32) {
         if frames.is_empty() {
-            self.level = 0.0;
-            return (0.0, 0.0);
+            return (self.level, 0.0);
         }
         let sr = sample_rate.max(8_000) as f32;
         let atk = (-1.0 / (rise_ms.clamp(0.5, 500.0) * 0.001 * sr)).exp();
@@ -126,13 +125,14 @@ impl EnvDetector {
         let mut raw_peak = 0.0_f32;
         for frame in frames {
             let peak = frame[0].abs().max(frame[1].abs());
+            let peak = if peak.is_finite() { peak } else { 0. };
             raw_peak = raw_peak.max(peak);
             let scaled = (peak * g).clamp(0.0, 1.0);
             let coeff = if scaled > self.level { atk } else { rel };
             self.level = scaled + (self.level - scaled) * coeff;
-        }
-        if self.level < 1e-6 {
-            self.level = 0.0;
+            if scaled == 0. && self.level < 1e-6 {
+                self.level = 0.;
+            }
         }
         (self.level.clamp(0.0, 1.0), (raw_peak * g).clamp(0.0, 1.0))
     }
@@ -210,4 +210,15 @@ mod tests {
             assert_eq!(EnvInputSource::parse(&src.key()), src);
         }
     }
+}
+
+#[test]
+fn envelope_survives_empty_callbacks_and_invalid_samples() {
+    let mut env = EnvDetector::default();
+    let initial = env.process_block(&[[0.5, 0.]; 100], 48000, 1., 1., 120.).0;
+    assert!(initial > 0.4);
+    assert_eq!(env.process_block(&[], 48000, 1., 1., 120.), (initial, 0.));
+    let (next, peak) = env.process_block(&[[f32::NAN; 2]], 48000, 1., 1., 120.);
+    assert!(next < initial && next > 0.);
+    assert_eq!(peak, 0.);
 }

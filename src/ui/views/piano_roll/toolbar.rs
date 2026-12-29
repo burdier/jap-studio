@@ -29,6 +29,27 @@ impl DawApp {
             )
     }
 
+    pub(in crate::ui::views) fn follow_keys_button(&self, cx: &mut Context<Self>) -> Div {
+        pill_button(
+            &self.ds,
+            self.tr("piano_roll.follow_keys"),
+            self.piano_roll.follow_keys,
+            self.ds.cyan,
+        )
+        .h(px(23.))
+        .py_0()
+        .px(px(7.))
+        .flex_shrink_0()
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(|this, _, _, cx| {
+                this.piano_roll.follow_keys = !this.piano_roll.follow_keys;
+                cx.stop_propagation();
+                cx.notify();
+            }),
+        )
+    }
+
     pub(super) fn roll_clip_navigation(&self, cx: &mut Context<Self>) -> Div {
         let ds = &self.ds;
         let clip = self.timeline.midi_clip.as_ref().expect("visible clip");
@@ -68,6 +89,7 @@ impl DawApp {
                 RollAction::Follow,
                 cx,
             ))
+            .child(self.follow_keys_button(cx))
             .when(edited, |v| {
                 v.child(
                     div()

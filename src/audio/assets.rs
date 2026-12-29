@@ -65,6 +65,7 @@ impl AudioFile {
         let mut frames = Vec::new();
         let mut samples = Vec::<f32>::new();
         let mut sample_rate = 0;
+        let mut layout = None;
         while let Some(packet) = format.next_packet().map_err(|error| error.to_string())? {
             if packet.track_id != track_id {
                 continue;
@@ -75,7 +76,12 @@ impl AudioFile {
                 return Err("Only mono or stereo files are supported".into());
             }
             let rate = decoded.spec().rate();
-            if rate == 0 || (sample_rate != 0 && rate != sample_rate) {
+            if layout.replace(channels).is_some_and(|n| n != channels)
+                || !decoded.samples_interleaved().is_multiple_of(channels)
+            {
+                return Err("File channel layout changed or contains a partial frame".into());
+            }
+            if !(1000..=768_000).contains(&rate) || (sample_rate != 0 && rate != sample_rate) {
                 return Err("File sample rate changes or is invalid".into());
             }
             sample_rate = rate;
@@ -91,13 +97,24 @@ impl AudioFile {
                     ));
                 }
             }
-            samples.resize(decoded.samples_interleaved(), 0.0);
+            let count = decoded.samples_interleaved();
+            samples
+                .try_reserve(count.saturating_sub(samples.len()))
+                .map_err(|_| "Cannot reserve audio decode buffer")?;
+            frames
+                .try_reserve(count / channels)
+                .map_err(|_| "Not enough memory for audio frames")?;
+            samples.resize(count, 0.0);
             decoded.copy_to_slice_interleaved(&mut samples);
             for sample in samples.chunks_exact(channels) {
                 let left = sample[0];
                 let right = if channels == 1 { left } else { sample[1] };
                 if !left.is_finite() || !right.is_finite() {
                     return Err("File contains non-finite samples".into());
+                }
+                if !super::safety::valid_bus_sample(left) || !super::safety::valid_bus_sample(right)
+                {
+                    return Err("Extreme level in audio file. Check the source.".into());
                 }
                 frames.push([left, right]);
             }

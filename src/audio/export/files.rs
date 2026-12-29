@@ -1,4 +1,5 @@
 //! Temporary files at the destination; non-overwriting commit and cleanup of failed batches.
+use crate::audio::file_identity::{remove_owned, still_owned};
 use std::{
     fs::{self, File, OpenOptions},
     path::{Path, PathBuf},
@@ -6,7 +7,7 @@ use std::{
 };
 
 pub(super) struct Batch {
-    staged: Vec<(PathBuf, PathBuf)>,
+    staged: Vec<(PathBuf, PathBuf, fs::Metadata)>,
     published: Vec<PathBuf>,
     committed: bool,
 }
@@ -22,7 +23,14 @@ impl Batch {
 
     pub fn create(&mut self, path: &Path) -> Result<File, String> {
         static NEXT: AtomicU64 = AtomicU64::new(1);
-        if path.try_exists().map_err(|e| e.to_string())? {
+        if self.staged.iter().any(|(_, dest, _)| dest == path) {
+            return Err(format!("Duplicate export target: {}", path.display()));
+        }
+        if match path.symlink_metadata() {
+            Ok(_) => true,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
+            Err(e) => return Err(format!("{}: {e}", path.display())),
+        } {
             return Err(format!(
                 "{} already exists; choose another name or folder",
                 path.display()
@@ -41,16 +49,28 @@ impl Batch {
             .create_new(true)
             .open(&temp)
             .map_err(|e| e.to_string())?;
-        self.staged.push((temp, path.into()));
+        let identity = file.metadata().map_err(|e| e.to_string())?;
+        self.staged.push((temp, path.into(), identity));
         Ok(file)
     }
 
     pub fn commit(mut self) -> Result<Vec<PathBuf>, String> {
-        for (temp, final_path) in &self.staged {
+        for (temp, final_path, identity) in &self.staged {
+            if !still_owned(temp, identity)
+                || temp.metadata().map_err(|e| e.to_string())?.len() == 0
+            {
+                return Err(format!(
+                    "Missing, replaced or empty audio for {}",
+                    final_path.display()
+                ));
+            }
             // Same filesystem, avoiding any TOCTOU window that could overwrite another file.
             fs::hard_link(temp, final_path)
                 .map_err(|e| format!("{}: {e}", final_path.display()))?;
             self.published.push(final_path.clone());
+            if !still_owned(final_path, identity) {
+                return Err(format!("Unexpected file at {}", final_path.display()));
+            }
         }
         self.committed = true;
         Ok(self.published.clone())
@@ -59,13 +79,11 @@ impl Batch {
 
 impl Drop for Batch {
     fn drop(&mut self) {
-        for (temp, _) in &self.staged {
-            let _ = fs::remove_file(temp);
-        }
-        if !self.committed {
-            for path in &self.published {
-                let _ = fs::remove_file(path);
+        for (i, (temp, path, identity)) in self.staged.iter().enumerate() {
+            if !self.committed && i < self.published.len() {
+                remove_owned(path, identity);
             }
+            remove_owned(temp, identity);
         }
     }
 }
@@ -73,6 +91,10 @@ impl Drop for Batch {
 pub(super) fn track_name(name: &str) -> String {
     let name: String = name
         .chars()
+        .scan(0usize, |bytes, c| {
+            *bytes += c.len_utf8();
+            (*bytes <= 100).then_some(c)
+        })
         .map(|c| {
             if c.is_alphanumeric() || matches!(c, '-' | '_') {
                 c

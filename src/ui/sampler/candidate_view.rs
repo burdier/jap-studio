@@ -86,10 +86,16 @@ impl DawApp {
             .bg(rgb(ds.panel))
             .when(sliced, |row| {
                 row.child(div().text_color(rgb(ds.cyan)).child(format!(
-                    "Pad {} · {}",
-                    pad + 1,
-                    note_name(FIRST_KEY + pad as u8)
-                )))
+                        "Pad {} · {}",
+                        pad + 1,
+                        note_name(
+                            self.sampler
+                                .params
+                                .slices()
+                                .map_or(FIRST_KEY, |c| c.first_key)
+                                + pad as u8
+                        )
+                    )))
             })
             .child(button(
                 "drum-prev",

@@ -18,10 +18,9 @@ impl DawApp {
         if inst.is_some_and(|id| self.is_synth_id(id)) {
             return self.render_synth(cx).into_any_element();
         }
-        let press: NotePress = Rc::new(cx.listener(|this, note: &u8, _, cx| {
-            this.release_mouse_note();
-            this.instrument.set_mouse_note(Some(*note));
-            this.note_on(*note);
+        let piano = inst.unwrap_or(self.instrument.id());
+        let press: NotePress = Rc::new(cx.listener(move |this, note: &u8, _, cx| {
+            this.press_piano_key(piano, *note);
             cx.notify();
         }));
         div()

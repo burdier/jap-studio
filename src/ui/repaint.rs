@@ -73,7 +73,9 @@ impl Repaint {
 impl DawApp {
     pub(super) fn poll_frame_input(&mut self, _cx: &mut Context<Self>) -> bool {
         let midi = self.poll_live_midi();
-        self.sync_vst_editors() || midi
+        self.sync_vst_editors()
+            || midi
+            || self.audio_feedback.last_incident != crate::audio::safety::MONITORS.incident()
     }
 
     pub(super) fn repaint_delay(&self, window: &Window, moving: bool) -> Duration {

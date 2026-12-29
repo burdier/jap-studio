@@ -168,7 +168,19 @@ impl SpectrumAnalyzer {
             .copied()
             .fold(0., f32::max)
             .sqrt();
-        let db = 20. * (peak * 4. / WINDOW as f32).max(1e-6).log10();
+        // Coherent gain of this symmetric Hann is (N-1)/2.
+        let db = 20. * (peak * 4. / (WINDOW - 1) as f32).max(1e-6).log10();
         ((db + 84.) / 84.).clamp(0., 1.)
     }
+}
+
+#[test]
+fn spectrum_reads_a_bin_centered_antiphase_tone_in_dbfs() {
+    let mut a = SpectrumAnalyzer::new(48000);
+    for i in 0..WINDOW {
+        let x = (std::f64::consts::TAU * 64. * i as f64 / WINDOW as f64).sin() as f32 * 0.5;
+        a.push_stereo([x, -x]);
+    }
+    let peak = a.level(1490., 1525.) * 84. - 84.;
+    assert!((peak + 6.0206).abs() < 0.001, "{peak}");
 }

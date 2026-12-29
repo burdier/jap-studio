@@ -4,7 +4,6 @@ use super::{InstrumentState, NoteCommand, SynthBackend, voice::PreparedVoices};
 use cpal::{FromSample, SizedSample, traits::DeviceTrait};
 use elevate::musical::model::InstrumentId;
 use elevate::{Primitive, ProcessSpec, primitives::amplitude::Volume};
-use rtrb::Consumer;
 use std::sync::{Arc, atomic::Ordering};
 
 const RENDER_CHUNK: usize = 512;
@@ -14,7 +13,7 @@ pub(super) fn build_stream<T: SizedSample + FromSample<f32>>(
     config: cpal::StreamConfig,
     first_channel: u16,
     synthesizer: SynthBackend,
-    mut commands: Consumer<NoteCommand>,
+    mut commands: super::preview::Receiver,
     mut spectrum: rtrb::Producer<[f32; 2]>,
     state: Arc<InstrumentState>,
 ) -> Result<cpal::Stream, String> {
@@ -44,14 +43,19 @@ pub(super) fn build_stream<T: SizedSample + FromSample<f32>>(
         .insert(preview_id, synthesizer, state.clone())
         .map_err(|_| "Duplicate instance")?;
     let error_state = state.clone();
+    let mut output_monitor = crate::audio::output::Monitor::new(
+        crate::audio::safety::Source::Instrument,
+        config.sample_rate,
+    );
     let mut priority = crate::audio::priority::Priority::stream();
     device
         .build_output_stream(
             config,
             move |output: &mut [T], _: &cpal::OutputCallbackInfo| {
+                output_monitor.begin();
                 priority.entered();
                 for _ in 0..super::COMMAND_QUEUE_CAP {
-                    let Ok(command) = commands.pop() else {
+                    let Some(command) = commands.next(&mut voices, preview_id) else {
                         break;
                     };
                     if let NoteCommand::Filter(settings) = command {
@@ -83,13 +87,9 @@ pub(super) fn build_stream<T: SizedSample + FromSample<f32>>(
                             let _ = spectrum.push(*frame);
                         }
                     }
-                    super::super::output::write_stereo(
-                        output_block,
-                        &block[..frames],
-                        channels,
-                        first,
-                    );
+                    output_monitor.write(output_block, &block[..frames], channels, first);
                 }
+                output_monitor.finish(output);
             },
             move |error| {
                 if crate::audio::priority::recovered(error.kind()) {

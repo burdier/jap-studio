@@ -21,7 +21,7 @@ See [Format, testing, and limits](LUA_AUDIO_COMPONENTS.md).
 
 ## From the Browser
 
-Open **+ MIDI FX** in the Piano Roll, or **Browser → Presets → MIDI actions**. Search by sound or task in English or Spanish. Select an entry to check its target. Press Enter, double-click or use **+ MIDI FX** to put it on the clip. Tools with parameters open a dialog first.
+Open **+ MIDI FX** in the Piano Roll, or **Browser → Presets → MIDI actions**. Search by sound or task in English or Spanish. Select an entry to check its target. Choose **+ MIDI FX** to add an operator. Enter and double-click trigger the main button. For named harmonic journeys, that button is **Insert MIDI**. Tools with parameters open a dialog first.
 
 Playback follows the chain from left to right. The Piano Roll keeps showing the original notes. The counts show the source and processed note totals. Click a tool name to bypass it, use the arrows to change the order, or use **Bypass** to hear the entire source. A chain holds up to 16 tools.
 
@@ -31,6 +31,18 @@ Playback follows the chain from left to right. The Piano Roll keeps showing the 
 - Hold a note across a bar and try **Dembow hits** or **Son clave**. Each pattern fits inside the duration of its source note.
 - Select chords and try **Climbing arp** or **Outside-in arp**. Click a tool name to audition the same notes with and without that operation.
 - With no selected notes, actions that support it process the whole clip. Chord generation from roots and subdivision require an explicit selection. Some edits need a chord, a held note or a gap to produce an audible change.
+
+### Harmonic journeys
+
+In **Presets → MIDI actions → Harmony**, double-click **Trap · Neblina** or press **Insert MIDI**. In a new project, Jap creates a four-bar piano clip and opens the Piano Roll with the chords selected. You can move individual notes immediately. Undo removes the insertion in one step.
+
+- In an empty clip, the progression fills the visible clip length. A loop uses one cycle.
+- With existing notes and no selection, the chords accompany the existing notes.
+- Select one held note to replace it with the progression. Select several notes to supply your own rhythm. Each new attack advances a chord and the sequence wraps. A stack of notes counts as one attack. Each instrument starts its own sequence.
+
+The 108 presets cover rap, trap, R&B, drill, neo soul, reggaeton, bachata, jazz and gospel. Try **R&B · Seda** for ninths or **Bachata · Requinto** for a minor cadence. Each preset shows the degrees. The piano roll supplies the tonic, while the symbols determine the harmony, including borrowed chords. Degrees are relative to the parallel major scale. In D, `i bVI bIII bVII` spells D minor, B-flat major, F major and C major. Uppercase means major and lowercase means minor. A suffix such as `6` adds a sixth.
+
+To write your own sequence, find **Harmonic journeys · custom degrees** under **Lua**. Enter up to 32 space-separated symbols. Jap stores those symbols with the operator. Bypass or remove a previous journey before trying another on the same source. For a named preset, **+ MIDI FX** still adds a virtual operator when the clip has notes. Use **Print → New copy** to inspect the processed chain alongside the original.
 
 The **Lua** filter shows registered tools, including custom packages. Press the refresh arrow in this bank to reload the registry. Configurable tools open their parameter form. A custom tool receives selection flags. Jap rejects changes to unselected source notes or controllers in a virtual chain. Direct script commands outside the bank still edit the clip. To give it several named variations, add a [presets table](LUA_PACKAGES.md#format-and-example) and refresh the MIDI bank. Use the **Sound → Creative** bank for the 16 audio chains. Loading a chain on a track with effects asks before replacing the rack.
 

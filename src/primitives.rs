@@ -7,8 +7,11 @@ pub mod echo;
 pub mod erosion;
 pub mod filter;
 pub mod granular;
+mod interpolation;
 pub mod lab440;
+pub mod lab_drive;
 pub mod limiter;
+pub mod loudness;
 pub mod modulation;
 pub mod multiband_filter;
 pub mod ott;
@@ -138,6 +141,19 @@ pub trait Primitive: Send {
     fn info(&self) -> &'static PrimitiveInfo;
     fn parameter(&self, parameter: ParameterId) -> Result<f32, PrimitiveError>;
     fn set_parameter(&mut self, parameter: ParameterId, value: f32) -> Result<(), PrimitiveError>;
+    /// Opt-in algorithm revision. The original sound remains the default for old projects.
+    fn set_v2(&mut self, _active: bool) {}
+    /// V3 processors build on V2. Called after set_v2 on revision changes.
+    fn set_v3(&mut self, _active: bool) {}
+    /// V4 is applied after the earlier revisions, including on a downgrade.
+    fn set_v4(&mut self, _active: bool) {}
+    /// V5 selects the revised room pickup or early automatic makeup.
+    fn set_v5(&mut self, _active: bool) {}
+    /// V6 recognizes separated repeats during automatic makeup.
+    fn set_v6(&mut self, _active: bool) {}
+    fn band_change_db(&self) -> Option<[f32; 3]> {
+        None
+    }
     fn prepare(&mut self, specification: ProcessSpec);
     fn process(&mut self, frames: &mut [StereoFrame]);
     /// Processes the block with an auxiliary sidechain signal if the node receives one.

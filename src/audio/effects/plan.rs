@@ -120,6 +120,8 @@ impl Plan {
 
     pub(super) fn failed(&self) -> bool {
         match self {
+            Self::Observe(plan) => plan.failed(),
+            Self::Component(_, effect, _) => effect.failed(),
             Self::Effect(_, effect, _, _) => {
                 effect.failed.load(std::sync::atomic::Ordering::Relaxed)
             }
@@ -128,6 +130,19 @@ impl Plan {
             | Self::Parallel(nodes)
             | Self::Serial(nodes) => nodes.iter().any(Self::failed),
             _ => false,
+        }
+    }
+    pub(super) fn hay_tail(&self, rate: u32, bpm: f64) -> u64 {
+        let tail = |plan: &Plan| plan.hay_tail(rate, bpm);
+        match self {
+            Self::Component(_, fx, _) => fx.hay_tail(rate, bpm),
+            Self::Patched(_, nodes) | Self::Serial(nodes) => {
+                nodes.iter().map(tail).fold(0, u64::saturating_add)
+            }
+            Self::Crossover(_, _, nodes) | Self::Parallel(nodes) => {
+                nodes.iter().map(tail).max().unwrap_or(0)
+            }
+            _ => 0,
         }
     }
     pub(super) fn tail_frames(&self) -> u64 {
@@ -237,6 +252,9 @@ impl Plan {
             }
             Self::Effect(fx_id, effect, _, sc_src) => {
                 if rate != effect.rate {
+                    if let Some(aux) = ports {
+                        aux.silence();
+                    }
                     frames.fill([0.; 2]);
                     return;
                 }

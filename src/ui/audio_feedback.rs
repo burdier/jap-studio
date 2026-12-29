@@ -14,6 +14,7 @@ use std::collections::HashSet;
 
 #[derive(Default)]
 pub(in crate::ui) struct AudioFeedback {
+    pub last_incident: Option<crate::audio::safety::Incident>,
     pub output_error: Option<String>,
     pub banner_dismissed: bool,
     pub validation_task: Option<Task<()>>,
@@ -403,5 +404,98 @@ mod tests {
             ds.warning
         );
         assert_eq!(status_color(&ds, "Note On C4 · Hay Piano"), ds.success);
+    }
+}
+
+impl DawApp {
+    pub(in crate::ui) fn render_monitor_cutout(&self, cx: &mut Context<Self>) -> Option<Div> {
+        use crate::audio::safety::MONITORS;
+        let incident = MONITORS.incident()?;
+        use crate::audio::safety::{Fault, Source};
+        let reason = self.tr(match incident.reason() {
+            Fault::Manual => "safety.manual",
+            Fault::Peak => "safety.peak",
+            Fault::Invalid => "safety.invalid",
+            Fault::Growth => "safety.growth",
+            Fault::Rails => "safety.rails",
+            Fault::Energy => "safety.energy",
+            Fault::Offset => "safety.dc",
+            Fault::Noise => "safety.noise",
+            Fault::Format => "safety.format",
+        });
+        let route = self.tr(match incident.source() {
+            Source::Playback => "safety.playback",
+            Source::Instrument => "safety.instrument",
+            Source::Drums => "safety.drums",
+            Source::Preview => "safety.preview",
+            Source::Input => "safety.input",
+            Source::Device => "safety.device",
+            Source::Manual => "safety.master",
+        });
+        let detail = format!("{} · {route} · {reason}", self.tr("safety.muted"));
+        let ds = &self.ds;
+        Some(
+            div()
+                .flex_shrink_0()
+                .mb(px(4.))
+                .px_3()
+                .py(px(6.))
+                .rounded(px(ds.radius_md))
+                .bg(rgba((ds.danger << 8) | 0x22))
+                .border_1()
+                .border_color(rgb(ds.danger))
+                .flex()
+                .items_center()
+                .flex_wrap()
+                .gap_2()
+                .text_xs()
+                .text_color(rgb(ds.text))
+                .child(div().font_weight(FontWeight::BOLD).child(detail))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(180.))
+                        .child(self.tr("safety.explain")),
+                )
+                .child(
+                    super::components::button::chip_option(
+                        ds,
+                        self.tr("safety.rearm"),
+                        false,
+                        ds.danger,
+                    )
+                    .id("rearm-monitor-output")
+                    .flex_shrink_0()
+                    .text_color(rgb(ds.text))
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |_, _, _, cx| {
+                        MONITORS.rearm(incident);
+                        cx.stop_propagation();
+                        cx.notify();
+                    })),
+                ),
+        )
+    }
+}
+
+impl DawApp {
+    pub(in crate::ui) fn poll_vst_instrument_faults(&mut self) {
+        if self.vst.failed() {
+            let name = self.vst.name.clone();
+            self.vst.unload();
+            self.report_audio_output_error(format!(
+                "{name}: VST3 instrument or output failed. Reload from [+]."
+            ));
+        }
+        for vst in self.vst_instances.values_mut() {
+            if vst.failed() {
+                let name = vst.name.clone();
+                vst.unload();
+                self.report_audio_output_error(format!(
+                    "{name}: VST3 output failed; reload it from [+]"
+                ));
+                break;
+            }
+        }
     }
 }

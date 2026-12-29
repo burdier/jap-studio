@@ -103,12 +103,7 @@ impl Modules {
         let u = k * self.saturation_in;
         let v = k * f64::from(x);
         self.saturation_in = f64::from(x);
-        let log_cosh = |t: f64| t.abs() + (-2. * t.abs()).exp().ln_1p();
-        let current = if (v - u).abs() < 1e-6 {
-            ((u + v) * 0.5).tanh()
-        } else {
-            (log_cosh(v) - log_cosh(u)) / (v - u)
-        };
+        let current = crate::primitives::lab440::drive::differential_pair(u, v);
         let wet = 0.45 * current / (0.45 * k).tanh();
         x + depth as f32 * (wet as f32 - x)
     }

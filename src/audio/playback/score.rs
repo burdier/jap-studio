@@ -22,6 +22,7 @@ pub(super) struct Score {
     pub lanes: HashMap<TrackId, Lane>,
     converted: HashMap<usize, Arc<Vec<StereoFrame>>>,
     pub end: u64,
+    pub before_hay_tail: u64,
     pub latency: u64,
 }
 
@@ -68,6 +69,7 @@ impl Score {
             lanes: HashMap::new(),
             converted: HashMap::new(),
             end: 0,
+            before_hay_tail: 0,
             latency: 0,
         };
         let parents = super::mix::track_parents(inputs)?;
@@ -132,7 +134,13 @@ impl Score {
                             .and_then(|p| inputs[p].rack.as_ref())
                             .map_or(0, |rack| rack.tail_frames()),
                     );
-                result.end = result.end.max(lane_end.saturating_add(drain));
+                let end = lane_end.saturating_add(drain);
+                result.before_hay_tail = result.before_hay_tail.max(end);
+                let own = input.rack.as_ref().map_or(0, |r| r.hay_tail(rate, bpm));
+                let bus = parent
+                    .and_then(|i| inputs[i].rack.as_ref())
+                    .map_or(0, |r| r.hay_tail(rate, bpm));
+                result.end = result.end.max(end.saturating_add(own).saturating_add(bus));
             }
             let changes = previous
                 .and_then(|p| p.lanes.get(&input.id))

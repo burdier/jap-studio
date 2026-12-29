@@ -36,7 +36,16 @@ impl DawApp {
         let master = historical.master_chain()?;
         let (before, hash) = self.capture_summary();
         let live = before.vsts?;
-        let (controls, loads) = self.history_sampler_changes(historical.samplers()?);
+        let saved = historical.samplers()?;
+        let (mut controls, loads) = self.history_sampler_changes(saved.clone());
+        // The document only stores samplers with files. On undoing the first
+        // drop, retain the empty device on the track but unload the new WAV.
+        for mut state in self.collect_project_samplers(&tracks) {
+            if !state.source.is_empty() && !saved.iter().any(|s| s.id == state.id) {
+                state.source.clear();
+                controls.push(state);
+            }
+        }
         let mut states = historical.vst_instruments()?;
         states.retain(|v| tracks.iter().any(|t| t.instrument == Some(v.id)) && !live.contains(v));
         let changed_fx = (crate::audio::effects::contains_vst(&master)

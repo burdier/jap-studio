@@ -1,6 +1,7 @@
 use super::*;
 use crate::ui::views::lua_component::{
-    compressor::render_comp_curve, knobs::render_lua_control_knob,
+    compressor::{choice, render_comp_curve},
+    knobs::render_lua_control_knob,
     render_lua_component_choices_inline,
 };
 use elevate::{
@@ -119,7 +120,7 @@ impl DawApp {
                     ds,
                     target.track,
                     id,
-                    c,
+                    &choice(c, parameters),
                     v,
                     false,
                     cx,
@@ -144,17 +145,15 @@ impl DawApp {
                 return row.child(div().text_color(rgb(ds.muted)).child(self.tr("core.peak")));
             }
             let c = &d.patch.circuit;
-            row = row.child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap_1()
-                    .child(self.tr("core.window"))
-                    .child(
-                        div()
-                            .flex()
-                            .gap(px(3.))
-                            .children([0, 3, 10, 25, 50].map(|ms| {
+            row =
+                row.child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap_1()
+                        .child(self.tr("core.window"))
+                        .child(div().flex().gap(px(3.)).children([0, 3, 5, 10, 25, 50].map(
+                            |ms| {
                                 choice_button(
                                     ds,
                                     if ms == 0 {
@@ -178,9 +177,9 @@ impl DawApp {
                                         cx.notify();
                                     }),
                                 )
-                            })),
-                    ),
-            );
+                            },
+                        ))),
+                );
         }
         row
     }

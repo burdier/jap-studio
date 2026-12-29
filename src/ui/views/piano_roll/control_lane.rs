@@ -9,7 +9,7 @@ use crate::ui::{
     },
     piano_roll::{LaneSpanDrag, RollLane, geometry::Grid},
 };
-use elevate::musical::{clip::MidiClip, model::Pattern, time::PPQ};
+use elevate::musical::{model::Pattern, time::PPQ};
 use gpui::{Bounds, ContentMask, Window, fill, point, px, rgb, rgba, size};
 
 /// Consistent color per parameter type in the bottom lane (avoids mixing white and blue).
@@ -94,10 +94,10 @@ pub(super) fn paint_controls(
 }
 
 /// Draws the curve/ramp/wave connecting the tops of the stems using `CurveOverlay`.
-pub(super) fn paint_note_contour(
+pub(in crate::ui::views) fn paint_note_contour<'a>(
     grid: &Grid,
     ds: &DesignSystem,
-    clip: &MidiClip,
+    notes: impl Iterator<Item = &'a elevate::musical::model::NoteEvent>,
     lane: RollLane,
     shape: ContourShape,
     span: Option<LaneSpanDrag>,
@@ -112,10 +112,7 @@ pub(super) fn paint_note_contour(
         point(grid.notes.left(), grid.velocity.bottom() - px(usable_h)),
         size(grid.notes.size.width, px(usable_h)),
     );
-    let mut heads: Vec<(f32, f32)> = clip
-        .notes()
-        .iter()
-        .filter(|note| !clip.muted_notes.contains(&note.id))
+    let mut heads: Vec<(f32, f32)> = notes
         .filter_map(|note| {
             let b = grid.note_bounds(note.start, note.duration, note.pitch);
             let stem_center = b.left() + px(7.5);

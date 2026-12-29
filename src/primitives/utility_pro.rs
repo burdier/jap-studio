@@ -144,12 +144,17 @@ pub struct UtilityPro {
     balance_pct: f32,
     phase_mode: u8,
     dc_filter: bool,
+    mono_mix: f32,
+    polarity: [f32; 2],
+    v2: bool,
+    v3: bool,
     bypassed: bool,
     // DSP state (zero RT allocations)
     smooth_gain: f32,
     smooth_width: f32,
     smooth_bal_l: f32,
     smooth_bal_r: f32,
+    mid_ap: HpBiquad,
     side_hp1: HpBiquad,
     side_hp2: HpBiquad,
     coeff_freq_hz: f32,
@@ -171,11 +176,16 @@ impl UtilityPro {
             balance_pct: 0.0,
             phase_mode: 0,
             dc_filter: true,
+            mono_mix: 0.,
+            polarity: [1.; 2],
+            v2: false,
+            v3: false,
             bypassed: false,
             smooth_gain: 1.0,
             smooth_width: 1.0,
             smooth_bal_l: 1.0,
             smooth_bal_r: 1.0,
+            mid_ap: HpBiquad::default(),
             side_hp1: HpBiquad::default(),
             side_hp2: HpBiquad::default(),
             coeff_freq_hz: 0.0,
@@ -190,6 +200,13 @@ impl UtilityPro {
         if (self.coeff_freq_hz - self.bass_freq_hz).abs() > 0.05 {
             self.side_hp1.update(self.bass_freq_hz, self.sample_rate);
             self.side_hp2.update(self.bass_freq_hz, self.sample_rate);
+            // The LR4 high-pass has the phase of a second-order all-pass.
+            // Match it in Mid to prevent a hard-panned source crossing sides.
+            self.mid_ap.a1 = self.side_hp1.a1;
+            self.mid_ap.a2 = self.side_hp1.a2;
+            self.mid_ap.b0 = self.mid_ap.a2;
+            self.mid_ap.b1 = self.mid_ap.a1;
+            self.mid_ap.b2 = 1.;
             self.coeff_freq_hz = self.bass_freq_hz;
         }
     }
@@ -245,15 +262,36 @@ impl UtilityPro {
             }
 
             // Phase inversion before the Mid/Side matrix (useful for fixing mics/samples).
-            l *= inv_l;
-            r *= inv_r;
+            if self.v2 {
+                for (p, t) in self.polarity.iter_mut().zip([inv_l, inv_r]) {
+                    *p = t + (*p - t) * smooth;
+                    if (*p - t).abs() < 1e-5 {
+                        *p = t;
+                    }
+                }
+                l *= self.polarity[0];
+                r *= self.polarity[1];
+            } else {
+                l *= inv_l;
+                r *= inv_r;
+            }
 
             // Exact Mid/Side matrix.
-            let mid = 0.5 * (l + r);
+            let mut mid = 0.5 * (l + r);
             let mut side = 0.5 * (l - r);
             // Keep Bass Mono filters continuously excited for click-free toggling.
             let side_hp = self.side_hp2.process(self.side_hp1.process(side));
-            if self.bass_mono {
+            if self.v2 {
+                let goal = if self.bass_mono { 1. } else { 0. };
+                self.mono_mix = goal + (self.mono_mix - goal) * smooth;
+                if (self.mono_mix - goal).abs() < 1e-5 {
+                    self.mono_mix = goal;
+                }
+                if self.v3 {
+                    mid += self.mono_mix * (self.mid_ap.process(mid) - mid);
+                }
+                side += self.mono_mix * (side_hp - side);
+            } else if self.bass_mono {
                 side = side_hp;
             }
             side *= self.smooth_width;
@@ -265,6 +303,13 @@ impl UtilityPro {
 }
 
 impl Primitive for UtilityPro {
+    fn set_v3(&mut self, active: bool) {
+        self.v3 = active;
+    }
+
+    fn set_v2(&mut self, active: bool) {
+        self.v2 = active;
+    }
     fn info(&self) -> &'static PrimitiveInfo {
         Self::INFO
     }
@@ -338,8 +383,17 @@ impl Primitive for UtilityPro {
         let bal = (self.balance_pct / 100.0).clamp(-1.0, 1.0);
         self.smooth_bal_l = if bal > 0.0 { 1.0 - bal } else { 1.0 };
         self.smooth_bal_r = if bal < 0.0 { 1.0 + bal } else { 1.0 };
+        self.mid_ap.reset();
         self.side_hp1.reset();
         self.side_hp2.reset();
+        self.mono_mix = if self.bass_mono { 1. } else { 0. };
+        self.polarity = std::array::from_fn(|i| {
+            if self.phase_mode & (1 << i) != 0 {
+                -1.
+            } else {
+                1.
+            }
+        });
         self.dc_x1 = [0.0; 2];
         self.dc_y1 = [0.0; 2];
     }

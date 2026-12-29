@@ -545,7 +545,12 @@ impl DawApp {
                         });
                     }
                 } else if self.is_piano_id(inst_id) {
-                    for &idx in PIANO_AUTOMATABLE_INDICES {
+                    let extra: &[usize] = if self.is_coopiano_id(inst_id) {
+                        &[18, 19]
+                    } else {
+                        &[]
+                    };
+                    for &idx in PIANO_AUTOMATABLE_INDICES.iter().chain(extra) {
                         if let Some(spec) = crate::instruments::piano_params::SPECS.get(idx) {
                             let p = AutomationParam::InstrumentParam(idx as u32);
                             out.push(AutomationParamEntry {

@@ -1,16 +1,16 @@
-//! Piano Roll Light inside the step sequencer panel. Shares axis, notes, and velocity lane.
+//! Compact drum editor using the same note layer, keyboard, and contours as clips.
 use crate::ui::{
     DawApp,
     components::button::chip_option,
-    piano_roll::{RollLane, geometry::Grid},
+    piano_roll::{RollLane, RollTool, geometry::Grid},
     views::piano_roll::{
-        control_lane::paint_velocity_stem,
+        control_lane::paint_note_contour,
+        grid::paint_notes,
         grid_background::{label, paint_rows, paint_time, rectangle},
-        note_frame,
         playhead::{RollPlayheadState, paint_playhead_sweep, render_pass_pill},
     },
 };
-use elevate::musical::{drums::DrumPiece, pitch::note_name, scale::PitchScale, time::PPQ};
+use elevate::musical::{drums::DrumPiece, pitch::note_name, time::PPQ};
 use gpui::{
     Bounds, ContentMask, Context, Div, MouseButton, MouseDownEvent, Stateful, canvas, div, fill,
     point, prelude::*, px, rgb, size,
@@ -31,6 +31,16 @@ impl DawApp {
         let viewport = editor.roll.viewport;
         let grid_handle = editor.roll.grid.clone();
         let selected = editor.roll.selected;
+        let hovered = editor.roll.hovered;
+        let edge = editor.roll.resize_hover;
+        let live = self.roll_live_keys(true);
+        let scale = self.piano_roll.pitch_scale();
+        let highlight = self.piano_roll.highlight_scale;
+        let scale_keyboard = self.piano_roll.show_scale_keyboard;
+        let lane = editor.roll.lane;
+        let contour = editor.roll.contour;
+        let lanes = !editor.roll.hide_lane;
+        let tool = editor.roll.tool;
         let notes: Vec<_> = editor
             .pattern()
             .notes()
@@ -79,18 +89,116 @@ impl DawApp {
                 div()
                     .flex()
                     .flex_shrink_0()
-                    .gap_2()
+                    .w_full()
+                    .flex_wrap()
+                    .gap(px(4.))
                     .p_1()
                     .items_center()
                     .bg(rgb(ds.panel))
-                    .child(chip_option(&ds, "‹ Steps", false, ds.cyan).on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(|this, _, _, cx| {
-                            this.pattern_editor.roll.piece = None;
-                            cx.notify();
+                    .child(
+                        chip_option(&ds, self.tr("piano_roll.back_steps"), false, ds.cyan)
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(|this, _, _, cx| {
+                                    this.pattern_editor.roll.piece = None;
+                                    cx.notify();
+                                }),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex_shrink_0()
+                            .max_w(px(160.))
+                            .truncate()
+                            .text_xs()
+                            .child(title),
+                    )
+                    .children(
+                        [
+                            ("piano_roll.tool_select", RollTool::Select),
+                            ("piano_roll.tool_draw", RollTool::Draw),
+                            ("piano_roll.tool_length", RollTool::Length),
+                            ("piano_roll.tool_erase", RollTool::Erase),
+                        ]
+                        .map(|(name, value)| {
+                            chip_option(&ds, self.tr(name), tool == value, ds.accent)
+                                .flex_shrink_0()
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(move |this, _, _, cx| {
+                                        this.pattern_editor.roll.tool = value;
+                                        cx.stop_propagation();
+                                        cx.notify();
+                                    }),
+                                )
                         }),
-                    ))
-                    .child(div().flex_1().min_w_0().truncate().text_xs().child(title))
+                    )
+                    .child(self.follow_keys_button(cx))
+                    .child(
+                        chip_option(&ds, self.tr("piano_roll.fit"), false, ds.cyan)
+                            .flex_shrink_0()
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(move |this, _, _, cx| {
+                                    let editor = &mut this.pattern_editor;
+                                    if let Some(piece) =
+                                        editor.session.kit.pieces.iter().find(|p| p.id == piece_id)
+                                    {
+                                        editor
+                                            .roll
+                                            .fit(piece, &editor.session.active_pattern().notes);
+                                    }
+                                    cx.notify();
+                                }),
+                            ),
+                    )
+                    .child(
+                        chip_option(
+                            &ds,
+                            if lanes { lane.short_label() } else { "Lane +" },
+                            lanes,
+                            ds.cyan,
+                        )
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(|this, _, _, cx| {
+                                let roll = &mut this.pattern_editor.roll;
+                                if roll.hide_lane {
+                                    roll.hide_lane = false;
+                                } else {
+                                    roll.lane = match roll.lane {
+                                        RollLane::Velocity => RollLane::Pan,
+                                        RollLane::Pan => RollLane::Probability,
+                                        _ => RollLane::Velocity,
+                                    };
+                                }
+                                cx.notify();
+                            }),
+                        ),
+                    )
+                    .when(lanes, |bar| {
+                        bar.child(
+                            chip_option(&ds, contour.label(), false, ds.cyan).on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(|this, _, _, cx| {
+                                    let roll = &mut this.pattern_editor.roll;
+                                    roll.contour = roll.contour.next();
+                                    cx.notify();
+                                }),
+                            ),
+                        )
+                    })
+                    .child(
+                        chip_option(&ds, if lanes { "▾" } else { "▴" }, false, ds.cyan)
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(|this, _, _, cx| {
+                                    let roll = &mut this.pattern_editor.roll;
+                                    roll.hide_lane = !roll.hide_lane;
+                                    cx.notify();
+                                }),
+                            ),
+                    )
                     .children(pass_badge)
                     .children(
                         [("−", snap.coarser()), ("+", snap.finer())]
@@ -128,6 +236,7 @@ impl DawApp {
                             if event.position.x < grid.notes.left()
                                 && let Some((_, pitch)) = grid.pick(key_position, length)
                             {
+                                this.pattern_editor.roll.keyboard_key = Some(pitch);
                                 if !this.trigger_drum_audition(piece_id, pitch, 100) {
                                     this.status_message =
                                         "Could not open audio output for this piece".into();
@@ -139,8 +248,49 @@ impl DawApp {
                             cx.notify();
                         }),
                     )
-                    .on_mouse_move(cx.listener(|this, event: &gpui::MouseMoveEvent, _, cx| {
-                        if event.dragging() && this.move_drum_roll_input(event.position) {
+                    .on_mouse_down(
+                        MouseButton::Right,
+                        cx.listener(|this, event: &MouseDownEvent, _, cx| {
+                            this.erase_drum_note(event.position);
+                            cx.stop_propagation();
+                            cx.notify();
+                        }),
+                    )
+                    .on_mouse_move(
+                        cx.listener(move |this, event: &gpui::MouseMoveEvent, _, cx| {
+                            if event.dragging() {
+                                let roll = &this.pattern_editor.roll;
+                                if let Some(key) = roll.keyboard_key {
+                                    let grid = roll.grid.get();
+                                    if event.position.x < grid.notes.left()
+                                        && let Some((_, pitch)) = grid.pick(
+                                            point(grid.notes.left(), event.position.y),
+                                            this.pattern_editor.pattern().length(),
+                                        )
+                                        && key != pitch
+                                    {
+                                        this.pattern_editor.roll.keyboard_key = Some(pitch);
+                                        this.trigger_drum_audition(piece_id, pitch, 100);
+                                        cx.notify();
+                                    }
+                                } else if this.move_drum_roll_input(event.position) {
+                                    cx.notify();
+                                }
+                            } else if this.hover_drum_note(event.position) {
+                                cx.notify();
+                            }
+                        }),
+                    )
+                    .on_pinch(cx.listener(move |this, event: &gpui::PinchEvent, _, cx| {
+                        if let Some(factor) = crate::ui::navigation::pinch_factor(event) {
+                            let roll = &mut this.pattern_editor.roll;
+                            roll.viewport.zoom_at(
+                                roll.grid.get(),
+                                event.position,
+                                total_beats,
+                                factor,
+                            );
+                            cx.stop_propagation();
                             cx.notify();
                         }
                     }))
@@ -170,7 +320,7 @@ impl DawApp {
                     .child(
                         canvas(
                             move |bounds, _, _| {
-                                let grid = Grid::new(bounds, total_beats, true, viewport);
+                                let grid = Grid::new(bounds, total_beats, lanes, viewport);
                                 grid_handle.set(grid);
                                 grid
                             },
@@ -186,10 +336,10 @@ impl DawApp {
                                         paint_rows(
                                             &grid,
                                             &ds,
-                                            false,
-                                            false,
-                                            PitchScale::C_NATURAL_MINOR,
-                                            None,
+                                            highlight,
+                                            scale_keyboard,
+                                            scale,
+                                            &live,
                                             playhead_state.as_ref().map(|s| &s.active_pitches),
                                             window,
                                             cx,
@@ -204,49 +354,56 @@ impl DawApp {
                                         );
                                     },
                                 );
-                                paint_time(&grid, &ds, total_beats, meter, snap, window, cx);
-                                for note in &notes {
-                                    let rect =
-                                        grid.note_bounds(note.start, note.duration, note.pitch);
-                                    let active = selected == Some(note.id);
-                                    let color = if active { ds.accent } else { ds.cyan };
-                                    let playing = playhead_state
-                                        .as_ref()
-                                        .is_some_and(|state| state.active_notes.contains(&note.id));
-                                    let style = note_frame::NoteFrameStyle {
-                                        color,
-                                        velocity: note.velocity,
-                                        selected: active,
-                                        muted: false,
-                                        hovered: active,
-                                        resize_edge: false,
-                                        has_expression: note.expression.pan != 0
-                                            || note.expression.probability < 100
-                                            || note.expression.release_velocity != 64,
-                                        playing,
-                                    };
-                                    window.with_content_mask(
-                                        Some(ContentMask { bounds: grid.notes }),
-                                        |window| {
-                                            note_frame::paint(rect, style, &ds, window);
-                                        },
-                                    );
-                                    window.with_content_mask(
-                                        Some(ContentMask {
-                                            bounds: grid.velocity,
-                                        }),
-                                        |window| {
-                                            paint_velocity_stem(
+                                let time = Bounds::new(
+                                    point(grid.notes.left(), bounds.top()),
+                                    size(grid.notes.size.width, bounds.size.height),
+                                );
+                                window.with_content_mask(
+                                    Some(ContentMask { bounds: time }),
+                                    |window| {
+                                        paint_time(
+                                            &grid,
+                                            &ds,
+                                            total_beats,
+                                            meter,
+                                            snap,
+                                            window,
+                                            cx,
+                                        );
+                                        paint_notes(
+                                            &grid,
+                                            &ds,
+                                            &notes,
+                                            None,
+                                            selected,
+                                            &Default::default(),
+                                            playhead_state.as_ref().map(|s| &s.active_notes),
+                                            hovered,
+                                            edge,
+                                            None,
+                                            lanes,
+                                            lane,
+                                            contour,
+                                            true,
+                                            scale,
+                                            false,
+                                            None,
+                                            window,
+                                            cx,
+                                        );
+                                        if lanes {
+                                            paint_note_contour(
                                                 &grid,
-                                                rect.left(),
-                                                RollLane::Velocity.note_fraction(note),
-                                                color,
-                                                if active { 0xff } else { 0xaa },
+                                                &ds,
+                                                notes.iter(),
+                                                lane,
+                                                contour,
+                                                None,
                                                 window,
                                             );
-                                        },
-                                    );
-                                }
+                                        }
+                                    },
+                                );
                                 #[cfg(feature = "p2p")]
                                 if let Some((alias, step, duration)) = &peer {
                                     let cell = grid.note_bounds(
@@ -272,7 +429,7 @@ impl DawApp {
                                     label(
                                         window,
                                         cx,
-                                        "Velocity",
+                                        lane.short_label(),
                                         point(
                                             bounds.left() + px(8.0),
                                             grid.velocity.top() + px(3.0),

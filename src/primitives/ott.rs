@@ -1,9 +1,11 @@
 //! 3-band OTT multiband compressor (Upward + Downward) with Linkwitz-Riley LR4 crossover.
-//! Phase-flat sum across Low (<120 Hz), Mid, and High (>2.5 kHz). Zero RT allocations.
+//! Legacy crossover has flat summed magnitude but frequency-dependent phase.
+mod dynamic;
+mod parameters;
 use super::{
-    ParameterId, ParameterSpec, Primitive, PrimitiveError, PrimitiveInfo, ProcessSpec,
-    SignalProperty, StereoFrame,
+    ParameterId, Primitive, PrimitiveError, PrimitiveInfo, ProcessSpec, SignalProperty, StereoFrame,
 };
+use parameters::PARAMETERS;
 
 pub const DEPTH: ParameterId = ParameterId(0);
 pub const TIME: ParameterId = ParameterId(1);
@@ -14,90 +16,7 @@ pub const MID_GAIN: ParameterId = ParameterId(5);
 pub const HIGH_GAIN: ParameterId = ParameterId(6);
 pub const UPWARD: ParameterId = ParameterId(7);
 pub const DOWNWARD: ParameterId = ParameterId(8);
-
-const PARAMETERS: [ParameterSpec; 9] = [
-    ParameterSpec {
-        id: DEPTH,
-        key: "depth",
-        name: "Depth",
-        unit: "%",
-        min: 0.0,
-        max: 100.0,
-        default: 50.0,
-    },
-    ParameterSpec {
-        id: TIME,
-        key: "time",
-        name: "Time",
-        unit: "%",
-        min: 10.0,
-        max: 400.0,
-        default: 100.0,
-    },
-    ParameterSpec {
-        id: IN_GAIN,
-        key: "in_gain",
-        name: "In Gain",
-        unit: "dB",
-        min: -18.0,
-        max: 18.0,
-        default: 0.0,
-    },
-    ParameterSpec {
-        id: OUT_GAIN,
-        key: "out_gain",
-        name: "Out Gain",
-        unit: "dB",
-        min: -18.0,
-        max: 18.0,
-        default: 0.0,
-    },
-    ParameterSpec {
-        id: LOW_GAIN,
-        key: "low_gain",
-        name: "Low",
-        unit: "dB",
-        min: -12.0,
-        max: 12.0,
-        default: 0.0,
-    },
-    ParameterSpec {
-        id: MID_GAIN,
-        key: "mid_gain",
-        name: "Mid",
-        unit: "dB",
-        min: -12.0,
-        max: 12.0,
-        default: 0.0,
-    },
-    ParameterSpec {
-        id: HIGH_GAIN,
-        key: "high_gain",
-        name: "High",
-        unit: "dB",
-        min: -12.0,
-        max: 12.0,
-        default: 0.0,
-    },
-    ParameterSpec {
-        id: UPWARD,
-        key: "upward",
-        name: "Upward",
-        unit: "%",
-        min: 0.0,
-        max: 100.0,
-        default: 100.0,
-    },
-    ParameterSpec {
-        id: DOWNWARD,
-        key: "downward",
-        name: "Downward",
-        unit: "%",
-        min: 0.0,
-        max: 100.0,
-        default: 100.0,
-    },
-];
+pub const OUTPUT: ParameterId = ParameterId(9);
 
 static INFO: PrimitiveInfo = PrimitiveInfo {
     id: "elevate.dynamics.ott",
@@ -272,9 +191,13 @@ pub struct Ott {
     time_pct: f32,
     in_gain_db: f32,
     out_gain_db: f32,
+    output_db: f32,
     band_gains_db: [f32; 3],
     upward_pct: f32,
     downward_pct: f32,
+    dynamic: dynamic::Dynamic,
+    v2: bool,
+    v3: bool,
     bypassed: bool,
     // Stereo LR4 crossover with all-pass phase alignment on the low band.
     split_lo: [Lr4BandSplit; 2],
@@ -297,9 +220,13 @@ impl Ott {
             time_pct: 100.0,
             in_gain_db: 0.0,
             out_gain_db: 0.0,
+            output_db: 0.0,
             band_gains_db: [0.0; 3],
             upward_pct: 100.0,
             downward_pct: 100.0,
+            dynamic: Default::default(),
+            v2: false,
+            v3: false,
             bypassed: false,
             split_lo: [Lr4BandSplit::new(LOW_CROSSOVER_HZ, sr); 2],
             split_hi: [Lr4BandSplit::new(HIGH_CROSSOVER_HZ, sr); 2],
@@ -353,6 +280,9 @@ impl Ott {
             self.last_band_delta_db = [0.0; 3];
             return;
         }
+        if self.v2 {
+            return self.modern(frames);
+        }
         let sr = self.sample_rate.max(8_000.0);
         let depth = (self.depth_pct / 100.0).clamp(0.0, 1.0);
         let dry_mix = 1.0 - depth;
@@ -380,7 +310,7 @@ impl Ott {
             let in_l = dry_l * in_lin;
             let in_r = dry_r * in_lin;
 
-            // Cascaded LR4 crossover with all-pass compensation for Low → 100% phase-flat sum.
+            // Cascaded LR4 crossover with all-pass compensation for Low for flat summed magnitude.
             let (low_l_raw, midhi_l) = self.split_lo[0].split(in_l);
             let (low_r_raw, midhi_r) = self.split_lo[1].split(in_r);
             let low_l = self.low_ap[0].process(low_l_raw);
@@ -439,6 +369,16 @@ impl Ott {
 }
 
 impl Primitive for Ott {
+    fn set_v2(&mut self, active: bool) {
+        if self.v2 != active {
+            self.v2 = active;
+            self.reset();
+        }
+    }
+    fn set_v3(&mut self, active: bool) {
+        self.v3 = active;
+    }
+
     fn info(&self) -> &'static PrimitiveInfo {
         Self::INFO
     }
@@ -449,6 +389,7 @@ impl Primitive for Ott {
             TIME => self.time_pct,
             IN_GAIN => self.in_gain_db,
             OUT_GAIN => self.out_gain_db,
+            OUTPUT => self.output_db,
             LOW_GAIN => self.band_gains_db[0],
             MID_GAIN => self.band_gains_db[1],
             HIGH_GAIN => self.band_gains_db[2],
@@ -469,6 +410,7 @@ impl Primitive for Ott {
             TIME => self.time_pct = value,
             IN_GAIN => self.in_gain_db = value,
             OUT_GAIN => self.out_gain_db = value,
+            OUTPUT => self.output_db = value,
             LOW_GAIN => self.band_gains_db[0] = value,
             MID_GAIN => self.band_gains_db[1] = value,
             HIGH_GAIN => self.band_gains_db[2] = value,
@@ -491,8 +433,22 @@ impl Primitive for Ott {
 
     fn process(&mut self, frames: &mut [StereoFrame]) {
         self.run_block(frames);
+        // Output follows the entire wet/dry combination, including at Depth 0%.
+        if self.v3 && !self.bypassed && self.output_db != 0. {
+            let out = 10_f32.powf(self.output_db / 20.);
+            for x in frames.iter_mut().flatten() {
+                *x *= out;
+            }
+        }
     }
 
+    fn band_change_db(&self) -> Option<[f32; 3]> {
+        Some(if self.v2 {
+            self.last_band_delta_db
+        } else {
+            self.last_band_delta_db.map(|v| v * self.depth_pct * 0.01)
+        })
+    }
     fn gain_reduction_db(&self) -> f32 {
         self.last_activity_db
     }
@@ -507,6 +463,7 @@ impl Primitive for Ott {
         for ap in &mut self.low_ap {
             ap.reset();
         }
+        self.dynamic = Default::default();
         self.band_env_db = [-90.0; 3];
         self.last_band_delta_db = [0.0; 3];
         self.last_activity_db = 0.0;
@@ -528,6 +485,35 @@ mod tests {
     fn rms(frames: &[StereoFrame]) -> f32 {
         let s: f32 = frames.iter().map(|f| f[0] * f[0]).sum();
         (s / frames.len().max(1) as f32).sqrt()
+    }
+
+    #[test]
+    fn output_is_post_depth_and_wet_trim_keeps_its_original_law() {
+        let mut ott = Ott::new(ProcessSpec::new(48_000.).unwrap());
+        ott.set_v2(true);
+        ott.set_parameter(UPWARD, 0.).unwrap();
+        ott.set_parameter(DOWNWARD, 0.).unwrap();
+        ott.set_parameter(OUT_GAIN, -6.).unwrap();
+        ott.set_parameter(OUTPUT, 6.).unwrap();
+        ott.set_parameter(DEPTH, 0.).unwrap();
+        let mut legacy = [[0.25; 2]; 16];
+        ott.process(&mut legacy);
+        assert_eq!(legacy, [[0.25; 2]; 16], "V2 ignores V3 Output");
+        ott.set_v3(true);
+        for depth in [0., 25., 50., 100.] {
+            ott.set_parameter(DEPTH, depth).unwrap();
+            let mut frames = [[0.25, -0.25]; 1024];
+            ott.process(&mut frames);
+            let want = 6. * (1. - 0.01 * depth);
+            for [l, r] in frames {
+                assert!((20. * (l / 0.25).log10() - want).abs() < 0.001);
+                assert_eq!(l, -r);
+            }
+        }
+        ott.set_bypassed(true);
+        let mut dry = [[0.2; 2]];
+        ott.process(&mut dry);
+        assert_eq!(dry, [[0.2; 2]]);
     }
 
     #[test]

@@ -4,6 +4,11 @@
 use super::LabPatch;
 use crate::devices::lab440::variation as var;
 
+#[inline]
+pub(super) fn soft_pair(a: f64, b: f64) -> f64 {
+    (a + b) / ((1. + a * a).sqrt() + (1. + b * b).sqrt())
+}
+
 fn hash(mut k: u32) -> f64 {
     k = (k ^ (k >> 16)).wrapping_mul(0x7feb352d);
     k = (k ^ (k >> 15)).wrapping_mul(0x846ca68b);
@@ -133,7 +138,7 @@ impl Character {
         let a = drive * x + bias;
         let b = drive * self.last + bias;
         self.last = x;
-        let wet = (a + b) / ((1. + a * a).sqrt() + (1. + b * b).sqrt()) - offset;
+        let wet = soft_pair(a, b) - offset;
         self.dc += self.dc_rate * (wet - self.dc);
         let colored = (wet - self.dc) * (1. + (0.29 * drive).powi(2)).sqrt() / drive;
         x + k * (colored - x)

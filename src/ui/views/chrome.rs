@@ -36,7 +36,13 @@ impl DawApp {
         } else {
             self.tr("chrome.no_audio").into()
         };
-        let engine_label = if self.player.is_some() {
+        let reconnecting = self
+            .player
+            .as_ref()
+            .is_some_and(|player| player.reconnecting());
+        let engine_label = if reconnecting {
+            "↻ AUDIO"
+        } else if self.player.is_some() {
             if self.pattern_loop_beats.is_some() {
                 "● MIX + DRUMS"
             } else {
@@ -357,7 +363,9 @@ impl DawApp {
                     .child(
                         div()
                             .text_xs()
-                            .text_color(rgb(if engine_label == "○ STOP" {
+                            .text_color(rgb(if reconnecting {
+                                ds.warning
+                            } else if engine_label == "○ STOP" {
                                 ds.muted
                             } else {
                                 ds.success

@@ -3,12 +3,13 @@
 //! Unrecognized wiring stays with the full graph evaluator.
 #[cfg(test)]
 mod dual_tests;
-mod stage;
+pub(super) mod stage;
 use super::{Expression, LabPatch, LabVoice, routing::bounded};
 use crate::devices::lab440::graph::{Input, Node};
 
 #[derive(Default, Clone, Copy)]
 pub(in crate::audio::synth) struct QuadPlan {
+    modular: bool,
     mix: [f32; 4],
     pitch: [f32; 4],
     lfo: bool,
@@ -26,11 +27,12 @@ pub(in crate::audio::synth) struct QuadPlan {
 }
 
 #[derive(Default, Clone, Copy)]
-struct Lane {
-    time: f64,
-    expression: Expression,
-    repatched: bool,
-    cv: f32,
+pub(super) struct Lane {
+    pub(super) time: f64,
+    pub(super) expression: Expression,
+    pub(super) repatched: bool,
+    pub(super) cv: f32,
+    pub(super) res_cv: f64,
 }
 
 use super::{
@@ -40,8 +42,8 @@ use super::{
 
 // Keep the routing and envelope code common. A short group advances exactly
 // two circuits, with no fabricated silent voices and no extra release tails.
-struct Width;
-trait Batch<const N: usize> {
+pub(super) struct Width;
+pub(super) trait Batch<const N: usize> {
     fn bank(v: [&mut Oscillator; N], dt: [f64; N]);
     fn lane(v: [&mut Oscillator; N]) -> [f64; N];
     fn layers(v: [(&mut Oscillator, &mut Oscillator); N]) -> ([f64; N], [f64; N]);
@@ -73,6 +75,17 @@ width!(4, bank, lane4, layers4, run);
 width!(2, bank_two, lane2, layers2, run_two);
 
 impl QuadPlan {
+    // A cable layout that cannot use the compiled chain can still batch
+    // independent lanes. Keep the original graph and its exact node order.
+    pub(in crate::audio::synth) fn for_render(p: &LabPatch) -> Option<Self> {
+        Self::new(p).or_else(|| {
+            (!p.graph.is_legacy()).then_some(Self {
+                modular: true,
+                ..Self::default()
+            })
+        })
+    }
+
     pub(in crate::audio::synth) fn new(p: &LabPatch) -> Option<Self> {
         // A single-rate stock Classic costs less than gathering its state.
         if p.bandpass
@@ -227,6 +240,7 @@ impl QuadPlan {
             a,
             b,
             Lane {
+                res_cv: 0.,
                 time,
                 cv,
                 expression,
@@ -272,6 +286,9 @@ impl QuadPlan {
     where
         Width: Batch<N>,
     {
+        if self.modular {
+            return LabVoice::tick_stack(&mut voices, p, bend, released, expr);
+        }
         let mut pitch = [0.; N];
         let mut batch = p.graph.is_legacy() && cfg!(target_arch = "x86_64");
         let mut lanes = [Lane::default(); N];
@@ -285,6 +302,7 @@ impl QuadPlan {
             let (bend, time, cv, expression, repatched) =
                 voice.begin(p, bend[i], released[i], expr[i]);
             lanes[i] = Lane {
+                res_cv: 0.,
                 time,
                 cv,
                 expression,

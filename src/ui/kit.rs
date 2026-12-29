@@ -25,7 +25,6 @@ pub(super) fn init(cx: &mut App) {
     )]) {
         eprintln!("Inter font unavailable: {err}");
     }
-    gpui::component::set_locale("es");
     cx.bind_keys([
         KeyBinding::new("tab", WorkspaceTab, Some("HayWorkspace")),
         KeyBinding::new("shift-tab", WorkspaceBackTab, Some("HayWorkspace")),

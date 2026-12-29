@@ -1,8 +1,8 @@
--- 3-band Multiband Filter (Low / Mid / High) with phase-coherent LR4 crossover and per-band SVF.
+-- 3-band Multiband Filter (Low / Mid / High) with complementary crossovers and per-band SVF.
 return {
-    api_version = 2, kind = "audio_component", id = "hay.fx.multiband_filter",
+    sound_version = 3, api_version = 2, kind = "audio_component", id = "hay.fx.multiband_filter",
     name = "Hay Multiband Filter",
-    description = "3-band multiband filter (phase-coherent Low/Mid/High LR4) with independent per-band SVF (Thru, LP, HP, BP, Notch), Solo, and Mix.",
+    description = "3-band multiband filter (complementary Low/Mid/High, legacy LR4) with independent per-band SVF (Thru, LP, HP, BP, Notch), Solo, and Mix.",
     ports = { input = { kind = "audio", channels = 2 }, output = { kind = "audio", channels = 2 } },
     graph = {
         nodes = { {

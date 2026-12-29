@@ -1,6 +1,7 @@
 //! Stereo K-weighted short-term loudness. Accumulate 30 non-overlapping
 //! 100 ms blocks instead of retaining three seconds of PCM per meter.
 //! Reference tests compare the completed windows with the master EBU meter.
+use elevate::primitives::loudness::LoudnessWindow;
 use std::{
     cell::UnsafeCell,
     sync::atomic::{
@@ -14,7 +15,7 @@ pub(super) struct ShortTerm {
     // Odd generations request analysis. Changing generation invalidates history.
     generation: AtomicU32,
     busy: AtomicBool,
-    audio: UnsafeCell<Window>,
+    audio: UnsafeCell<Option<Window>>,
     result: AtomicU64,
     published: AtomicU32,
     ticks: AtomicU32,
@@ -66,10 +67,18 @@ impl ShortTerm {
         }
         // SAFETY: exclusive access until the release below. No references escape.
         let window = unsafe { &mut *self.audio.get() };
-        if window.rate != rate || window.generation != generation {
+        if window
+            .as_ref()
+            .is_some_and(|w| w.rate != rate || w.generation != generation)
+        {
             self.published.store(0, Release);
-            *window = Window::new(rate, generation);
+            *window = None;
         }
+        let window = window.get_or_insert_with(|| Window {
+            generation,
+            rate,
+            meter: LoudnessWindow::new(rate),
+        });
         if let Some((energy, peak)) = window.add(frames) {
             self.result.store(
                 u64::from(energy.to_bits()) | (u64::from(peak.to_bits()) << 32),
@@ -82,111 +91,23 @@ impl ShortTerm {
     }
 }
 
-#[derive(Default)]
 struct Window {
     generation: u32,
     rate: u32,
-    shelf: Section,
-    highpass: Section,
-    energy: [f64; 30],
-    peak: [f32; 30],
-    slot: usize,
-    filled: usize,
-    used: usize,
-    partial: f64,
-    maximum: f32,
+    meter: LoudnessWindow,
 }
+
 impl Window {
-    fn new(rate: u32, generation: u32) -> Self {
-        // BS.1770 pre-filter and RLB high-pass. Compute once per rate, in
-        // double precision to avoid cancellation at the bottom of the band.
-        let warp = |hz: f64| (std::f64::consts::PI * hz / rate as f64).tan();
-        let k = warp(1681.974450955533);
-        let v = 1.5848647011308556;
-        let m = 1.2587209302325617;
-        let q = 0.7071752369554196;
-        let d = 1. + k / q + k * k;
-        let shelf = Section::new(
-            k,
-            q,
-            [
-                (v + m * k / q + k * k) / d,
-                2. * (k * k - v) / d,
-                (v - m * k / q + k * k) / d,
-            ],
-        );
-        let highpass = Section::new(warp(38.13547087602444), 0.5003270373238773, [1., -2., 1.]);
-        Self {
-            rate,
-            generation,
-            shelf,
-            highpass,
-            ..Self::default()
-        }
-    }
-    fn add(&mut self, mut frames: &[[f32; 2]]) -> Option<(f32, f32)> {
-        let block = ((self.rate + 5) / 10) as usize;
+    fn add(&mut self, frames: &[[f32; 2]]) -> Option<(f32, f32)> {
         let mut ready = None;
-        while !frames.is_empty() {
-            let count = (block - self.used).min(frames.len());
-            let (part, rest) = frames.split_at(count);
-            frames = rest;
-            for &[l, r] in part {
-                let [a, b] = self.highpass.tick(self.shelf.tick([l as f64, r as f64]));
-                self.partial += a * a + b * b;
-                self.maximum = self.maximum.max(l.abs()).max(r.abs());
-            }
-            self.used += count;
-            if self.used == block {
-                self.used = 0;
-                self.energy[self.slot] = std::mem::take(&mut self.partial);
-                self.peak[self.slot] = std::mem::take(&mut self.maximum);
-                self.slot = (self.slot + 1) % 30;
-                self.filled = (self.filled + 1).min(30);
-                self.highpass.flush();
-                self.shelf.flush();
-                if self.filled == 30 {
-                    let mean = self.energy.iter().sum::<f64>() / (block * 30) as f64;
-                    ready = Some((mean as f32, self.peak.iter().copied().fold(0., f32::max)));
-                }
+        for &frame in frames {
+            if let Some(reading) = self.meter.push(frame)
+                && reading.full()
+            {
+                ready = Some((reading.energy, reading.peak));
             }
         }
         ready
-    }
-}
-
-#[derive(Default)]
-struct Section {
-    b: [f64; 3],
-    a: [f64; 2],
-    z1: [f64; 2],
-    z2: [f64; 2],
-}
-impl Section {
-    fn new(k: f64, q: f64, b: [f64; 3]) -> Self {
-        let d = 1. + k / q + k * k;
-        Self {
-            b,
-            a: [2. * (k * k - 1.) / d, (1. - k / q + k * k) / d],
-            ..Self::default()
-        }
-    }
-    #[inline(always)]
-    fn tick(&mut self, mut x: [f64; 2]) -> [f64; 2] {
-        for (ch, sample) in x.iter_mut().enumerate() {
-            let y = self.b[0] * *sample + self.z1[ch];
-            self.z1[ch] = self.b[1] * *sample - self.a[0] * y + self.z2[ch];
-            self.z2[ch] = self.b[2] * *sample - self.a[1] * y;
-            *sample = y;
-        }
-        x
-    }
-    fn flush(&mut self) {
-        for v in self.z1.iter_mut().chain(&mut self.z2) {
-            if v.abs() < 1e-30 {
-                *v = 0.;
-            }
-        }
     }
 }
 

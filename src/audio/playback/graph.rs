@@ -7,7 +7,7 @@ use std::sync::mpsc::{self, TryRecvError};
 #[derive(PartialEq)]
 pub(super) enum Source {
     Piano(std::path::PathBuf, crate::audio::piano::PianoSettings),
-    Sampler(usize),
+    Sampler(usize, Box<elevate::devices::sampler::SamplerParams>),
     Synth,
     Vst(usize),
 }
@@ -16,7 +16,10 @@ impl Source {
     pub fn of(source: &VoiceSource) -> Self {
         match source {
             VoiceSource::Piano(p) => Self::Piano(p.path.clone(), p.settings),
-            VoiceSource::Sampler(s) => Self::Sampler(Arc::as_ptr(&s.asset) as usize),
+            VoiceSource::Sampler(s) => Self::Sampler(
+                Arc::as_ptr(&s.asset) as usize,
+                Box::new(s.params.region_config()),
+            ),
             VoiceSource::Synth(_) => Self::Synth,
             VoiceSource::Vst(v) => Self::Vst(Arc::as_ptr(v) as usize),
         }

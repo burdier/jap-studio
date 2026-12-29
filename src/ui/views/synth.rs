@@ -35,6 +35,9 @@ impl DawApp {
         let tab = self.synth_ui.tab;
         let lab = params.engine == elevate::devices::synth::SynthEngineKind::Lab440;
         let page = self.synth_ui.lab_tab;
+        let browsing = lab && page == LabTab::Bank;
+        let hide_scope = self.synth_ui.bank_hide_scope;
+        let hide_keyboard = self.synth_ui.bank_hide_keyboard;
 
         let active_routes = params
             .voice
@@ -50,12 +53,7 @@ impl DawApp {
                 .iter()
                 .position(|name| *name == params.preset_name)
                 .map(|i| lab440::category(i).split(" ·").next().unwrap_or("Lab 440"))
-                .or_else(|| {
-                    super::lab_pages::BANK
-                        .get(self.synth_ui.lab_page)
-                        .filter(|p| p.name == params.preset_name)
-                        .map(|p| p.group.as_str())
-                })
+                .or_else(|| self.synth_ui.lab_browser.category(&params.preset_name))
         } else {
             FACTORY_PRESETS
                 .iter()
@@ -131,6 +129,8 @@ impl DawApp {
                             .bg(rgb(ds.panel_dark))
                             .border_1()
                             .border_color(rgb(ds.border))
+                            // Keep the browsing controls steady across filter models.
+                            .when(lab, |badge| badge.w(px(68.)).flex_shrink_0())
                             .text_center()
                             .text_size(px(9.5))
                             .text_color(rgb(ds.accent))
@@ -194,6 +194,15 @@ impl DawApp {
                                             .font_weight(FontWeight::MEDIUM)
                                             .text_color(rgb(ds.text))
                                             .truncate()
+                                            .id("synth-program-name")
+                                            .when(lab, |d| {
+                                                d.on_mouse_down(
+                                                    MouseButton::Left,
+                                                    cx.listener(|s, _, w, cx| {
+                                                        s.open_bank_from_menu(w, cx);
+                                                    }),
+                                                )
+                                            })
                                             .child(preset_label),
                                     )
                                     .child(
@@ -232,15 +241,16 @@ impl DawApp {
                                     (LabTab::Lfo, "LFO"),
                                     (LabTab::Variation, "Variation"),
                                     (LabTab::Fx, "FX"),
-                                    (LabTab::Bank, "Bank"),
+                                    (LabTab::Bank, self.tr("lab_bank.title")),
                                 ]
                                 .map(|(target, title)| {
                                     pill_button(ds, title, page == target, ds.cyan)
                                         .id(("lab-page", target as usize))
                                         .on_mouse_down(
                                             MouseButton::Left,
-                                            cx.listener(move |this, _, _, cx| {
-                                                this.synth_ui.lab_tab = target;
+                                            cx.listener(move |this, _, w, cx| {
+                                                this.lab_bank_tab(target, None, w, cx);
+                                                this.synth_ui.preset_search_focused = false;
                                                 this.synth_ui.preset_menu_open = false;
                                                 cx.stop_propagation();
                                                 cx.notify();
@@ -269,7 +279,7 @@ impl DawApp {
                                 )
                         })
                         .child({
-                            let bypassed = self.synth_ui.lab_compare.is_some();
+                            let bypassed = self.synth_ui.lab_preview.character_bypassed();
                             pill_button(
                                 ds,
                                 if bypassed {
@@ -370,7 +380,9 @@ impl DawApp {
                     .flex()
                     .items_center()
                     .gap_1()
-                    .child(self.render_synth_header_scope())
+                    .when(!browsing || !hide_scope, |d| {
+                        d.child(self.render_synth_header_scope())
+                    })
                     .child(
                         pill_button(ds, "Init", false, ds.muted)
                             .id("synth-reset-init")
@@ -437,6 +449,7 @@ impl DawApp {
         let press: NotePress = Rc::new(cx.listener(|this, note: &u8, _, cx| {
             this.release_mouse_note();
             this.synth.mouse = Some(*note);
+            this.follow_played_key(false, *note);
             this.synth_note_on(*note, 102);
             cx.notify();
         }));
@@ -453,6 +466,7 @@ impl DawApp {
             .map(|menu| self.render_knob_mod_menu(menu, cx));
         let preset_overlay = menu_open.then(|| self.render_synth_preset_menu(cx));
 
+        let entity = cx.weak_entity();
         div()
             .id("hay-synth")
             .relative()
@@ -507,13 +521,30 @@ impl DawApp {
             .child(
                 div()
                     .id("synth-body")
+                    .relative()
                     .overflow_y_scroll()
+                    .when(browsing, |d| {
+                        // Measure the whole body, independent of whether the keys are shown.
+                        d.child(canvas(move |bounds, w, _| {
+                            let narrow = bounds.size.width < px(1470.);
+                            let short = bounds.size.height < px(294.);
+                            if (narrow, short) != (hide_scope, hide_keyboard) {
+                                w.on_next_frame(move |_, cx| {
+                                    let _ = entity.update(cx, |s, cx| {
+                                        s.synth_ui.bank_hide_scope = narrow;
+                                        s.synth_ui.bank_hide_keyboard = short;
+                                        cx.notify();
+                                    });
+                                });
+                            }
+                        }, |_, _, _, _| {}).absolute().size_full())
+                    })
                     .flex_1()
                     .min_h_0()
                     .flex()
                     .flex_col()
                     .child(tab_content)
-                    .child(
+                    .when(!browsing || !hide_keyboard, |body| body.child(
                         div()
                             .flex_shrink_0()
                             .px_3()
@@ -521,6 +552,7 @@ impl DawApp {
                             .text_size(px(9.5))
                             .text_color(rgb(ds.muted))
                             .child(if lab {match page {
+                LabTab::Bank=>self.tr("lab_bank.hint"),
                 LabTab::Variation=>"Stable sub zeros pitch spread, pitch drift and start phase · Drop, bend, unison and cables stay as patched · Double-click to reset",
                 LabTab::Lfo=>"Hold a key to measure the latest voice · Shift for fine adjustments · Double-click a dial to reset · Save stores the active settings",
                 LabTab::Cables=>"Select a module to edit it · Drag a cable between jacks · Right-click to unplug · OUT feeds the track rack",
@@ -530,13 +562,13 @@ impl DawApp {
                     )
                     .child(
                         div()
-                            .h(px(104.))
+                            .h(px(if browsing { 72. } else { 104. }))
                             .flex_shrink_0()
                             .py_1()
                             .px_3()
                             .flex()
                             .child(keyboard),
-                    ),
+                    )),
             )
             .child(
                 div()
@@ -557,96 +589,18 @@ impl DawApp {
     // Add-style floating menu: tabs separated by source (Hay Synth | Banks | Serum | User | FX)
     // and clean categories within each source.
     // ──────────────────────────────────────────────────────────────────────────
-    fn append_bank_rows(
-        &self,
-        rows: &mut Vec<gpui::AnyElement>,
-        query: &str,
-        cx: &mut Context<Self>,
-    ) {
-        const PAGE: usize = 32;
-        let ds = &self.ds;
-        let bank = &*super::lab_pages::BANK;
-        let hits: Vec<_> = bank
-            .iter()
-            .enumerate()
-            .filter(|(_, p)| {
-                query.is_empty()
-                    || p.name.to_ascii_lowercase().contains(query)
-                    || p.group.to_ascii_lowercase().contains(query)
-            })
-            .collect();
-        if hits.is_empty() {
-            return;
-        }
-        let pages = hits.len().div_ceil(PAGE);
-        let page = self.synth_ui.bank_results_page.min(pages - 1);
-        let mut controls = div()
-            .flex()
-            .flex_shrink_0()
-            .items_center()
-            .gap_2()
-            .text_color(rgb(ds.cyan))
-            .child(format!("Bank · {}    {}/{}", hits.len(), page + 1, pages));
-        if pages > 1 {
-            for (dir, (label, next)) in
-                [("◀", (page + pages - 1) % pages), ("▶", (page + 1) % pages)]
-                    .into_iter()
-                    .enumerate()
-            {
-                controls = controls.child(
-                    pill_button(ds, label, false, ds.cyan)
-                        .id(("lab-results", dir))
-                        .on_mouse_down(
-                            MouseButton::Left,
-                            cx.listener(move |s, _, _, cx| {
-                                s.synth_ui.bank_results_page = next;
-                                s.synth_ui.preset_scroll.scroll_to_item(0);
-                                cx.stop_propagation();
-                                cx.notify();
-                            }),
-                        ),
-                );
-            }
-        }
-        rows.push(controls.into_any_element());
-        for (index, item) in hits.into_iter().skip(page * PAGE).take(PAGE) {
-            rows.push(
-                div()
-                    .id(("lab-result", index))
-                    .flex_shrink_0()
-                    .px_2()
-                    .py(px(4.))
-                    .flex()
-                    .justify_between()
-                    .cursor_pointer()
-                    .bg(rgb(if item.name == self.synth.params.preset_name {
-                        ds.accent
-                    } else {
-                        ds.panel_dark
-                    }))
-                    .hover(|e| e.bg(rgb(ds.panel_hover)))
-                    .child(div().truncate().child(item.name.clone()))
-                    .child(
-                        div()
-                            .flex_shrink_0()
-                            .text_color(rgb(ds.muted))
-                            .child(item.group.clone()),
-                    )
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(move |s, _, _, cx| {
-                            s.synth_ui.lab_page = index;
-                            s.install_synth_patch(super::lab_pages::BANK[index].params());
-                            s.synth_ui.preset_menu_open = false;
-                            s.synth_ui.preset_search_focused = false;
-                            s.synth_ui.lab_tab = LabTab::Panel;
-                            cx.stop_propagation();
-                            cx.notify();
-                        }),
-                    )
-                    .into_any_element(),
-            );
-        }
+    fn open_bank_from_menu(&mut self, window: &mut gpui::Window, cx: &mut Context<Self>) {
+        let query = std::mem::take(&mut self.synth_ui.preset_query);
+        self.synth_ui.preset_menu_open = false;
+        self.synth_ui.preset_search_focused = false;
+        self.lab_bank_tab(
+            LabTab::Bank,
+            (!query.is_empty()).then_some(query),
+            window,
+            cx,
+        );
+        cx.stop_propagation();
+        cx.notify();
     }
 
     fn render_synth_preset_menu(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -691,7 +645,6 @@ impl DawApp {
         let query_raw = self.synth_ui.preset_query.clone();
         let query_low = query_raw.trim().to_ascii_lowercase();
         let search_focused = self.synth_ui.preset_search_focused;
-        let bank_open = lab && self.synth_ui.lab_bank_menu;
         let source_tabs = div()
             .flex_shrink_0()
             .px_2()
@@ -710,7 +663,7 @@ impl DawApp {
                         !lab || !matches!(s, PresetSource::ExternalVital | PresetSource::SerumFxp)
                     })
                     .map(|src| {
-                        let selected = !bank_open && active_src == src;
+                        let selected = active_src == src;
                         let count_tag = match src {
                             PresetSource::HayNative if lab => format!("Lab 440 ({factory_count})"),
                             PresetSource::HayNative => format!("{} ({factory_count})", src.label()),
@@ -732,7 +685,6 @@ impl DawApp {
                             .on_mouse_down(
                                 MouseButton::Left,
                                 cx.listener(move |this, _, _, cx| {
-                                    this.synth_ui.lab_bank_menu = false;
                                     this.synth_ui.preset_source = src;
                                     this.synth_ui.preset_category = PresetCategory::All;
                                     this.synth_ui.preset_scroll.scroll_to_item(0);
@@ -746,21 +698,14 @@ impl DawApp {
                 tabs.child(
                     pill_button(
                         ds,
-                        &format!("Bank ({})", super::lab_pages::BANK.len()),
-                        bank_open,
+                        &format!("{} ↗", self.tr("lab_bank.title")),
+                        false,
                         ds.cyan,
                     )
                     .id("lab-bank-browser")
                     .on_mouse_down(
                         MouseButton::Left,
-                        cx.listener(|s, _, _, cx| {
-                            s.synth_ui.preset_source = PresetSource::HayNative;
-                            s.synth_ui.lab_bank_menu = true;
-                            s.synth_ui.bank_results_page = 0;
-                            s.synth_ui.preset_scroll.scroll_to_item(0);
-                            cx.stop_propagation();
-                            cx.notify();
-                        }),
+                        cx.listener(|s, _, w, cx| s.open_bank_from_menu(w, cx)),
                     ),
                 )
             });
@@ -834,7 +779,6 @@ impl DawApp {
                                     MouseButton::Left,
                                     cx.listener(|this, _, _, cx| {
                                         this.synth_ui.preset_query.clear();
-                                        this.synth_ui.bank_results_page = 0;
                                         this.synth_ui.preset_scroll.scroll_to_item(0);
                                         cx.stop_propagation();
                                         cx.notify();
@@ -1022,7 +966,7 @@ impl DawApp {
             }
             PresetSource::HayNative | PresetSource::User => {
                 let mut rows: Vec<gpui::AnyElement> = Vec::new();
-                for row in 0..if bank_open { 0 } else { all_native.len() } {
+                for row in 0..all_native.len() {
                     let idx = if lab && row < factory_count {
                         factory_count - 1 - row
                     } else {
@@ -1110,11 +1054,17 @@ impl DawApp {
                             .into_any_element(),
                     );
                 }
-                if lab
-                    && active_src == PresetSource::HayNative
-                    && (bank_open || !query_low.is_empty())
-                {
-                    self.append_bank_rows(&mut rows, &query_low, cx);
+                if lab && active_src == PresetSource::HayNative && !query_low.is_empty() {
+                    rows.insert(
+                        0,
+                        pill_button(ds, self.tr("lab_bank.expand"), false, ds.cyan)
+                            .id("lab-bank-query")
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(|s, _, w, cx| s.open_bank_from_menu(w, cx)),
+                            )
+                            .into_any_element(),
+                    );
                 }
                 if rows.is_empty() {
                     rows.push(

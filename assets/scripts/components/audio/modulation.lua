@@ -1,6 +1,6 @@
 -- Hay Mod: 3-in-1 stereo Chorus, Flanger, and Phaser with Tempo Sync and quadrature phase.
 return {
-    api_version = 2, kind = "audio_component", id = "hay.fx.modulation",
+    sound_version = 3, api_version = 2, kind = "audio_component", id = "hay.fx.modulation",
     name = "Hay Mod",
     description = "3-in-1 stereo modulation (Chorus, Flanger, and Phaser) with Tempo Sync, bipolar Feedback, Stereo, and Warmth.",
     ports = { input = { kind = "audio", channels = 2 }, output = { kind = "audio", channels = 2 } },

@@ -299,6 +299,7 @@ impl DawApp {
                 self.activate_synth(next);
                 self.synth_instances.remove(&removed);
             } else {
+                self.synth_ui.lab_preview = Default::default();
                 self.synth = Default::default();
                 self.active_synth_id = crate::instruments::synth::SYNTH_ID;
                 self.synth

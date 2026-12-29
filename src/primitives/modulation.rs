@@ -166,6 +166,8 @@ pub struct ModulationFx {
     transport_beat: Option<f64>,
     internal_beat: f64,
     lfo_phase: f64,
+    v2: bool,
+    v3: bool,
     bypassed: bool,
 
     mode: u8,
@@ -201,6 +203,8 @@ impl ModulationFx {
             transport_beat: None,
             internal_beat: 0.0,
             lfo_phase: 0.0,
+            v2: false,
+            v3: false,
             bypassed: false,
             mode: MODE_CHORUS,
             sync: false,
@@ -236,6 +240,12 @@ impl ModulationFx {
 }
 
 impl Primitive for ModulationFx {
+    fn set_v2(&mut self, active: bool) {
+        self.v2 = active;
+    }
+    fn set_v3(&mut self, active: bool) {
+        self.v3 = active;
+    }
     fn info(&self) -> &'static PrimitiveInfo {
         Self::INFO
     }
@@ -301,6 +311,11 @@ impl Primitive for ModulationFx {
         if self.bypassed || frames.is_empty() {
             return;
         }
+        let read = if self.v2 {
+            super::interpolation::read
+        } else {
+            Self::read_linear
+        };
         let sr = self.sample_rate.max(8_000.0);
         let bpm = self.tempo_bpm.clamp(20.0, 360.0);
         let beats_per_sample = (bpm / 60.0) / f64::from(sr);
@@ -308,6 +323,10 @@ impl Primitive for ModulationFx {
         let lfo_inc_hz = f64::from(self.rate_hz) / f64::from(sr);
         let stereo_off = f64::from(self.stereo_deg.clamp(0.0, 180.0)) / 360.0;
         let fb = (self.feedback_pct / 100.0).clamp(-0.9, 0.9);
+        // Upper bound on the sum of the chorus returns beyond the first
+        // delayed copy, for a coherent tone. Reserve room for that sum.
+        let loop_gain = fb.abs() * 0.55;
+        let returns = loop_gain / (1. - loop_gain);
         let target_depth = (self.depth_pct / 100.0).clamp(0.0, 1.0);
         let target_wet = (self.mix_pct / 100.0).clamp(0.0, 1.0);
         let smooth = (-1.0 / (0.005 * sr)).exp();
@@ -366,8 +385,8 @@ impl Primitive for ModulationFx {
                     let span_ms = 6.5 * self.smooth_depth;
                     let dl = ((min_ms + lfo_l * span_ms) * 0.001 * sr).clamp(1.0, max_d);
                     let dr = ((min_ms + lfo_r * span_ms) * 0.001 * sr).clamp(1.0, max_d);
-                    let tap_l = Self::read_linear(&self.buf_l, self.write_pos, dl);
-                    let tap_r = Self::read_linear(&self.buf_r, self.write_pos, dr);
+                    let tap_l = read(&self.buf_l, self.write_pos, dl);
+                    let tap_r = read(&self.buf_r, self.write_pos, dr);
                     let wl = (in_l + tap_l * fb).clamp(-4.0, 4.0);
                     let wr = (in_r + tap_r * fb).clamp(-4.0, 4.0);
                     self.buf_l[self.write_pos] = if wl.abs() < 1e-24 { 0.0 } else { wl };
@@ -381,8 +400,8 @@ impl Primitive for ModulationFx {
                     let span_ms = 14.0 * self.smooth_depth;
                     let dl = ((base_ms + lfo_l * span_ms) * 0.001 * sr).clamp(1.0, max_d);
                     let dr = ((base_ms + lfo_r * span_ms) * 0.001 * sr).clamp(1.0, max_d);
-                    let tap_l = Self::read_linear(&self.buf_l, self.write_pos, dl);
-                    let tap_r = Self::read_linear(&self.buf_r, self.write_pos, dr);
+                    let tap_l = read(&self.buf_l, self.write_pos, dl);
+                    let tap_r = read(&self.buf_r, self.write_pos, dr);
                     let wl = (in_l + tap_l * fb * 0.55).clamp(-4.0, 4.0);
                     let wr = (in_r + tap_r * fb * 0.55).clamp(-4.0, 4.0);
                     self.buf_l[self.write_pos] = if wl.abs() < 1e-24 { 0.0 } else { wl };
@@ -399,8 +418,19 @@ impl Primitive for ModulationFx {
 
             let wet = self.smooth_wet;
             let dry = 1.0 - wet;
-            let out_l = in_l * dry + self.lp_state[0] * wet;
-            let out_r = in_r * dry + self.lp_state[1] * wet;
+            // A moving chorus tap is typically decorrelated from the source.
+            // Preserve the mix ratio and both endpoints while restoring the
+            // middle of the crossfade. Flanger and phaser rely on cancellation.
+            let gain = if self.v3 && self.mode == MODE_CHORUS {
+                // At center, half the return enters the mix. Taper this
+                // allowance to zero at either endpoint.
+                let reserve = 1. + 2. * dry * wet * returns;
+                ((dry * dry + wet * wet).sqrt() * reserve).recip().max(1.)
+            } else {
+                1.
+            };
+            let out_l = (in_l * dry + self.lp_state[0] * wet) * gain;
+            let out_r = (in_r * dry + self.lp_state[1] * wet) * gain;
             frame[0] = if out_l.abs() < 1e-24 { 0.0 } else { out_l };
             frame[1] = if out_r.abs() < 1e-24 { 0.0 } else { out_r };
         }
@@ -463,5 +493,36 @@ mod tests {
                 "Mode {mode} should create stereo width (L != R)"
             );
         }
+    }
+
+    #[test]
+    fn chorus_restores_the_center_mix_without_boosting_endpoints_or_other_modes() {
+        let render = |v3, mode, mix, feedback| {
+            let mut m = ModulationFx::new(ProcessSpec::new(48_000.).unwrap());
+            m.set_v2(true);
+            m.set_v3(v3);
+            m.set_parameter(MODE, mode).unwrap();
+            m.set_parameter(MIX, mix).unwrap();
+            m.set_parameter(FEEDBACK, feedback).unwrap();
+            m.reset();
+            let mut frames = vec![[0.; 2]; 4096];
+            frames[0] = [0.4, 0.6];
+            m.process(&mut frames);
+            frames
+        };
+        for (mode, mix) in [(0., 0.), (0., 100.), (1., 50.), (2., 50.)] {
+            assert_eq!(render(true, mode, mix, 25.), render(false, mode, mix, 25.));
+        }
+        let power = |v3, fb| {
+            render(v3, 0., 50., fb)
+                .iter()
+                .flatten()
+                .map(|x| x * x)
+                .sum::<f32>()
+        };
+        let lift = |fb| 10. * (power(true, fb) / power(false, fb)).log10();
+        assert!((lift(0.) - 3.01).abs() < 0.01);
+        assert!((2.0..2.5).contains(&lift(25.)));
+        assert!(lift(80.) < lift(25.));
     }
 }

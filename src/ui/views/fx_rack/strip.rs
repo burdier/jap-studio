@@ -6,6 +6,7 @@ const QUICK_FX: &[(&str, &str)] = &[
     ("Auto Filter", "hay.fx.lab440_auto_filter"),
     ("EQ 3-Band", "hay.fx.multiband_filter"),
     ("Compressor", "hay.fx.compressor"),
+    ("Lab Drive", "hay.fx.lab_drive"),
     ("Saturator", "hay.fx.saturator"),
     ("OTT", "hay.fx.ott"),
     ("Echo", "hay.fx.echo"),
@@ -43,7 +44,7 @@ impl DawApp {
             .flex()
             .items_start()
             .gap(px(5.0))
-            .p(px(6.0))
+            .p(px(pagination::PADDING))
             .flex_shrink_0();
 
         // 1. Instrument summary card at the start if we are at the root of a track with an instrument
@@ -183,21 +184,7 @@ impl DawApp {
             }
             strip = strip.child(self.render_fx_quick_add_card(track_id, insert_target, cx));
         }
-        let viewport = div()
-            .id("fx-rack-horizontal")
-            .flex_1()
-            .min_h_0()
-            .min_w_0()
-            .overflow_scroll()
-            .track_scroll(&self.fx.rack_scroll)
-            .on_scroll(cx.listener(|this, event: &gpui::ScrollEvent, _, cx| {
-                this.scroll_fx_rack(event);
-                cx.stop_propagation();
-                cx.notify();
-            }))
-            .child(strip)
-            .into_any_element();
-        self.wrap_fx_rack_scrollbars(viewport, cx)
+        self.paged_strip(strip, cx)
     }
     fn render_fx_quick_add_card(
         &self,
@@ -300,7 +287,7 @@ impl DawApp {
 }
 fn signal_separator(ds: &DesignSystem, parallel: bool) -> Div {
     div()
-        .w(px(14.0))
+        .w(px(pagination::SEPARATOR))
         .h_full()
         .max_h(px(DEVICE_MAX_H))
         .flex_shrink_0()

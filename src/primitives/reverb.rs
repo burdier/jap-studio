@@ -1,72 +1,21 @@
-//! Ableton Live Reverb-style stereo algorithmic reverb: Pre-Delay, allpass diffusion,
-//! 8-channel Hadamard FDN network with subtle modulation, Low/High Cut filters, HF Damping,
-//! and infinite Freeze mode. Zero allocations or locks on RT.
+//! Stereo room with allpass diffusion, eight modulated feedback paths and freeze.
+//! Processing uses preallocated buffers and never locks.
 use crate::{
-    ParameterId, ParameterSpec, Primitive, PrimitiveError, PrimitiveInfo, ProcessSpec,
-    SignalProperty, StereoFrame,
+    ParameterId, Primitive, PrimitiveError, PrimitiveInfo, ProcessSpec, SignalProperty, StereoFrame,
 };
 
-pub const FREEZE: ParameterId = ParameterId(0);
-pub const PREDELAY_MS: ParameterId = ParameterId(1);
-pub const DECAY_S: ParameterId = ParameterId(2);
-pub const SIZE_PCT: ParameterId = ParameterId(3);
-pub const DIFFUSION_PCT: ParameterId = ParameterId(4);
-pub const LOW_CUT_HZ: ParameterId = ParameterId(5);
-pub const HIGH_CUT_HZ: ParameterId = ParameterId(6);
-pub const DAMP_PCT: ParameterId = ParameterId(7);
-pub const MIX_PCT: ParameterId = ParameterId(8);
-pub const SYNC: ParameterId = ParameterId(9);
-pub const PRE_DIV: ParameterId = ParameterId(10);
-pub const DECAY_DIV: ParameterId = ParameterId(11);
+mod controls;
+pub use controls::*;
 
-/// BPM-synced Pre-Delay divisions (`Off` .. `1/8`).
-pub const REVERB_PRE_DIVISIONS: [(&str, f64); 5] = [
-    ("Off", 0.0),
-    ("1/64", 0.0625),
-    ("1/32", 0.125),
-    ("1/16", 0.25),
-    ("1/8", 0.5),
-];
+mod field;
+use field::{Cut, Diffusion, Field, Losses};
+mod reflections;
+use reflections::Reflections;
 
-/// BPM-synced Decay divisions (`1/4` .. `8 bars`).
-pub const REVERB_DECAY_DIVISIONS: [(&str, f64); 6] = [
-    ("1/4", 1.0),
-    ("1/2", 2.0),
-    ("1 bar", 4.0),
-    ("2 bars", 8.0),
-    ("4 bars", 16.0),
-    ("8 bars", 32.0),
-];
-
-pub fn predelay_sync_ms(index: u8, bpm: f64) -> f32 {
-    let beats = REVERB_PRE_DIVISIONS
-        .get(usize::from(index))
-        .map_or(0.125, |&(_, b)| b);
-    let safe_bpm = bpm.clamp(20.0, 360.0);
-    ((beats * 60_000.0 / safe_bpm) as f32).clamp(0.0, 250.0)
+fn pre_capacity(sr: f32) -> usize {
+    // One eighth note at the minimum 20 BPM, including the write slot.
+    (1.5 * sr.min(192_000.)).ceil() as usize + 2
 }
-
-pub fn decay_sync_s(index: u8, bpm: f64) -> f32 {
-    let beats = REVERB_DECAY_DIVISIONS
-        .get(usize::from(index))
-        .map_or(4.0, |&(_, b)| b);
-    let safe_bpm = bpm.clamp(20.0, 360.0);
-    ((beats * 60.0 / safe_bpm) as f32).clamp(0.2, 20.0)
-}
-
-pub fn predelay_div_label(index: u8) -> &'static str {
-    REVERB_PRE_DIVISIONS
-        .get(usize::from(index))
-        .map_or("1/32", |&(l, _)| l)
-}
-
-pub fn decay_div_label(index: u8) -> &'static str {
-    REVERB_DECAY_DIVISIONS
-        .get(usize::from(index))
-        .map_or("1 bar", |&(l, _)| l)
-}
-
-const MAX_PREDELAY_SAMPLES: usize = 48_000; // 250 ms @ 192 kHz
 const FDN_CHANNELS: usize = 8;
 /// Base prime delay lengths (at 48 kHz) scaled by `Size` and `sample_rate`.
 const BASE_FDN_LENGTHS_48K: [usize; FDN_CHANNELS] =
@@ -75,120 +24,16 @@ const MAX_FDN_LEN: usize = 20_000;
 const DIFF_LEN_1: usize = 1024;
 const DIFF_LEN_2: usize = 1536;
 
-const PARAMETERS: &[ParameterSpec] = &[
-    ParameterSpec {
-        id: FREEZE,
-        key: "freeze",
-        name: "Freeze",
-        unit: "type",
-        min: 0.0,
-        max: 1.0,
-        default: 0.0,
-    },
-    ParameterSpec {
-        id: PREDELAY_MS,
-        key: "predelay",
-        name: "Pre-Delay",
-        unit: "ms",
-        min: 0.0,
-        max: 250.0,
-        default: 18.0,
-    },
-    ParameterSpec {
-        id: DECAY_S,
-        key: "decay",
-        name: "Decay",
-        unit: "s",
-        min: 0.2,
-        max: 20.0,
-        default: 2.4,
-    },
-    ParameterSpec {
-        id: SIZE_PCT,
-        key: "size",
-        name: "Size",
-        unit: "%",
-        min: 10.0,
-        max: 100.0,
-        default: 65.0,
-    },
-    ParameterSpec {
-        id: DIFFUSION_PCT,
-        key: "diffusion",
-        name: "Diffusion",
-        unit: "%",
-        min: 0.0,
-        max: 100.0,
-        default: 75.0,
-    },
-    ParameterSpec {
-        id: LOW_CUT_HZ,
-        key: "low_cut",
-        name: "Low Cut",
-        unit: "Hz",
-        min: 20.0,
-        max: 1000.0,
-        default: 120.0,
-    },
-    ParameterSpec {
-        id: HIGH_CUT_HZ,
-        key: "high_cut",
-        name: "High Cut",
-        unit: "Hz",
-        min: 1000.0,
-        max: 20000.0,
-        default: 10000.0,
-    },
-    ParameterSpec {
-        id: DAMP_PCT,
-        key: "damp",
-        name: "Damping",
-        unit: "%",
-        min: 0.0,
-        max: 100.0,
-        default: 40.0,
-    },
-    ParameterSpec {
-        id: MIX_PCT,
-        key: "mix",
-        name: "Dry/Wet",
-        unit: "%",
-        min: 0.0,
-        max: 100.0,
-        default: 32.0,
-    },
-    ParameterSpec {
-        id: SYNC,
-        key: "sync",
-        name: "Tempo",
-        unit: "type",
-        min: 0.0,
-        max: 1.0,
-        default: 0.0,
-    },
-    ParameterSpec {
-        id: PRE_DIV,
-        key: "pre_div",
-        name: "Pre-Delay Sync",
-        unit: "type",
-        min: 0.0,
-        max: 4.0,
-        default: 2.0,
-    },
-    ParameterSpec {
-        id: DECAY_DIV,
-        key: "decay_div",
-        name: "Decay Sync",
-        unit: "type",
-        min: 0.0,
-        max: 5.0,
-        default: 2.0,
-    },
-];
-
 pub struct Reverb {
     sample_rate: f32,
     tempo_bpm: f64,
+    v2: bool,
+    v3: bool,
+    v4: bool,
+    v5: bool,
+    field: Field,
+    early_pct: f32,
+    reflections: Reflections,
     bypassed: bool,
     freeze: bool,
     predelay_ms: f32,
@@ -245,6 +90,13 @@ impl Reverb {
         Self {
             sample_rate: sr,
             tempo_bpm: 120.0,
+            v2: false,
+            v3: false,
+            v4: false,
+            v5: false,
+            field: Field::new(),
+            early_pct: 35.,
+            reflections: Reflections::new(),
             bypassed: false,
             freeze: false,
             predelay_ms: 18.0,
@@ -258,8 +110,8 @@ impl Reverb {
             sync: false,
             pre_div: 2,
             decay_div: 2,
-            pre_l: vec![0.0; MAX_PREDELAY_SAMPLES].into_boxed_slice(),
-            pre_r: vec![0.0; MAX_PREDELAY_SAMPLES].into_boxed_slice(),
+            pre_l: vec![0.0; pre_capacity(sr)].into_boxed_slice(),
+            pre_r: vec![0.0; pre_capacity(sr)].into_boxed_slice(),
             pre_pos: 0,
             in_hp_prev_in: [0.0; 2],
             in_hp_prev_out: [0.0; 2],
@@ -313,6 +165,27 @@ impl Reverb {
 }
 
 impl Primitive for Reverb {
+    fn set_v2(&mut self, active: bool) {
+        self.v2 = active;
+    }
+    fn set_v3(&mut self, active: bool) {
+        self.v3 = active;
+    }
+    fn set_v4(&mut self, active: bool) {
+        if self.v4 != active {
+            self.field.reset();
+            self.in_hp_prev_in = [0.; 2];
+            self.in_hp_prev_out = [0.; 2];
+            self.in_lp_state = [0.; 2];
+            self.v4 = active;
+        }
+    }
+    fn set_v5(&mut self, active: bool) {
+        if self.v5 != active {
+            self.field.clear_pickup();
+            self.v5 = active;
+        }
+    }
     fn info(&self) -> &'static PrimitiveInfo {
         Self::INFO
     }
@@ -343,6 +216,7 @@ impl Primitive for Reverb {
             }
             PRE_DIV => f32::from(self.pre_div),
             DECAY_DIV => f32::from(self.decay_div),
+            EARLY_PCT => self.early_pct,
             _ => return Err(PrimitiveError::UnknownParameter(parameter)),
         })
     }
@@ -366,6 +240,7 @@ impl Primitive for Reverb {
             SYNC => self.sync = value >= 0.5,
             PRE_DIV => self.pre_div = value.round().clamp(0.0, 4.0) as u8,
             DECAY_DIV => self.decay_div = value.round().clamp(0.0, 5.0) as u8,
+            EARLY_PCT => self.early_pct = value,
             _ => unreachable!(),
         }
         Ok(())
@@ -373,6 +248,11 @@ impl Primitive for Reverb {
 
     fn prepare(&mut self, specification: ProcessSpec) {
         self.sample_rate = specification.sample_rate().max(8_000.0) as f32;
+        let capacity = pre_capacity(self.sample_rate);
+        if self.pre_l.len() != capacity {
+            self.pre_l = vec![0.; capacity].into_boxed_slice();
+            self.pre_r = vec![0.; capacity].into_boxed_slice();
+        }
         self.reset();
     }
 
@@ -401,8 +281,20 @@ impl Primitive for Reverb {
             self.decay_s
         };
 
-        let predelay_samples =
-            ((eff_predelay_ms * 0.001 * sr).round() as usize).min(MAX_PREDELAY_SAMPLES - 2);
+        let pre_len = self.pre_l.len();
+        let predelay_samples = if self.v3 {
+            ((f64::from(eff_predelay_ms) * f64::from(sr) / 1000.).round() as usize).min(pre_len - 2)
+        } else {
+            ((eff_predelay_ms.min(250.) * 0.001 * sr).round() as usize).min(47_998)
+        };
+        let early_paths = Reflections::paths(sr, size_scale);
+        // The scattered first arrivals lose their isolated peak. Balance
+        // their integrated energy against the late field, preserving Early 0.
+        let early_gain = self.early_pct * if self.v4 { 0.022 } else { 0.01 };
+        let early_enabled = self.v3 && !self.freeze;
+        if !early_enabled {
+            self.reflections.reset();
+        }
         let diff_g = (self.diffusion_pct / 100.0).clamp(0.0, 1.0) * 0.68;
         let diff_d1 = ((211.0 * rate_scale).round() as usize).clamp(16, DIFF_LEN_1 - 2);
         let diff_d2 = ((379.0 * rate_scale).round() as usize).clamp(16, DIFF_LEN_2 - 2);
@@ -413,30 +305,29 @@ impl Primitive for Reverb {
         let lp_rc = 1.0 / (std::f32::consts::TAU * self.high_cut_hz.clamp(200.0, sr * 0.45));
         let lp_alpha = dt / (lp_rc + dt);
 
-        let damp_coeff = if self.freeze {
-            0.0
+        let fdn_delays = BASE_FDN_LENGTHS_48K.map(|length| {
+            ((length as f32 * rate_scale * size_scale).round() as usize).clamp(64, MAX_FDN_LEN - 16)
+        });
+        let decay = if self.v3 {
+            eff_decay_s
         } else {
-            (self.damp_pct / 100.0).clamp(0.0, 0.92) * 0.72
+            eff_decay_s.clamp(0.2, 20.)
         };
-
-        // Exact RT60 delay lengths and gains per FDN channel
-        let mut fdn_delays = [0usize; FDN_CHANNELS];
-        let mut fdn_gains = [0.0f32; FDN_CHANNELS];
-        let decay = eff_decay_s.max(0.2);
-        for ch in 0..FDN_CHANNELS {
-            let d = ((BASE_FDN_LENGTHS_48K[ch] as f32 * rate_scale * size_scale).round() as usize)
-                .clamp(64, MAX_FDN_LEN - 16);
-            fdn_delays[ch] = d;
-            fdn_gains[ch] = if self.freeze {
-                1.0
-            } else {
-                // Per-pass gain to reach -60 dB in `decay` seconds.
-                10.0_f32
-                    .powf((-3.0 * d as f32) / (decay * sr))
-                    .clamp(0.0, 0.996)
-            };
-        }
-
+        let Losses {
+            gain: fdn_gains,
+            low_pass: poles,
+            injection,
+        } = Losses::for_room(self, fdn_delays, sr, decay);
+        let cuts = [
+            Cut::new(self.low_cut_hz, sr),
+            Cut::new(self.high_cut_hz, sr),
+            Cut::new(95., sr),
+        ];
+        // Tame coherent sub-bass when Low Cut opens below 120 Hz.
+        let bass = (0.5 + 0.005 * (self.low_cut_hz - 20.)).min(1.);
+        let pickup = self.v5.then(|| field::Pickup::new(sr, decay, bass));
+        let early_gain = pickup.as_ref().map_or(early_gain, |p| p.early(early_gain));
+        let scattering = Diffusion::new(rate_scale, size_scale, self.diffusion_pct * 0.01);
         let wet = (self.mix_pct / 100.0).clamp(0.0, 1.0);
         let dry = 1.0 - wet;
         let lfo_inc = std::f32::consts::TAU * 0.42 / sr;
@@ -451,25 +342,32 @@ impl Primitive for Reverb {
 
             writes |= in_l.to_bits() | in_r.to_bits();
             // 1. Pre-delay
-            self.pre_l[self.pre_pos] = in_l;
-            self.pre_r[self.pre_pos] = in_r;
-            let pre_read =
-                (self.pre_pos + MAX_PREDELAY_SAMPLES - predelay_samples) % MAX_PREDELAY_SAMPLES;
+            self.pre_l[self.pre_pos] = if self.v2 && freeze { 0. } else { in_l };
+            self.pre_r[self.pre_pos] = if self.v2 && freeze { 0. } else { in_r };
+            let pre_read = (self.pre_pos + pre_len - predelay_samples) % pre_len;
             let mut sig = [self.pre_l[pre_read], self.pre_r[pre_read]];
-            self.pre_pos = (self.pre_pos + 1) % MAX_PREDELAY_SAMPLES;
+            self.pre_pos = (self.pre_pos + 1) % pre_len;
 
             // 2. Input filters (Low Cut + High Cut)
-            for ch in 0..2 {
-                let hp = hp_alpha * (self.in_hp_prev_out[ch] + sig[ch] - self.in_hp_prev_in[ch]);
-                let hp = if hp.abs() < 1e-24 { 0.0 } else { hp };
-                self.in_hp_prev_in[ch] = sig[ch];
-                self.in_hp_prev_out[ch] = hp;
-                let lp = self.in_lp_state[ch] + lp_alpha * (hp - self.in_lp_state[ch]);
-                let lp = if lp.abs() < 1e-24 { 0.0 } else { lp };
-                self.in_lp_state[ch] = lp;
-                sig[ch] = if freeze { 0.0 } else { lp };
+            if self.v4 {
+                sig = self.field.filter(sig, &cuts, bass);
+                if freeze {
+                    sig = [0.; 2];
+                }
+                sig = self.field.scatter(sig, &scattering, &mut writes);
+            } else {
+                for ch in 0..2 {
+                    let hp =
+                        hp_alpha * (self.in_hp_prev_out[ch] + sig[ch] - self.in_hp_prev_in[ch]);
+                    let hp = if hp.abs() < 1e-24 { 0.0 } else { hp };
+                    self.in_hp_prev_in[ch] = sig[ch];
+                    self.in_hp_prev_out[ch] = hp;
+                    let lp = self.in_lp_state[ch] + lp_alpha * (hp - self.in_lp_state[ch]);
+                    let lp = if lp.abs() < 1e-24 { 0.0 } else { lp };
+                    self.in_lp_state[ch] = lp;
+                    sig[ch] = if freeze { 0.0 } else { lp };
+                }
             }
-
             // 3. 2-stage allpass diffusion
             let d_l = Self::allpass(&mut self.diff1_l, self.diff1_pos, diff_d1, diff_g, sig[0]);
             let d_r = Self::allpass(
@@ -497,8 +395,24 @@ impl Primitive for Reverb {
             let mod_b = (self.lfo_phase + 2.094).sin() * 3.5;
 
             let mut taps = [0.0_f32; FDN_CHANNELS];
+            let mut arrivals = [0.0_f32; FDN_CHANNELS];
             for ch in 0..FDN_CHANNELS {
-                let jitter = if ch % 2 == 0 { mod_a } else { mod_b };
+                // Spread the modulation phases across all eight lines. Keep
+                // excursion in milliseconds consistent across sample rates.
+                let jitter = if self.v2 {
+                    let (a, b) = (mod_a, (mod_b + 0.5 * mod_a) * 1.1547005);
+                    let m = match ch % 4 {
+                        0 => a,
+                        1 => (a + b) * 0.70710677,
+                        2 => b,
+                        _ => (b - a) * 0.70710677,
+                    };
+                    m * rate_scale * if ch < 4 { 1. } else { -1. }
+                } else if ch % 2 == 0 {
+                    mod_a
+                } else {
+                    mod_b
+                };
                 let d_f = (fdn_delays[ch] as f32 + if freeze { 0.0 } else { jitter })
                     .clamp(8.0, (MAX_FDN_LEN - 4) as f32);
                 let int_d = d_f.floor() as usize;
@@ -506,10 +420,15 @@ impl Primitive for Reverb {
                 let pos = self.fdn_pos[ch];
                 let idx0 = (pos + MAX_FDN_LEN - int_d) % MAX_FDN_LEN;
                 let idx1 = (pos + MAX_FDN_LEN - int_d - 1) % MAX_FDN_LEN;
-                let raw = self.fdn_bufs[ch][idx0]
-                    + (self.fdn_bufs[ch][idx1] - self.fdn_bufs[ch][idx0]) * frac;
+                let raw = if self.v2 {
+                    super::interpolation::read(&self.fdn_bufs[ch], pos, d_f)
+                } else {
+                    self.fdn_bufs[ch][idx0]
+                        + (self.fdn_bufs[ch][idx1] - self.fdn_bufs[ch][idx0]) * frac
+                };
                 // Per-line HF damping
-                let damped = raw * (1.0 - damp_coeff) + self.fdn_damp[ch] * damp_coeff;
+                arrivals[ch] = raw;
+                let damped = raw * (1.0 - poles[ch]) + self.fdn_damp[ch] * poles[ch];
                 let damped = if damped.abs() < 1e-24 { 0.0 } else { damped };
                 self.fdn_damp[ch] = damped;
                 taps[ch] = damped * fdn_gains[ch];
@@ -519,9 +438,14 @@ impl Primitive for Reverb {
             let mut mixed = taps;
             Self::hadamard8(&mut mixed);
 
-            let inject_scale = 0.35;
             for ch in 0..FDN_CHANNELS {
-                let inject = if ch % 2 == 0 { d_l } else { d_r } * inject_scale;
+                let inject = if self.v2 && freeze {
+                    0.
+                } else if ch % 2 == 0 {
+                    d_l
+                } else {
+                    d_r
+                } * injection[ch];
                 let val = mixed[ch] + inject;
                 let pos = self.fdn_pos[ch];
                 self.fdn_bufs[ch][pos] = if val.is_finite() && val.abs() >= 1e-24 {
@@ -534,8 +458,21 @@ impl Primitive for Reverb {
             }
 
             // 6. Decorrelated stereo output (musically balanced gain for Dry/Wet)
-            let out_l = 0.65 * (taps[0] + taps[2] - taps[4] + taps[6]);
-            let out_r = 0.65 * (taps[1] - taps[3] + taps[5] + taps[7]);
+            if self.v4 {
+                taps = arrivals;
+            }
+            let mut out_l = 0.65 * (taps[0] + taps[2] - taps[4] + taps[6]);
+            let mut out_r = 0.65 * (taps[1] - taps[3] + taps[5] + taps[7]);
+            if let Some(p) = &pickup {
+                let [l, r] = self.field.body(&taps, p);
+                out_l += l;
+                out_r += r;
+            }
+            if early_enabled {
+                let [l, r] = self.reflections.process(sig, early_paths);
+                out_l += l * early_gain;
+                out_r += r * early_gain;
+            }
 
             let mix_l = in_l * dry + out_l * wet;
             let mix_r = in_r * dry + out_r * wet;
@@ -545,10 +482,7 @@ impl Primitive for Reverb {
         self.pending = if writes == 0 {
             self.pending.saturating_sub(frames.len())
         } else {
-            MAX_PREDELAY_SAMPLES
-                .max(MAX_FDN_LEN)
-                .max(DIFF_LEN_1)
-                .max(DIFF_LEN_2)
+            pre_len.max(MAX_FDN_LEN).max(DIFF_LEN_1).max(DIFF_LEN_2)
         };
     }
 
@@ -559,11 +493,12 @@ impl Primitive for Reverb {
             || self.in_hp_prev_in != [0.; 2]
             || self.in_hp_prev_out != [0.; 2]
             || self.in_lp_state != [0.; 2]
+            || !self.field.silent()
             || self.fdn_damp != [0.; FDN_CHANNELS]
         {
             return false;
         }
-        self.pre_pos = (self.pre_pos + frames) % MAX_PREDELAY_SAMPLES;
+        self.pre_pos = (self.pre_pos + frames) % self.pre_l.len();
         self.diff1_pos = (self.diff1_pos + frames) % DIFF_LEN_1;
         self.diff2_pos = (self.diff2_pos + frames) % DIFF_LEN_2;
         for pos in &mut self.fdn_pos {
@@ -580,6 +515,8 @@ impl Primitive for Reverb {
     }
 
     fn reset(&mut self) {
+        self.reflections.reset();
+        self.field.reset();
         self.pre_l.fill(0.0);
         self.pre_r.fill(0.0);
         self.pre_pos = 0;
@@ -668,4 +605,62 @@ mod tests {
         assert!((predelay_sync_ms(3, 240.0) - 62.5).abs() < 0.1);
         assert!((decay_sync_s(2, 240.0) - 1.0).abs() < 0.01);
     }
+
+    #[test]
+    fn v3_predelay_times_first_reflection_and_size_only_spreads_later_paths() {
+        let mut reverb = Reverb::new(ProcessSpec::new(48_000.).unwrap());
+        reverb.set_v2(true);
+        reverb.set_v3(true);
+        for (key, val) in [(SYNC, 1.), (PRE_DIV, 4.), (MIX_PCT, 100.)] {
+            reverb.set_parameter(key, val).unwrap();
+        }
+        for (bpm, size, sample) in [
+            (100., 10., 14_400),
+            (100., 100., 14_400),
+            (20., 65., 72_000),
+        ] {
+            reverb.set_tempo_bpm(bpm);
+            reverb.set_parameter(SIZE_PCT, size).unwrap();
+            reverb.reset();
+            let mut block = vec![[0., 0.]; sample + 800];
+            block[0] = [1., 0.];
+            for chunk in block.chunks_mut(239) {
+                reverb.process(chunk);
+            }
+            assert_eq!(block.iter().position(|f| f[0].abs() > 0.001), Some(sample));
+            assert!(block[sample..].iter().any(|f| f[1].abs() > 0.001));
+        }
+        assert_eq!(decay_sync_s(5, 20.), 96.);
+        assert!((decay_sync_s(0, 360.) - 1. / 6.).abs() < 1e-6);
+    }
+
+    #[test]
+    fn turning_off_early_preserves_the_late_field_and_freeze_rejects_live_input() {
+        let spec = ProcessSpec::new(48_000.).unwrap();
+        let render = |v3, early, freeze| {
+            let mut rev = Reverb::new(spec);
+            rev.set_v2(true);
+            rev.set_v3(v3);
+            for (key, val) in [
+                (PREDELAY_MS, 0.),
+                (MIX_PCT, 100.),
+                (EARLY_PCT, early),
+                (FREEZE, freeze),
+            ] {
+                rev.set_parameter(key, val).unwrap();
+            }
+            let mut block = vec![[0., 0.]; 10_000];
+            block[0] = [1.; 2];
+            rev.process(&mut block);
+            block
+        };
+        let old = render(false, 35., 0.);
+        let late_only = render(true, 0., 0.);
+        assert_eq!(old, late_only);
+        assert!(old[1000..].iter().flatten().any(|x| x.abs() > 0.001));
+        assert!(render(true, 100., 1.).iter().flatten().all(|x| *x == 0.));
+    }
 }
+
+#[cfg(test)]
+mod v4_tests;

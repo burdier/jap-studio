@@ -68,6 +68,7 @@ pub struct Filter {
     weights: [f32; MODE_COUNT],
     rate: f64,
     slew: f32,
+    v2: bool,
     bypassed: bool,
 }
 
@@ -97,6 +98,7 @@ impl Filter {
             weights: [1., 0., 0., 0., 0., 0., 0.],
             rate: spec.sample_rate(),
             slew: 0.,
+            v2: false,
             bypassed: false,
         };
         result.prepare(spec);
@@ -151,6 +153,9 @@ impl Filter {
     }
 }
 impl Primitive for Filter {
+    fn set_v2(&mut self, active: bool) {
+        self.v2 = active;
+    }
     fn info(&self) -> &'static PrimitiveInfo {
         &INFO
     }
@@ -182,8 +187,15 @@ impl Primitive for Filter {
             db_to_lin(self.values[3]),
         ];
         for frame in frames {
-            for (current, target) in self.current.iter_mut().zip(targets) {
-                *current += (target - *current) * self.slew;
+            for (i, (current, target)) in self.current.iter_mut().zip(targets).enumerate() {
+                // Slew frequency in octaves so equal intervals have equal glide times.
+                if self.v2 && i == 0 && (*current - target).abs() > 0.01 {
+                    *current *= (target / *current).powf(self.slew);
+                } else if self.v2 && i == 0 {
+                    *current = target;
+                } else {
+                    *current += (target - *current) * self.slew;
+                }
             }
             for (mode, weight) in self.weights.iter_mut().enumerate() {
                 let target_w = if mode == target_mode { 1.0 } else { 0.0 };

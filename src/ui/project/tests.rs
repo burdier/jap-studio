@@ -532,12 +532,22 @@ fn coopiano_round_trip_needs_no_external_soundfont() {
     let mut legacy = after.pianos[0].clone();
     legacy
         .parameters
-        .truncate(crate::instruments::piano_params::SPECS.len());
+        .truncate(crate::instruments::piano_params::BASE_PARAMS);
     assert_eq!(
         Piano::restore_project(&legacy).unwrap().virtual_mics(),
         [64; 2]
     );
+    model.set_param(ParamId::SoftPedal, 0.57);
+    model.set_param(ParamId::Sostenuto, 1.);
+    model.set_param(ParamId::Sustain, 0.41);
+    let pedals = Piano::restore_project(&model.project_state()).unwrap();
+    assert_eq!(pedals.virtual_mics(), [22, 97]);
+    for id in [ParamId::SoftPedal, ParamId::Sostenuto, ParamId::Sustain] {
+        assert_eq!(pedals.param(id), model.param(id));
+    }
     model.apply_project_state(&legacy);
+    assert_eq!(model.param(ParamId::SoftPedal), 0.);
+    assert_eq!(model.param(ParamId::Sostenuto), 0.);
     assert_eq!(model.virtual_mics(), [64; 2]);
     legacy.parameters.extend([128., 64.]);
     assert!(Piano::restore_project(&legacy).is_err());
@@ -562,7 +572,7 @@ fn choppin_bank_keeps_original_sessions_and_round_trips_each_voice() {
     let mut old = piano.project_state();
     old.preset = 0;
     old.parameters
-        .truncate(crate::instruments::piano_params::SPECS.len());
+        .truncate(crate::instruments::piano_params::BASE_PARAMS);
     let old = Piano::restore_project(&old).unwrap();
     assert_eq!(
         old.export_snapshot().unwrap().settings.choppin,

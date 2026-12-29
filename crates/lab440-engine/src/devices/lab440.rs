@@ -392,6 +392,10 @@ impl LabPatch {
         }
         result
     }
+    pub(crate) fn member_bend_range(params: &SynthParams) -> f32 {
+        1. + (95. * params.lab[offset(BEND_RANGE)]).round()
+    }
+
     pub fn from_params(params: &SynthParams) -> Self {
         let n = |id: u16| params.lab[offset(id)];
         let layer = |id| Layer {
@@ -441,7 +445,7 @@ impl LabPatch {
             detune: 50. * n(DETUNE),
             spread: n(SPREAD),
             mpe: n(MPE) >= 0.5,
-            bend_range: 1. + (95. * n(BEND_RANGE)).round(),
+            bend_range: Self::member_bend_range(params),
             third: layer(THIRD_LEVEL),
             fourth: layer(FOURTH_LEVEL),
             pitch_drop: 36. * n(PITCH_DROP),

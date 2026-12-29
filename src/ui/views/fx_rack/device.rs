@@ -43,7 +43,7 @@ impl DawApp {
                     DeviceWidth::Dual.with_wing(sc_open, SIDECHAIN_WING_W)
                 }
                 "hay.fx.limiter" => DeviceWidth::CompactNarrow.px(),
-                "hay.fx.multiband_filter" => DeviceWidth::Console.px(),
+                "hay.fx.lab_drive" | "hay.fx.multiband_filter" => DeviceWidth::Console.px(),
                 "hay.fx.compressor" if self.lua_components.patches.contains_key(&id) => {
                     crate::ui::components::device_layout::PATCH_WIDTH
                 }

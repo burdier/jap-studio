@@ -1,4 +1,4 @@
-//! Standard internationalization backed by JSON files (`assets/locales/{es,en,pt,fr,ja}.json`).
+//! Standard internationalization backed by JSON files (`assets/locales/{es,en,pt,fr,ja,zh}.json`).
 //! No extra dependencies: reuses `serde_json` + `include_str!` + `OnceLock` cache with
 //! zero render allocations, automatic fallback (`lang → en → es → key`), and persistence in `~/.jaybu.profile`.
 use super::profile;
@@ -14,17 +14,19 @@ static ACTIVE_LANGUAGE: AtomicU8 = AtomicU8::new(1);
 
 pub(in crate::ui) fn set_active_language(lang: Language) {
     ACTIVE_LANGUAGE.store(lang.index() as u8, Ordering::Relaxed);
+    // The component library uses regional tags for these two locales.
+    gpui::component::set_locale(match lang {
+        Language::Zh => "zh-CN",
+        Language::Pt => "pt-BR",
+        _ => lang.token(),
+    });
 }
 
 pub(in crate::ui) fn active_language() -> Language {
-    match ACTIVE_LANGUAGE.load(Ordering::Relaxed) {
-        0 => Language::Es,
-        1 => Language::En,
-        2 => Language::Pt,
-        3 => Language::Fr,
-        4 => Language::Ja,
-        _ => Language::En,
-    }
+    Language::ALL
+        .get(ACTIVE_LANGUAGE.load(Ordering::Relaxed) as usize)
+        .copied()
+        .unwrap_or_default()
 }
 
 pub(super) const PROFILE_KEY: &str = "LANGUAGE";
@@ -34,6 +36,7 @@ const LOCALE_EN: &str = include_str!("../../assets/locales/en.json");
 const LOCALE_PT: &str = include_str!("../../assets/locales/pt.json");
 const LOCALE_FR: &str = include_str!("../../assets/locales/fr.json");
 const LOCALE_JA: &str = include_str!("../../assets/locales/ja.json");
+const LOCALE_ZH: &str = include_str!("../../assets/locales/zh.json");
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(in crate::ui) enum Language {
@@ -43,10 +46,11 @@ pub(in crate::ui) enum Language {
     Pt,
     Fr,
     Ja,
+    Zh,
 }
 
 impl Language {
-    pub const ALL: [Self; 5] = [Self::Es, Self::En, Self::Pt, Self::Fr, Self::Ja];
+    pub const ALL: [Self; 6] = [Self::Es, Self::En, Self::Pt, Self::Fr, Self::Ja, Self::Zh];
 
     fn index(self) -> usize {
         match self {
@@ -55,6 +59,7 @@ impl Language {
             Self::Pt => 2,
             Self::Fr => 3,
             Self::Ja => 4,
+            Self::Zh => 5,
         }
     }
 
@@ -65,6 +70,7 @@ impl Language {
             Self::Pt => "pt",
             Self::Fr => "fr",
             Self::Ja => "ja",
+            Self::Zh => "zh",
         }
     }
 
@@ -75,6 +81,7 @@ impl Language {
             Self::Pt => "Português",
             Self::Fr => "Français",
             Self::Ja => "日本語",
+            Self::Zh => "简体中文",
         }
     }
 
@@ -89,6 +96,9 @@ impl Language {
             "ja" | "jp" | "ja-jp" | "japanese" | "japones" | "japonés" | "日本語" => {
                 Some(Self::Ja)
             }
+            "zh" | "zh-cn" | "zh_cn" | "zh-hans" | "zh-hans-cn" | "zh-sg" | "chinese"
+            | "simplified chinese" | "chino" | "chino simplificado" | "中文" | "简体中文"
+            | "中文简体" => Some(Self::Zh),
             _ => None,
         }
     }
@@ -123,8 +133,8 @@ fn parse_catalog(raw: &str, name: &str) -> BTreeMap<String, String> {
     serde_json::from_str(raw).unwrap_or_else(|e| panic!("Invalid JSON in locale {name}: {e}"))
 }
 
-fn catalogs() -> &'static [BTreeMap<String, String>; 5] {
-    static CATALOGS: OnceLock<[BTreeMap<String, String>; 5]> = OnceLock::new();
+fn catalogs() -> &'static [BTreeMap<String, String>; Language::ALL.len()] {
+    static CATALOGS: OnceLock<[BTreeMap<String, String>; Language::ALL.len()]> = OnceLock::new();
     CATALOGS.get_or_init(|| {
         [
             parse_catalog(LOCALE_ES, "es.json"),
@@ -132,6 +142,7 @@ fn catalogs() -> &'static [BTreeMap<String, String>; 5] {
             parse_catalog(LOCALE_PT, "pt.json"),
             parse_catalog(LOCALE_FR, "fr.json"),
             parse_catalog(LOCALE_JA, "ja.json"),
+            parse_catalog(LOCALE_ZH, "zh.json"),
         ]
     })
 }
@@ -178,6 +189,28 @@ mod tests {
     }
 
     #[test]
+    fn simplified_chinese_and_saved_choices_use_the_same_catalog() {
+        for (index, lang) in Language::ALL.into_iter().enumerate() {
+            assert_eq!(lang.index(), index);
+            assert_eq!(Language::parse(lang.label()), Some(lang));
+            let profile = format!("THEME=dark\nLANGUAGE={}\n", lang.token());
+            assert_eq!(Language::parse_profile(&profile), Some(lang));
+        }
+        for alias in ["zh", "zh-CN", "zh_CN", "zh-Hans", "简体中文", "chino"] {
+            assert_eq!(Language::parse(alias), Some(Language::Zh));
+        }
+        assert_eq!(tr(Language::Zh, "menu.file"), "文件");
+        assert_eq!(
+            tr_fmt(
+                Language::Zh,
+                "workspace.track_target",
+                &[("index", "3"), ("name", "鼓组")]
+            ),
+            "音轨 3 · 鼓组"
+        );
+    }
+
+    #[test]
     fn all_locale_json_files_have_100_percent_key_parity_and_non_empty_values() {
         let tables = catalogs();
         let reference_keys: BTreeSet<&str> = tables[Language::En.index()]
@@ -189,6 +222,15 @@ mod tests {
             "expected at least 150 keys in en.json, found {}",
             reference_keys.len()
         );
+        let placeholders = |text: &str| {
+            let mut names = text
+                .split('{')
+                .skip(1)
+                .filter_map(|part| part.split_once('}').map(|(name, _)| name.to_owned()))
+                .collect::<Vec<_>>();
+            names.sort_unstable();
+            names
+        };
         for lang in Language::ALL {
             let table = &tables[lang.index()];
             let keys: BTreeSet<&str> = table.keys().map(String::as_str).collect();
@@ -207,6 +249,12 @@ mod tests {
                 extra
             );
             for (k, v) in table {
+                assert_eq!(
+                    placeholders(v),
+                    placeholders(&tables[Language::En.index()][k]),
+                    "locale {}.json changed placeholders in {k}",
+                    lang.token()
+                );
                 assert!(
                     !v.trim().is_empty(),
                     "locale {}.json has an empty value for key {k}",

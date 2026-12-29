@@ -195,6 +195,7 @@ impl DawApp {
             .items_center()
             .gap(px(4.0))
             .child(bars_group)
+            .child(self.drum_repeat_button(cx))
             .child(
                 studio_tool_btn(ds, grid_open, ds.cyan)
                     .id("drum-grid-menu")

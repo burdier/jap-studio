@@ -638,3 +638,158 @@ fn coopiano_export_preserves_attack_position_stereo_and_repeatability() {
     assert!(wav.iter().flatten().all(|x| x.is_finite() && x.abs() < 1.));
     assert_eq!(wav, render(&snap, "export -tail 0.2"));
 }
+
+#[test]
+fn lab_drive_studio_prints_aligned_track_and_master_without_truncation() {
+    use crate::audio::effects::{ComponentEffect, Plan, Rack};
+    use elevate::musical::fx::FxId;
+    let rack = || {
+        let desc = elevate::scripting::audio_components::parse(include_str!(
+            "../../../assets/scripts/components/audio/lab_drive.lua"
+        ))
+        .unwrap();
+        let fx = ComponentEffect::prepare(Arc::new(desc), 48000).unwrap();
+        assert_eq!(fx.latency_samples(), 0);
+        fx.set(24, 1.).unwrap();
+        fx.set(2, 0.).unwrap();
+        let rack = Rack::new(Plan::Component(FxId(814), fx, None), 48000);
+        assert_eq!(
+            rack.latency_samples(),
+            elevate::primitives::lab_drive::LATENCY as u64
+        );
+        rack
+    };
+    let make = || {
+        let mut data = vec![[0.; 2]; 4800];
+        for i in [0, 6, 254, 1372, 2399, 4799] {
+            data[i] = [0.4, -0.125];
+        }
+        snapshot(vec![clip(data, 48000)])
+    };
+    for cmd in [
+        "export -sr 48000",
+        "export -sr 48000 -start 0.01 -length 0.09",
+    ] {
+        let reference = render(&make(), cmd);
+        for (track, master) in [(true, false), (false, true), (true, true)] {
+            let mut s = make();
+            if track {
+                s.inputs[0].rack = Some(rack());
+            }
+            if master {
+                s.master_rack = Some(rack());
+            }
+            let y = render(&s, cmd);
+            assert_eq!(y.len(), reference.len(), "track {track}, master {master}");
+            assert!(
+                y.iter().zip(&reference).all(|(a, b)| a == b),
+                "track {track}, master {master} {cmd}"
+            );
+        }
+    }
+
+    // The child is tapped before the group insert. The parent and master
+    // each add another 47 samples, which the child stem must not inherit.
+    let grouped = |enabled: bool| {
+        let mut s = make();
+        let child = Stem::Track(s.inputs[0].id);
+        let parent = Stem::Track(s.inputs[1].id);
+        s.inputs[0].parent = Some(s.inputs[1].id);
+        if enabled {
+            s.inputs[0].rack = Some(rack());
+            s.inputs[1].rack = Some(rack());
+            s.master_rack = Some(rack());
+        }
+        let mut taps = StemBuffers::from([(child, [[0.; 2]; 256]), (parent, [[0.; 2]; 256])]);
+        let mut printed = Vec::new();
+        render::render(
+            s,
+            &ExportOptions::parse("export -sr 48000 -master").unwrap(),
+            &mut taps,
+            &AtomicBool::new(false),
+            |block, stems, range, _| {
+                printed.extend(range.map(|i| [block[i], stems[&child][i], stems[&parent][i]]));
+                Ok(())
+            },
+        )
+        .unwrap();
+        printed
+    };
+    let reference = grouped(false);
+    assert!(reference[4799].iter().all(|v| v[0] > 0.));
+    assert!(
+        grouped(true) == reference,
+        "misaligned group, child or master"
+    );
+}
+
+#[test]
+fn export_batch_rejects_duplicates_empty_files_and_dangling_targets() {
+    let tmp = Temp::new();
+    let target = tmp.0.join("master.wav");
+    let mut batch = files::Batch::new();
+    drop(batch.create(&target).unwrap());
+    assert!(batch.create(&target).is_err());
+    assert!(batch.commit().is_err());
+    assert!(!target.exists());
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(tmp.0.join("missing"), &target).unwrap();
+        assert!(files::Batch::new().create(&target).is_err());
+        assert!(target.is_symlink());
+    }
+    let name = files::track_name(&"楽器 /".repeat(1000));
+    assert!(name.len() <= 100 && !name.contains('/'));
+}
+#[cfg(unix)]
+#[test]
+fn export_batch_keeps_replacement_and_rolls_back_its_own_output() {
+    use std::io::Write;
+    let tmp = Temp::new();
+    let a = tmp.0.join("a.wav");
+    let b = tmp.0.join("b.wav");
+    let mut batch = files::Batch::new();
+    for name in [&a, &b] {
+        batch.create(name).unwrap().write_all(b"signal").unwrap();
+    }
+    fs::write(&b, b"unrelated").unwrap();
+    assert!(batch.commit().is_err());
+    assert!(!a.exists());
+    assert_eq!(fs::read(&b).unwrap(), b"unrelated");
+    let mut batch = files::Batch::new();
+    let _keep_open = batch.create(&a).unwrap();
+    let part = fs::read_dir(&tmp.0)
+        .unwrap()
+        .flatten()
+        .find(|f| f.path().extension().is_some_and(|x| x == "part"))
+        .unwrap()
+        .path();
+    fs::remove_file(&part).unwrap();
+    fs::write(&part, b"someone else's file").unwrap();
+    assert!(batch.commit().is_err());
+    assert_eq!(fs::read(part).unwrap(), b"someone else's file");
+}
+
+#[test]
+fn extreme_float_file_is_refused_before_it_reaches_a_track() {
+    use std::io::Write;
+    let tmp = Temp::new();
+    let path = tmp.0.join("bad-float.wav");
+    let mut wav = fs::File::create_new(&path).unwrap();
+    wav.write_all(b"RIFF").unwrap();
+    wav.write_all(&44u32.to_le_bytes()).unwrap();
+    wav.write_all(b"WAVEfmt ").unwrap();
+    wav.write_all(&16u32.to_le_bytes()).unwrap();
+    wav.write_all(&3u16.to_le_bytes()).unwrap();
+    wav.write_all(&2u16.to_le_bytes()).unwrap();
+    wav.write_all(&48000u32.to_le_bytes()).unwrap();
+    wav.write_all(&384000u32.to_le_bytes()).unwrap();
+    wav.write_all(&8u16.to_le_bytes()).unwrap();
+    wav.write_all(&32u16.to_le_bytes()).unwrap();
+    wav.write_all(b"data").unwrap();
+    wav.write_all(&8u32.to_le_bytes()).unwrap();
+    wav.write_all(&0.5f32.to_le_bytes()).unwrap();
+    wav.write_all(&(-1e18f32).to_le_bytes()).unwrap();
+    drop(wav);
+    assert!(matches!(AudioFile::decode(&path),Err(e) if e.contains("Extreme level")));
+}

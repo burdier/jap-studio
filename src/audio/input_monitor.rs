@@ -3,24 +3,18 @@
 //! with adaptive drift control, processes the track's live FX rack, and routes to output
 //! with anti-clipping protection (`soft_ceiling`) and zero RT allocations.
 use super::{
-    device::AudioConfig,
     effects::Rack,
     fx_gain::{FxGain, PreparedFxGain},
-    output::{choose_input_config, choose_output_config, write_stereo},
     stereo_pan::StereoPan,
 };
-use cpal::{
-    Sample, SampleFormat, SizedSample,
-    traits::{DeviceTrait, StreamTrait},
-};
-use rtrb::{Consumer, Producer, RingBuffer};
+mod streams;
+use rtrb::Consumer;
 use std::sync::{
     Arc,
     atomic::{AtomicBool, AtomicU32, Ordering},
 };
 
 const RING_CAPACITY_FRAMES: usize = 8192;
-const RT_BLOCK_MAX: usize = 512;
 
 /// Ableton Live-style monitoring mode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -103,6 +97,12 @@ pub(crate) struct MonitorShared {
     queued_frames: AtomicU32,
     fx_latency_frames: AtomicU32,
     failed: AtomicBool,
+    lost: AtomicU32,
+    skipped: AtomicU32,
+    missing: AtomicU32,
+    invalid: AtomicU32,
+    input_block: AtomicU32,
+    output_block: AtomicU32,
 }
 
 impl MonitorShared {
@@ -118,6 +118,12 @@ impl MonitorShared {
             queued_frames: AtomicU32::new(0),
             fx_latency_frames: AtomicU32::new(0),
             failed: AtomicBool::new(false),
+            lost: AtomicU32::new(0),
+            skipped: AtomicU32::new(0),
+            missing: AtomicU32::new(0),
+            invalid: AtomicU32::new(0),
+            input_block: AtomicU32::new(0),
+            output_block: AtomicU32::new(0),
         }
     }
 }
@@ -129,6 +135,9 @@ pub(crate) struct MonitorProcessor {
     gate: f32,
     smooth_gain: f32,
     last_frame: [f32; 2],
+    recovery_start: [f32; 2],
+    remaining: usize,
+    started: bool,
     rate: u32,
 }
 
@@ -140,6 +149,9 @@ impl MonitorProcessor {
             gate: 0.0,
             smooth_gain: f32::from_bits(shared.gain.load(Ordering::Relaxed)),
             last_frame: [0.0; 2],
+            recovery_start: [0.; 2],
+            remaining: 0,
+            started: false,
             rate: rate.max(8_000),
         }
     }
@@ -151,13 +163,26 @@ impl MonitorProcessor {
         if len == 0 {
             return;
         }
-        // Adaptive clock-drift control between input and output:
-        // prevents latency from growing above ~4 blocks (~15-20 ms @ 48 kHz).
-        let max_queued = (len * 4).max(2048);
-        let target_queued = (len * 2).max(512);
+        // Budget drift in *hardware* periods, not 512-frame processing slices.
+        let block = len
+            .max(shared.input_block.load(Ordering::Relaxed) as usize)
+            .max(shared.output_block.load(Ordering::Relaxed) as usize)
+            .min(RING_CAPACITY_FRAMES);
+        let max_queued = (block * 4).max(2048).min(RING_CAPACITY_FRAMES - 1);
+        let target_queued = (block * 2).max(512).min(RING_CAPACITY_FRAMES / 2);
+        let active =
+            shared.active.load(Ordering::Acquire) && !shared.failed.load(Ordering::Acquire);
+        let fade = (self.rate as usize / 1000).max(1);
         let available = self.consumer.slots();
-        if available > max_queued {
+        if available > max_queued && available > block {
             let drop_count = available - target_queued;
+            if active {
+                shared
+                    .skipped
+                    .fetch_add(drop_count as u32, Ordering::Relaxed);
+            }
+            self.recovery_start = self.last_frame;
+            self.remaining = fade;
             for _ in 0..drop_count {
                 if self.consumer.pop().is_err() {
                     break;
@@ -167,27 +192,40 @@ impl MonitorProcessor {
         let queued = self.consumer.slots().min(u32::MAX as usize) as u32;
         shared.queued_frames.store(queued, Ordering::Relaxed);
 
+        let mut missing = 0;
         for frame in frames.iter_mut() {
-            if let Ok(sample) = self.consumer.pop() {
+            let next = self.consumer.pop().ok();
+            if active && let Some(mut sample) = next {
+                self.started = true;
+                if self.remaining != 0 {
+                    let mix = 1. - (self.remaining - 1) as f32 / fade as f32;
+                    for (v, start) in sample.iter_mut().zip(self.recovery_start) {
+                        *v = start + (*v - start) * mix;
+                    }
+                    self.remaining -= 1;
+                }
                 self.last_frame = sample;
-                *frame = sample;
             } else {
-                // Smooth underrun decay toward silence (prevents digital clicks).
-                self.last_frame[0] *= 0.92;
-                self.last_frame[1] *= 0.92;
-                *frame = self.last_frame;
+                if active && self.started {
+                    missing += 1;
+                }
+                for x in &mut self.last_frame {
+                    *x = if x.abs() < 1e-12 { 0. } else { *x * 0.92 };
+                }
+                self.recovery_start = self.last_frame;
+                self.remaining = fade;
             }
+            *frame = self.last_frame;
+        }
+        if missing > 0 {
+            shared.missing.fetch_add(missing, Ordering::Relaxed);
         }
 
         // Process the entire live FX chain of the monitored track.
         self.fx
             .process_timed_automated(&shared.fx, frames, None, None);
 
-        let target_active = if shared.active.load(Ordering::Acquire) {
-            1.0_f32
-        } else {
-            0.0_f32
-        };
+        let target_active = if active { 1.0_f32 } else { 0.0_f32 };
         let target_gain = f32::from_bits(shared.gain.load(Ordering::Relaxed)).clamp(0.0, 2.0);
         let ramp_step = 1.0 / (self.rate as f32 * 0.004).max(1.0); // ~4 ms anti-click
 
@@ -217,147 +255,10 @@ pub(crate) struct InputMonitor {
     pub output_rate: u32,
     pub io_buffer_frames: u32,
     pub input_device_name: String,
+    pub has_pair: bool,
 }
 
 impl InputMonitor {
-    /// Opens CPAL input and output streams connected via a lock-free ring buffer.
-    pub fn start(
-        config: &AudioConfig,
-        stereo: bool,
-        initial_rack: Option<Arc<Rack>>,
-        initial_fx_gain: f32,
-        initial_gain: f32,
-        initial_pan: f32,
-    ) -> Result<Self, String> {
-        let in_device = config.device(true)?;
-        let out_device = config.device(false)?;
-        let input_device_name = in_device
-            .description()
-            .map(|d| d.name().to_string())
-            .unwrap_or_else(|_| "Default input".into());
-
-        let in_setup = choose_input_config(&in_device, config)?;
-        let out_setup = choose_output_config(&out_device, config)?;
-        let output_rate = out_setup.config.sample_rate;
-        let fallback_buf = config.buffer_frames.unwrap_or(256);
-        let in_buf = match in_setup.config.buffer_size {
-            cpal::BufferSize::Fixed(n) => n,
-            cpal::BufferSize::Default => fallback_buf,
-        };
-        let out_buf = match out_setup.config.buffer_size {
-            cpal::BufferSize::Fixed(n) => n,
-            cpal::BufferSize::Default => fallback_buf,
-        };
-        let io_buffer_frames = in_buf.saturating_add(out_buf);
-
-        let shared = Arc::new(MonitorShared::new(stereo));
-        let fx_pdc = initial_rack
-            .as_ref()
-            .map_or(0, |r| r.latency_samples().min(u64::from(u32::MAX)) as u32);
-        shared.fx_latency_frames.store(fx_pdc, Ordering::Relaxed);
-        shared.fx.set(initial_fx_gain);
-        shared.fx.set_rack(initial_rack, output_rate);
-        shared
-            .gain
-            .store(initial_gain.clamp(0.0, 2.0).to_bits(), Ordering::Relaxed);
-        shared.pan.set(initial_pan);
-
-        let (producer, consumer) = RingBuffer::<[f32; 2]>::new(RING_CAPACITY_FRAMES);
-        let in_channels = usize::from(in_setup.config.channels);
-        let in_first = usize::from(in_setup.first_channel).min(in_channels.saturating_sub(1));
-        let out_channels = usize::from(out_setup.config.channels);
-        let out_first = usize::from(out_setup.first_channel);
-
-        let input_stream = match in_setup.format {
-            SampleFormat::F32 => build_in_stream::<f32>(
-                &in_device,
-                in_setup.config,
-                in_channels,
-                in_first,
-                producer,
-                shared.clone(),
-            ),
-            SampleFormat::I16 => build_in_stream::<i16>(
-                &in_device,
-                in_setup.config,
-                in_channels,
-                in_first,
-                producer,
-                shared.clone(),
-            ),
-            SampleFormat::I32 => build_in_stream::<i32>(
-                &in_device,
-                in_setup.config,
-                in_channels,
-                in_first,
-                producer,
-                shared.clone(),
-            ),
-            SampleFormat::U16 => build_in_stream::<u16>(
-                &in_device,
-                in_setup.config,
-                in_channels,
-                in_first,
-                producer,
-                shared.clone(),
-            ),
-            _ => Err("Unsupported input format for monitoring".into()),
-        }?;
-
-        let processor = MonitorProcessor::new(consumer, &shared, output_rate);
-        let output_stream = match out_setup.format {
-            SampleFormat::F32 => build_out_stream::<f32>(
-                &out_device,
-                out_setup.config,
-                out_channels,
-                out_first,
-                processor,
-                shared.clone(),
-            ),
-            SampleFormat::I16 => build_out_stream::<i16>(
-                &out_device,
-                out_setup.config,
-                out_channels,
-                out_first,
-                processor,
-                shared.clone(),
-            ),
-            SampleFormat::I32 => build_out_stream::<i32>(
-                &out_device,
-                out_setup.config,
-                out_channels,
-                out_first,
-                processor,
-                shared.clone(),
-            ),
-            SampleFormat::U16 => build_out_stream::<u16>(
-                &out_device,
-                out_setup.config,
-                out_channels,
-                out_first,
-                processor,
-                shared.clone(),
-            ),
-            _ => Err("Unsupported output format for monitoring".into()),
-        }?;
-
-        input_stream
-            .play()
-            .map_err(|e| format!("Failed to start monitoring input: {e}"))?;
-        output_stream
-            .play()
-            .map_err(|e| format!("Failed to start monitoring output: {e}"))?;
-
-        Ok(Self {
-            _input_stream: input_stream,
-            _output_stream: output_stream,
-            shared,
-            output_rate,
-            io_buffer_frames,
-            input_device_name,
-        })
-    }
-
     pub fn set_active(&self, active: bool) {
         self.shared.active.store(active, Ordering::Release);
     }
@@ -393,6 +294,17 @@ impl InputMonitor {
         }
     }
 
+    pub fn losses(&self) -> [u32; 4] {
+        let shared = &self.shared;
+        [
+            &shared.lost,
+            &shared.skipped,
+            &shared.missing,
+            &shared.invalid,
+        ]
+        .map(|x| x.load(Ordering::Relaxed))
+    }
+
     pub fn input_peak(&self) -> f32 {
         f32::from_bits(self.shared.in_peak.load(Ordering::Relaxed))
     }
@@ -406,185 +318,5 @@ impl InputMonitor {
     }
 }
 
-fn build_in_stream<T: SizedSample + Sample>(
-    device: &cpal::Device,
-    config: cpal::StreamConfig,
-    channels: usize,
-    first: usize,
-    mut producer: Producer<[f32; 2]>,
-    shared: Arc<MonitorShared>,
-) -> Result<cpal::Stream, String>
-where
-    f32: cpal::FromSample<T>,
-{
-    let err_shared = shared.clone();
-    let mut priority = crate::audio::priority::Priority::stream();
-    device
-        .build_input_stream(
-            config,
-            move |data: &[T], _: &cpal::InputCallbackInfo| {
-                priority.entered();
-                let stereo = shared.stereo.load(Ordering::Acquire) && first + 1 < channels;
-                let mut block_peak = 0.0_f32;
-                for frame in data.chunks_exact(channels) {
-                    let raw_l: f32 = frame[first].to_sample();
-                    let raw_r: f32 = if stereo {
-                        frame[first + 1].to_sample()
-                    } else {
-                        raw_l
-                    };
-                    let l = if raw_l.is_finite() { raw_l } else { 0.0 };
-                    let r = if raw_r.is_finite() { raw_r } else { 0.0 };
-                    block_peak = block_peak.max(l.abs().max(r.abs()));
-                    let _ = producer.push([l, r]);
-                }
-                let prev = f32::from_bits(shared.in_peak.load(Ordering::Relaxed));
-                let smoothed = block_peak.max(prev * 0.72);
-                shared.in_peak.store(smoothed.to_bits(), Ordering::Relaxed);
-            },
-            move |err| {
-                if crate::audio::priority::recovered(err.kind()) {
-                    return;
-                }
-                err_shared.failed.store(true, Ordering::Relaxed);
-            },
-            None,
-        )
-        .map_err(|e| format!("Failed to open monitoring input: {e}"))
-}
-
-fn build_out_stream<T: SizedSample + Sample + cpal::FromSample<f32>>(
-    device: &cpal::Device,
-    config: cpal::StreamConfig,
-    channels: usize,
-    first: usize,
-    mut processor: MonitorProcessor,
-    shared: Arc<MonitorShared>,
-) -> Result<cpal::Stream, String> {
-    let err_shared = shared.clone();
-    let mut priority = crate::audio::priority::Priority::stream();
-    device
-        .build_output_stream(
-            config,
-            move |output: &mut [T], _: &cpal::OutputCallbackInfo| {
-                priority.entered();
-                let mut scratch = [[0.0_f32; 2]; RT_BLOCK_MAX];
-                let total_frames = output.len() / channels;
-                let mut offset = 0;
-                while offset < total_frames {
-                    let count = (total_frames - offset).min(RT_BLOCK_MAX);
-                    let slice = &mut scratch[..count];
-                    processor.render(&shared, slice);
-                    let out_start = offset * channels;
-                    let out_end = (offset + count) * channels;
-                    write_stereo(&mut output[out_start..out_end], slice, channels, first);
-                    offset += count;
-                }
-            },
-            move |err| {
-                if crate::audio::priority::recovered(err.kind()) {
-                    return;
-                }
-                err_shared.failed.store(true, Ordering::Relaxed);
-            },
-            None,
-        )
-        .map_err(|e| format!("Failed to open monitoring output: {e}"))
-}
-
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::audio::effects::{ComponentEffect, Plan, Rack};
-    use elevate::musical::fx::FxId;
-
-    #[test]
-    fn monitor_processor_routes_live_input_through_track_fx_and_applies_active_gate() {
-        let (mut tx, rx) = RingBuffer::<[f32; 2]>::new(4096);
-        let shared = MonitorShared::new(false);
-
-        // Connect Hay Echo (10 ms, 100% wet) to the monitor's live rack.
-        let desc = Arc::new(
-            elevate::scripting::audio_components::parse(include_str!(
-                "../../assets/scripts/components/audio/echo.lua"
-            ))
-            .unwrap(),
-        );
-        let echo = ComponentEffect::prepare(desc, 48_000).unwrap();
-        echo.set(1, 10.0).unwrap();
-        echo.set(2, 10.0).unwrap();
-        echo.set(7, 0.0).unwrap(); // no wobble
-        echo.set(8, 100.0).unwrap(); // 100% wet
-        let rack = Rack::new(Plan::Component(FxId(501), echo, None), 0);
-        shared.fx.set_rack(Some(rack), 48_000);
-        shared.gain.store(0.5_f32.to_bits(), Ordering::Relaxed);
-
-        let mut proc = MonitorProcessor::new(rx, &shared, 48_000);
-
-        // Let the delay-time ramp and anti-click gate settle (~120 ms).
-        let mut warmup = [[0.0_f32; 2]; 256];
-        for _ in 0..24 {
-            for _ in 0..256 {
-                let _ = tx.push([0.0, 0.0]);
-            }
-            proc.render(&shared, &mut warmup);
-        }
-
-        // Inject impulse + silence into the ring buffer
-        tx.push([1.0, 1.0]).unwrap();
-        for _ in 1..1024 {
-            tx.push([0.0, 0.0]).unwrap();
-        }
-        let mut out = [[0.0_f32; 2]; 1024];
-        for chunk in out.chunks_mut(256) {
-            proc.render(&shared, chunk);
-        }
-
-        // Processed echo should appear around ~480 samples, attenuated by the fader (0.5).
-        let echo_peak = out[475..490]
-            .iter()
-            .map(|f| f[0].abs())
-            .fold(0.0_f32, f32::max);
-        assert!(
-            echo_peak > 0.12 && echo_peak < 0.65,
-            "expected live echo through monitor rack, got {echo_peak}"
-        );
-
-        // When active is disabled (e.g. track muted or Auto mode during Play), it fades smoothly to silence.
-        shared.active.store(false, Ordering::Release);
-        for _ in 0..512 {
-            tx.push([0.8, 0.8]).unwrap();
-        }
-        let mut muted_out = [[0.0_f32; 2]; 512];
-        proc.render(&shared, &mut muted_out[..256]);
-        proc.render(&shared, &mut muted_out[256..]);
-        assert!(
-            muted_out[511][0].abs() < 1e-3,
-            "disabled monitor should fade to silence, got {:?}",
-            muted_out[511]
-        );
-    }
-
-    #[test]
-    fn monitor_latency_reports_buffer_ring_and_fx_pdc_in_ms() {
-        let lat = MonitorLatency {
-            sample_rate: 48_000,
-            io_buffer_frames: 256,
-            ring_frames: 128,
-            fx_pdc_frames: 96,
-        };
-        assert_eq!(lat.total_frames(), 480);
-        assert!((lat.total_ms() - 10.0).abs() < 1e-4);
-        assert!((lat.fx_pdc_ms() - 2.0).abs() < 1e-4);
-
-        let (mut tx, rx) = RingBuffer::<[f32; 2]>::new(1024);
-        let shared = MonitorShared::new(false);
-        for _ in 0..320 {
-            tx.push([0.1, 0.1]).unwrap();
-        }
-        let mut proc = MonitorProcessor::new(rx, &shared, 48_000);
-        let mut out = [[0.0_f32; 2]; 128];
-        proc.render(&shared, &mut out);
-        assert_eq!(shared.queued_frames.load(Ordering::Relaxed), 320);
-    }
-}
+mod tests;

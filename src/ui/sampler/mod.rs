@@ -7,6 +7,7 @@ mod chop_view;
 mod controls;
 mod hilo;
 mod input;
+mod prepare;
 mod view;
 mod waveform;
 
@@ -38,8 +39,12 @@ pub(in crate::ui) struct WaveDrag {
 pub(super) struct SamplerUi {
     pub drums: candidates::DrumSearch,
     pub busy: bool,
-    pub pending: bool,
+    pub replacing: Option<elevate::musical::model::InstrumentId>,
+    pub pending: std::collections::VecDeque<elevate::musical::model::InstrumentId>,
     pub task: Option<Task<()>>,
+    /// Debounce sensitivity per instrument without interrupting sample loads.
+    pub chop_analysis:
+        std::collections::HashMap<elevate::musical::model::InstrumentId, (u8, Task<()>)>,
     pub picker: Option<Task<()>>,
     pub drag: Option<(usize, Pixels, f32)>,
     pub wave_drag: Option<WaveDrag>,

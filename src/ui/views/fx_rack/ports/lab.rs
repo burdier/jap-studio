@@ -4,20 +4,25 @@ impl DawApp {
     pub(super) fn lab_modules(&self, track: TrackId, cx: &mut Context<Self>) -> Div {
         let ds = &self.ds;
         let mut row = div().w_full().flex().items_center().flex_wrap().gap(px(6.));
-        row = row.child(
-            choice_button(ds, "+ Follower → BJT", false, ds.orange)
-                .id("lab-add-patched")
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(move |this, _, _, cx| {
-                        if let Err(err) = this.append_lab_filter(track) {
-                            this.status_message = err;
-                        }
-                        cx.stop_propagation();
-                        cx.notify();
-                    }),
-                ),
-        );
+        for (label, drive) in [
+            ("+ Follower → BJT", false),
+            ("+ Follower → Lab Drive", true),
+        ] {
+            row = row.child(
+                choice_button(ds, label, false, ds.orange)
+                    .id(label)
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |this, _, _, cx| {
+                            if let Err(err) = this.append_lab_pair(track, drive) {
+                                this.status_message = err;
+                            }
+                            cx.stop_propagation();
+                            cx.notify();
+                        }),
+                    ),
+            );
+        }
         for key in [
             "auto_filter",
             "follower",
@@ -25,10 +30,15 @@ impl DawApp {
             "rc_env",
             "slew",
             "cap_osc",
+            "lab_drive",
             "drive",
             "ensemble",
         ] {
-            let id = format!("hay.fx.lab440_{key}");
+            let id = if key == "lab_drive" {
+                "hay.fx.lab_drive".to_owned()
+            } else {
+                format!("hay.fx.lab440_{key}")
+            };
             let Some(d) = self.lua_components.registry.get(&id) else {
                 continue;
             };

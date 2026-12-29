@@ -64,7 +64,7 @@ impl DawApp {
     ) -> impl IntoElement + use<> {
         let ds = &self.ds;
         let graph = LabPatch::from_params(&self.synth.params).graph;
-        let preview = self.synth_ui.lab_color.as_ref();
+        let preview = self.synth_ui.lab_preview.color.as_ref();
         let group = self.synth_ui.lab_group;
         let active = preview.map(|c| c.index);
         let bypass = preview.is_some_and(|c| c.bypass);
@@ -199,7 +199,7 @@ impl DawApp {
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(|this, _, _, cx| {
-                                        this.synth_ui.lab_color = None;
+                                        this.synth_ui.lab_preview.color = None;
                                         this.status_message =
                                             "Matrix · Current sound kept as the base".into();
                                         cx.stop_propagation();
@@ -216,7 +216,7 @@ impl DawApp {
                         .child(COLORS[index].hint),
                 );
         } else {
-            colors=colors.child(div().text_color(rgb(ds.muted)).child("Choose a color, then adjust Amount. Original lets you compare. Keep lets you combine colors."));
+            colors=colors.child(div().text_color(rgb(ds.muted)).child("Choose a color and adjust Amount. Compare with Original. Keep the color before saving or switching tracks."));
         }
         let mut grid = div()
             .flex()

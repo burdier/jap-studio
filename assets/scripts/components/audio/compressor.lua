@@ -1,7 +1,7 @@
--- Pro stereo compressor (Peak/RMS/Opto/Punch, Lookahead, Hold, Auto Rel/Gain, Dual SC EQ, Link, Drive).
+-- Pro stereo compressor (Peak/RMS/Opto/Punch/Glue, Lookahead, Hold, Auto Rel/Gain, Dual SC EQ, Link, Drive).
 return {
-    api_version = 2, kind = "audio_component", id = "hay.fx.compressor",
-    name = "Hay Comp", description = "Pro stereo compressor: Peak/RMS/Opto/Punch, Lookahead, Hold, Auto Rel/Gain, SC EQ, Link & Drive.",
+    sound_version = 6, api_version = 2, kind = "audio_component", id = "hay.fx.compressor",
+    name = "Hay Comp", description = "Pro stereo compressor: Peak/RMS/Opto/Punch/Glue, Lookahead, Hold, Auto Rel/Gain, SC EQ, Link, LUFS Auto Gain & Drive.",
     ports = { input = { kind = "audio", channels = 2 }, output = { kind = "audio", channels = 2 } },
     graph = {
         nodes = { {
@@ -38,8 +38,8 @@ return {
           min = 0, max = 100, default = 100, step = 1, unit = "%",
           targets = { { node = "comp", parameter = "mix" } } },
         { id = 7, key = "mode", label = "Style", kind = "choice",
-          choices = { "Peak", "RMS", "Opto", "Punch" },
-          min = 0, max = 3, default = 0, step = 1, unit = "tipo",
+          choices = { "Peak", "RMS", "Opto", "Punch", "Glue" },
+          min = 0, max = 4, default = 0, step = 1, unit = "tipo",
           targets = { { node = "comp", parameter = "mode" } } },
         { id = 8, key = "sc_gain", label = "SC Gain", kind = "number",
           min = -24, max = 24, default = 0, step = 0.5, unit = "dB",

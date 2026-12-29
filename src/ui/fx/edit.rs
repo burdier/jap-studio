@@ -6,7 +6,34 @@ use std::{collections::BTreeMap, sync::Arc};
 
 impl DawApp {
     pub(in crate::ui) fn edit_fx(&mut self, track: TrackId, edit: FxEdit) -> Result<(), String> {
-        self.edit_fx_pair(track, edit, None)
+        // A saved revision must always be able to represent its style.
+        // Downgrading Glue recalls Peak in the same project edit.
+        let mut linked = None;
+        if let FxEdit::Parameter(id, key, value) = &edit
+            && matches!(*key, 7 | elevate::scripting::audio_components::SOUND)
+            && self
+                .lua_components
+                .instances
+                .get(id)
+                .is_some_and(|fx| fx.descriptor().id == "hay.fx.compressor")
+            && let Some(node) = self.fx_chain(track).and_then(|chain| chain.find(*id))
+            && let elevate::musical::fx::FxKind::Effect { parameters, .. } = &node.kind
+        {
+            let version = elevate::scripting::audio_components::SOUND;
+            if *key == version && *value < 3. && parameters.get(&7) == Some(&4.) {
+                linked = Some((*id, 7, 0.));
+            } else if *key == 7
+                && *value == 4.
+                && parameters.get(&version).copied().unwrap_or(0.) < 3.
+            {
+                return Err("Glue requires Hay Comp V4".into());
+            }
+        }
+        self.edit_fx_pair(track, edit, linked)?;
+        if let Some((id, _, _)) = linked {
+            self.fx.active_device_preset.remove(&id);
+        }
+        Ok(())
     }
 
     pub(in crate::ui) fn edit_fx_pair(
@@ -54,6 +81,18 @@ impl DawApp {
             FxEdit::Parameter(id, parameter, value) => Some((*id, *parameter, *value)),
             _ => None,
         };
+        let latency_edit = parameter_change
+            .into_iter()
+            .chain(linked)
+            .find(|(id, key, _)| {
+                self.lua_components
+                    .instances
+                    .get(id)
+                    .is_some_and(|fx| fx.latency_control(*key))
+            });
+        if latency_edit.is_some() && (self.transport_active() || self.is_any_recording()) {
+            return Err("Stop playback before changing lookahead or processing latency".into());
+        }
         let trim_change = match &edit {
             FxEdit::OutputTrim(id, _) if linked.is_none() => Some((*id, chain.revision())),
             _ => None,
@@ -77,15 +116,19 @@ impl DawApp {
             chain.apply(FxEdit::Parameter(id, parameter, value))?;
         }
         let mut component_instances = self.lua_components.instances.clone();
-        if changed_patch {
-            let node = selected
+        if changed_patch || latency_edit.is_some() {
+            // Validate against the new delay before publishing either the instance
+            // or its compensating branches. A failed edit leaves the live rack intact.
+            let node = latency_edit
+                .map(|edit| edit.0)
+                .or(selected)
                 .and_then(|id| chain.find(id))
-                .ok_or("Missing Hay Comp")?;
+                .ok_or("Missing rack device")?;
             component_instances.remove(&node.id);
             self.prepare_subtree_components(node, &mut component_instances)?;
             let effect = component_instances
                 .get(&node.id)
-                .ok_or("Missing compressor processor")?;
+                .ok_or("Missing device processor")?;
             effect.set_bpm(self.timeline.tempo.bpm() as f32);
             if let Some(previous) = self.lua_components.instances.get(&node.id) {
                 effect.prepare_rate(previous.sample_rate());

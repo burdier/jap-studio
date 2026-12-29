@@ -2,171 +2,25 @@
 //! the feedback loop, warm tape saturation (`drive`), and subtle modulation (`wobble`).
 //! No allocations or locks in `process`; buffers are preallocated on construction.
 use crate::{
-    ParameterId, ParameterSpec, Primitive, PrimitiveError, PrimitiveInfo, ProcessSpec,
-    SignalProperty, StereoFrame,
+    ParameterId, Primitive, PrimitiveError, PrimitiveInfo, ProcessSpec, SignalProperty, StereoFrame,
 };
 
-pub const MODE: ParameterId = ParameterId(0);
-pub const TIME_L: ParameterId = ParameterId(1);
-pub const TIME_R: ParameterId = ParameterId(2);
-pub const FEEDBACK: ParameterId = ParameterId(3);
-pub const HP_HZ: ParameterId = ParameterId(4);
-pub const LP_HZ: ParameterId = ParameterId(5);
-pub const DRIVE: ParameterId = ParameterId(6);
-pub const WOBBLE: ParameterId = ParameterId(7);
-pub const MIX: ParameterId = ParameterId(8);
-pub const SYNC: ParameterId = ParameterId(9);
-pub const DIV_L: ParameterId = ParameterId(10);
-pub const DIV_R: ParameterId = ParameterId(11);
+mod controls;
+pub use controls::*;
 
-pub const MODE_STEREO: u8 = 0;
-pub const MODE_PING_PONG: u8 = 1;
-pub const MODE_MID_SIDE: u8 = 2;
-
-/// Ableton Echo-style musical divisions (`1/16` .. `1/1`).
-pub const ECHO_DIVISIONS: [(&str, f64); 9] = [
-    ("1/16", 0.25),
-    ("1/8T", 1.0 / 3.0),
-    ("1/8", 0.5),
-    ("1/8.", 0.75),
-    ("1/4T", 2.0 / 3.0),
-    ("1/4", 1.0),
-    ("1/4.", 1.5),
-    ("1/2", 2.0),
-    ("1/1", 4.0),
-];
-
-pub fn division_ms(index: u8, bpm: f64) -> f32 {
-    let beats = ECHO_DIVISIONS
-        .get(usize::from(index))
-        .map_or(0.75, |&(_, b)| b);
-    let safe_bpm = bpm.clamp(20.0, 360.0);
-    ((beats * 60_000.0 / safe_bpm) as f32).clamp(1.0, 2000.0)
+// Allocate at prepare time for one whole note at 20 BPM plus the 4.5 ms
+// modulation range. Cap allocation at the highest supported sample rate.
+fn delay_capacity(sr: f32) -> usize {
+    (sr.min(192_000.) * 12.005).ceil() as usize + 4
 }
 
-pub fn division_label(index: u8) -> &'static str {
-    ECHO_DIVISIONS
-        .get(usize::from(index))
-        .map_or("1/8.", |&(l, _)| l)
-}
-
-/// Up to 2.0 s at 192 kHz (384,000 samples per channel), preallocated off the RT thread.
-const MAX_DELAY_SAMPLES: usize = 384_000;
-
-const PARAMETERS: &[ParameterSpec] = &[
-    ParameterSpec {
-        id: MODE,
-        key: "mode",
-        name: "Mode",
-        unit: "type",
-        min: 0.0,
-        max: 2.0,
-        default: 0.0,
-    },
-    ParameterSpec {
-        id: TIME_L,
-        key: "time_l",
-        name: "Time L",
-        unit: "ms",
-        min: 1.0,
-        max: 2000.0,
-        default: 375.0,
-    },
-    ParameterSpec {
-        id: TIME_R,
-        key: "time_r",
-        name: "Time R",
-        unit: "ms",
-        min: 1.0,
-        max: 2000.0,
-        default: 375.0,
-    },
-    ParameterSpec {
-        id: FEEDBACK,
-        key: "feedback",
-        name: "Feedback",
-        unit: "%",
-        min: 0.0,
-        max: 95.0,
-        default: 42.0,
-    },
-    ParameterSpec {
-        id: HP_HZ,
-        key: "hp",
-        name: "HP Filter",
-        unit: "Hz",
-        min: 20.0,
-        max: 4000.0,
-        default: 120.0,
-    },
-    ParameterSpec {
-        id: LP_HZ,
-        key: "lp",
-        name: "LP Filter",
-        unit: "Hz",
-        min: 500.0,
-        max: 20000.0,
-        default: 6500.0,
-    },
-    ParameterSpec {
-        id: DRIVE,
-        key: "drive",
-        name: "Drive",
-        unit: "%",
-        min: 0.0,
-        max: 100.0,
-        default: 15.0,
-    },
-    ParameterSpec {
-        id: WOBBLE,
-        key: "wobble",
-        name: "Wobble",
-        unit: "%",
-        min: 0.0,
-        max: 100.0,
-        default: 12.0,
-    },
-    ParameterSpec {
-        id: MIX,
-        key: "mix",
-        name: "Dry/Wet",
-        unit: "%",
-        min: 0.0,
-        max: 100.0,
-        default: 30.0,
-    },
-    ParameterSpec {
-        id: SYNC,
-        key: "sync",
-        name: "Tempo",
-        unit: "type",
-        min: 0.0,
-        max: 1.0,
-        default: 0.0,
-    },
-    ParameterSpec {
-        id: DIV_L,
-        key: "div_l",
-        name: "Division L",
-        unit: "type",
-        min: 0.0,
-        max: 8.0,
-        default: 3.0,
-    },
-    ParameterSpec {
-        id: DIV_R,
-        key: "div_r",
-        name: "Division R",
-        unit: "type",
-        min: 0.0,
-        max: 8.0,
-        default: 3.0,
-    },
-];
+const LEGACY_DELAY_SAMPLES: usize = 384_000;
 
 pub struct Echo {
     sample_rate: f32,
     tempo_bpm: f64,
+    v2: bool,
+    v3: bool,
     bypassed: bool,
     mode: u8,
     time_l_ms: f32,
@@ -185,8 +39,8 @@ pub struct Echo {
     buf_l: Box<[f32]>,
     buf_r: Box<[f32]>,
     write_pos: usize,
-    smooth_delay_l: f32,
-    smooth_delay_r: f32,
+    smooth_delay_l: f64,
+    smooth_delay_r: f64,
     delay_initialized: bool,
     hp_prev_in: [f32; 2],
     hp_prev_out: [f32; 2],
@@ -205,10 +59,13 @@ impl Echo {
 
     pub fn new(specification: ProcessSpec) -> Self {
         let sr = specification.sample_rate().max(8_000.0) as f32;
-        let init_delay = (375.0 * 0.001 * sr).clamp(1.0, (MAX_DELAY_SAMPLES - 4) as f32);
+        let capacity = delay_capacity(sr);
+        let init_delay = f64::from(375.0 * 0.001 * sr);
         Self {
             sample_rate: sr,
             tempo_bpm: 120.0,
+            v2: false,
+            v3: false,
             bypassed: false,
             mode: MODE_STEREO,
             time_l_ms: 375.0,
@@ -222,8 +79,8 @@ impl Echo {
             sync: false,
             div_l: 3,
             div_r: 3,
-            buf_l: vec![0.0; MAX_DELAY_SAMPLES].into_boxed_slice(),
-            buf_r: vec![0.0; MAX_DELAY_SAMPLES].into_boxed_slice(),
+            buf_l: vec![0.0; capacity].into_boxed_slice(),
+            buf_r: vec![0.0; capacity].into_boxed_slice(),
             write_pos: 0,
             smooth_delay_l: init_delay,
             smooth_delay_r: init_delay,
@@ -236,8 +93,18 @@ impl Echo {
         }
     }
 
-    fn delay_targets(&mut self, sr: f32) -> (f32, f32, f32) {
-        let max_d = (MAX_DELAY_SAMPLES - 4) as f32;
+    fn max_delay(&self) -> f32 {
+        let capacity = self.buf_l.len();
+        let len = if self.v3 {
+            capacity
+        } else {
+            capacity.min(LEGACY_DELAY_SAMPLES)
+        };
+        (len - 4) as f32
+    }
+
+    fn delay_targets(&self, sr: f32) -> (f32, f32, f32) {
+        let max_d = self.max_delay();
         let eff_l_ms = if self.sync {
             division_ms(self.div_l, self.tempo_bpm)
         } else {
@@ -248,16 +115,41 @@ impl Echo {
         } else {
             self.time_r_ms
         };
-        let target_l = (eff_l_ms * 0.001 * sr).clamp(1.0, max_d);
-        let target_r = (eff_r_ms * 0.001 * sr).clamp(1.0, max_d);
-        if !self.delay_initialized {
-            self.smooth_delay_l = target_l;
-            self.smooth_delay_r = target_r;
-            self.delay_initialized = true;
-        }
+        let samples = |ms: f32| {
+            let value = if self.v3 {
+                (f64::from(ms) * f64::from(sr) / 1000.) as f32
+            } else {
+                ms.min(2000.) * 0.001 * sr
+            };
+            value.clamp(1., max_d)
+        };
+        let target_l = samples(eff_l_ms);
+        let target_r = samples(eff_r_ms);
         let delay_smooth = (-1.0 / (0.025 * sr)).exp();
 
         (target_l, target_r, delay_smooth)
+    }
+
+    // Long delays in f32 can stall hundreds of samples short after a tempo
+    // change. Keep the legacy recurrence in f32 for existing sessions.
+    #[inline]
+    fn advance_delays(&mut self, left: f32, right: f32, smooth: f32) {
+        if !self.delay_initialized {
+            self.smooth_delay_l = f64::from(left);
+            self.smooth_delay_r = f64::from(right);
+            self.delay_initialized = true;
+            return;
+        }
+        let advance = |current: f64, target: f32| {
+            if self.v3 {
+                let t = f64::from(target);
+                t + (current - t) * f64::from(smooth)
+            } else {
+                f64::from(target + (current as f32 - target) * smooth)
+            }
+        };
+        self.smooth_delay_l = advance(self.smooth_delay_l, left);
+        self.smooth_delay_r = advance(self.smooth_delay_r, right);
     }
 
     #[inline]
@@ -282,6 +174,12 @@ impl Echo {
 }
 
 impl Primitive for Echo {
+    fn set_v2(&mut self, active: bool) {
+        self.v2 = active;
+    }
+    fn set_v3(&mut self, active: bool) {
+        self.v3 = active;
+    }
     fn info(&self) -> &'static PrimitiveInfo {
         Self::INFO
     }
@@ -336,6 +234,11 @@ impl Primitive for Echo {
 
     fn prepare(&mut self, specification: ProcessSpec) {
         self.sample_rate = specification.sample_rate().max(8_000.0) as f32;
+        let capacity = delay_capacity(self.sample_rate);
+        if self.buf_l.len() != capacity {
+            self.buf_l = vec![0.; capacity].into_boxed_slice();
+            self.buf_r = vec![0.; capacity].into_boxed_slice();
+        }
         self.reset();
     }
 
@@ -349,8 +252,13 @@ impl Primitive for Echo {
         if self.bypassed || frames.is_empty() {
             return;
         }
+        let read = if self.v2 {
+            super::interpolation::read
+        } else {
+            Self::read_linear
+        };
         let sr = self.sample_rate.max(8_000.0);
-        let max_d = (MAX_DELAY_SAMPLES - 4) as f32;
+        let max_d = self.max_delay();
         let (target_l, target_r, delay_smooth) = self.delay_targets(sr);
         let fb = (self.feedback_pct / 100.0).clamp(0.0, 0.95);
         let drive = (self.drive_pct / 100.0).clamp(0.0, 1.0);
@@ -369,8 +277,7 @@ impl Primitive for Echo {
 
         let mut writes = 0u32;
         for frame in frames.iter_mut() {
-            self.smooth_delay_l = target_l + (self.smooth_delay_l - target_l) * delay_smooth;
-            self.smooth_delay_r = target_r + (self.smooth_delay_r - target_r) * delay_smooth;
+            self.advance_delays(target_l, target_r, delay_smooth);
 
             self.lfo_phase += lfo_inc;
             if self.lfo_phase >= std::f32::consts::TAU {
@@ -379,11 +286,11 @@ impl Primitive for Echo {
             let mod_l = self.lfo_phase.sin() * wobble_depth_samples;
             let mod_r = (self.lfo_phase + 1.570_796_4).sin() * wobble_depth_samples;
 
-            let dl = (self.smooth_delay_l + mod_l).clamp(1.0, max_d);
-            let dr = (self.smooth_delay_r + mod_r).clamp(1.0, max_d);
+            let dl = (self.smooth_delay_l as f32 + mod_l).clamp(1.0, max_d);
+            let dr = (self.smooth_delay_r as f32 + mod_r).clamp(1.0, max_d);
 
-            let tap_l = Self::read_linear(&self.buf_l, self.write_pos, dl);
-            let tap_r = Self::read_linear(&self.buf_r, self.write_pos, dr);
+            let tap_l = read(&self.buf_l, self.write_pos, dl);
+            let tap_r = read(&self.buf_r, self.write_pos, dr);
 
             // HP + LP filter + Drive inside the feedback loop (analog tone).
             let mut proc = [tap_l, tap_r];
@@ -395,7 +302,14 @@ impl Primitive for Echo {
                 let lp = self.lp_state[ch] + lp_alpha * (hp - self.lp_state[ch]);
                 let lp = if lp.abs() < 1e-24 { 0.0 } else { lp };
                 self.lp_state[ch] = lp;
-                let sat = Self::saturate(lp, drive);
+                // In V1 normalizing by tanh(g) made the low-level loop gain
+                // exceed one even at modest feedback. Unity slope at rest.
+                let sat = if self.v2 && drive > 0.001 {
+                    let g = 1. + 3.5 * drive;
+                    (lp * g).tanh() / g
+                } else {
+                    Self::saturate(lp, drive)
+                };
                 proc[ch] = if sat.abs() < 1e-24 { 0.0 } else { sat };
             }
 
@@ -457,7 +371,6 @@ impl Primitive for Echo {
     fn process_silence(&mut self, frames: usize) -> bool {
         if self.bypassed
             || frames == 0
-            || self.pending != 0
             || self.hp_prev_in != [0.; 2]
             || self.hp_prev_out != [0.; 2]
             || self.lp_state != [0.; 2]
@@ -466,17 +379,37 @@ impl Primitive for Echo {
         }
         let sr = self.sample_rate.max(8_000.);
         let (left, right, smooth) = self.delay_targets(sr);
+        let len = self.buf_l.len();
+        // A smoothed delay stays between the current tap and its target.
+        // Include modulation and interpolation neighbours, and recheck on
+        // every block in case a new tempo brings older audio back into range.
+        let oldest = left
+            .max(right)
+            .max(self.smooth_delay_l as f32)
+            .max(self.smooth_delay_r as f32);
+        let horizon = (oldest + sr * 0.0045).ceil() as usize + 4;
+        if self.pending > len.saturating_sub(horizon) {
+            return false;
+        }
         let inc = std::f32::consts::TAU * 0.65 / sr;
         // Repeated f32 additions preserve the exact modulation phase.
         for _ in 0..frames {
-            self.smooth_delay_l = left + (self.smooth_delay_l - left) * smooth;
-            self.smooth_delay_r = right + (self.smooth_delay_r - right) * smooth;
+            self.advance_delays(left, right, smooth);
             self.lfo_phase += inc;
             if self.lfo_phase >= std::f32::consts::TAU {
                 self.lfo_phase -= std::f32::consts::TAU;
             }
         }
-        self.write_pos = (self.write_pos + frames) % self.buf_l.len();
+        if self.pending > 0 {
+            let count = frames.min(len);
+            let first = count.min(len - self.write_pos);
+            for buf in [&mut self.buf_l, &mut self.buf_r] {
+                buf[self.write_pos..self.write_pos + first].fill(0.);
+                buf[..count - first].fill(0.);
+            }
+            self.pending = self.pending.saturating_sub(frames);
+        }
+        self.write_pos = (self.write_pos + frames) % len;
         true
     }
 
@@ -484,9 +417,11 @@ impl Primitive for Echo {
         self.buf_l.fill(0.0);
         self.buf_r.fill(0.0);
         self.write_pos = 0;
-        let max_d = (MAX_DELAY_SAMPLES - 4) as f32;
-        self.smooth_delay_l = (self.time_l_ms * 0.001 * self.sample_rate).clamp(1.0, max_d);
-        self.smooth_delay_r = (self.time_r_ms * 0.001 * self.sample_rate).clamp(1.0, max_d);
+        let max_d = self.max_delay();
+        self.smooth_delay_l =
+            f64::from((self.time_l_ms * 0.001 * self.sample_rate).clamp(1.0, max_d));
+        self.smooth_delay_r =
+            f64::from((self.time_r_ms * 0.001 * self.sample_rate).clamp(1.0, max_d));
         self.delay_initialized = false;
         self.hp_prev_in = [0.0; 2];
         self.hp_prev_out = [0.0; 2];
@@ -570,5 +505,107 @@ mod tests {
             peak_at_50ms > 0.25,
             "expected Sync 1/16 @ 300 BPM echo at sample 2400, got {peak_at_50ms}"
         );
+    }
+
+    #[test]
+    fn whole_note_respects_slow_project_tempos_and_legacy_recall() {
+        let mut echo = Echo::new(ProcessSpec::new(48_000.).unwrap());
+        echo.set_v2(true);
+        for (key, val) in [
+            (SYNC, 1.),
+            (DIV_L, 8.),
+            (DIV_R, 8.),
+            (WOBBLE, 0.),
+            (MIX, 100.),
+            (FEEDBACK, 0.),
+        ] {
+            echo.set_parameter(key, val).unwrap();
+        }
+        for (v3, bpm, rate, sample) in [
+            (false, 100., 48_000., 96_000),
+            (true, 100., 48_000., 115_200),
+            (true, 20., 8_000., 96_000),
+            (true, 100., 96_000., 230_400),
+        ] {
+            echo.set_v3(v3);
+            echo.set_tempo_bpm(bpm);
+            echo.prepare(ProcessSpec::new(rate).unwrap());
+            let mut block = vec![[0., 0.]; sample + 1];
+            block[0] = [0.6; 2];
+            for chunk in block.chunks_mut(237) {
+                echo.process(chunk);
+            }
+            assert!(block[..sample].iter().flatten().all(|x| *x == 0.));
+            assert!(block[sample].iter().all(|x| *x > 0.1));
+        }
+    }
+
+    #[test]
+    fn ping_pong_crosses_only_after_one_full_trip_through_each_delay() {
+        let mut echo = Echo::new(ProcessSpec::new(48_000.).unwrap());
+        echo.set_v2(true);
+        echo.set_v3(true);
+        for (key, val) in [
+            (MODE, 1.),
+            (TIME_L, 250.),
+            (TIME_R, 375.),
+            (MIX, 100.),
+            (WOBBLE, 0.),
+            (DRIVE, 0.),
+        ] {
+            echo.set_parameter(key, val).unwrap();
+        }
+        for feedback in [0., 50.] {
+            echo.set_parameter(FEEDBACK, feedback).unwrap();
+            echo.reset();
+            let mut block = vec![[0., 0.]; 48_000];
+            block[0] = [1.; 2];
+            echo.process(&mut block);
+            let onset = |ch: usize| block.iter().position(|f| f[ch].abs() > 0.001);
+            assert_eq!(onset(0), Some(12_000));
+            assert_eq!(onset(1), (feedback > 0.).then_some(30_000));
+        }
+    }
+
+    #[test]
+    fn a_longer_tempo_tap_can_recover_older_history_after_an_idle_block() {
+        let render = |sleep| {
+            let mut echo = Echo::new(ProcessSpec::new(8_000.).unwrap());
+            echo.set_v2(true);
+            echo.set_v3(true);
+            for (key, value) in [
+                (SYNC, 1.),
+                (DIV_L, 0.),
+                (DIV_R, 0.),
+                (WOBBLE, 0.),
+                (FEEDBACK, 0.),
+                (MIX, 100.),
+            ] {
+                echo.set_parameter(key, value).unwrap();
+            }
+            echo.set_tempo_bpm(300.);
+            let mut start = vec![[0.; 2]; 3200];
+            start[0] = [1.; 2];
+            for chunk in start.chunks_mut(256) {
+                echo.process(chunk);
+            }
+            if sleep {
+                assert!(echo.process_silence(2000));
+            } else {
+                echo.process(&mut vec![[0.; 2]; 2000]);
+            }
+            echo.set_parameter(DIV_L, 8.).unwrap();
+            echo.set_tempo_bpm(120.);
+            let mut tail = vec![[0.; 2]; 12_000];
+            for frames in tail.chunks_mut(157) {
+                if !sleep || !echo.process_silence(frames.len()) {
+                    echo.process(frames);
+                }
+            }
+            tail
+        };
+        let reference = render(false);
+        assert!(reference[10_800][0] > 0.1);
+        assert_eq!(render(true), reference);
     }
 }

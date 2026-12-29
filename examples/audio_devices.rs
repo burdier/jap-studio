@@ -1,13 +1,14 @@
 //! Real DAW device inventory. --connect-silent briefly opens a silent output.
 #[cfg(feature = "ui")]
-#[allow(dead_code)]
-#[path = "../src/audio/device.rs"]
-mod device;
+#[path = "../src/audio"]
+#[allow(dead_code, unused_imports)]
+mod audio {
+    pub(crate) mod device;
+    pub(crate) mod output;
+    pub(crate) mod safety;
+}
 #[cfg(feature = "ui")]
-#[allow(dead_code)]
-#[path = "../src/audio/output.rs"]
-mod output;
-
+use audio::{device, output};
 #[cfg(feature = "ui")]
 fn main() {
     let filter = std::env::args().nth(1).unwrap_or_default().to_lowercase();

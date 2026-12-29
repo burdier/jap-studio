@@ -207,10 +207,21 @@ impl ProjectDoc {
             if map.get("hay_chop").is_some() {
                 let value = read_string(&map, "hay_chop")?;
                 if !value.is_empty() {
-                    params.chop = Some(
-                        crate::devices::sampler::chop::Chop::decode(&value)
-                            .ok_or("Invalid Hay Chop markers")?,
-                    );
+                    let chop = crate::devices::sampler::chop::Chop::decode(&value)
+                        .ok_or("Invalid Hay Chop markers")?;
+                    // Old maps shared the Classic attack/release knobs with
+                    // the shot fades and overwrote the voice count in Mono.
+                    if value.split('|').count() == 4 {
+                        use crate::devices::sampler::{
+                            ATTACK, FADE_IN, FADE_OUT, RELEASE, VOICES, chop::Page,
+                        };
+                        params.set(FADE_IN, params.get(ATTACK));
+                        params.set(FADE_OUT, params.get(RELEASE));
+                        if chop.page != Page::Classic && params.get(VOICES) == 2. {
+                            params.set(VOICES, PARAMS[VOICES].default);
+                        }
+                    }
+                    params.chop = Some(chop);
                     params.sync_chop();
                 }
             }
@@ -554,4 +565,129 @@ fn chop_restores_markers_with_an_independent_sampler() {
     doc.set_samplers(&states).unwrap();
     let restored = ProjectDoc::import(&doc.snapshot().unwrap()).unwrap();
     assert_eq!(restored.samplers().unwrap(), states);
+}
+
+#[cfg(test)]
+mod chop_compatibility {
+    use super::*;
+    use crate::devices::sampler::{
+        ATTACK, CLASSIC_LENGTH, CLASSIC_START, FADE_IN, FADE_OUT, RELEASE, VOICES,
+        chop::{Page, Playback},
+    };
+    use crate::musical::track::{Track, TrackKind};
+
+    fn saved(params: SamplerParams) -> ProjectDoc {
+        let doc = ProjectDoc::new("Sample").unwrap();
+        let mut track = Track::new("Test", TrackKind::Synth);
+        let id = InstrumentId(2);
+        track.instrument = Some(id);
+        doc.reconcile_tracks(&[track]).unwrap();
+        doc.set_samplers(&[ProjectSampler {
+            id,
+            source: "fixture.wav".into(),
+            params,
+        }])
+        .unwrap();
+        doc
+    }
+
+    fn reopen(doc: &ProjectDoc) -> SamplerParams {
+        ProjectDoc::import(&doc.snapshot().unwrap())
+            .unwrap()
+            .samplers()
+            .unwrap()
+            .remove(0)
+            .params
+    }
+
+    #[test]
+    fn old_chop_maps_keep_their_pitch_trigger_and_fades_across_two_saves() {
+        for (tag, page, gate) in [
+            ("shot", Page::Shot, true),
+            ("shot", Page::Shot, false),
+            ("slice", Page::Slice, true),
+            ("slice", Page::Slice, false),
+            ("classic", Page::Classic, false),
+        ] {
+            let mut params = SamplerParams::new_chop();
+            params.set(ATTACK, 7.5);
+            params.set(RELEASE, 141.);
+            params.set(VOICES, 2.);
+            let doc = saved(params);
+            let map = doc.doc.get_map("sampler:2");
+            for spec in &PARAMS[FADE_IN..] {
+                map.delete(spec.key).unwrap();
+            }
+            map.insert(
+                "hay_chop",
+                format!("{tag}|{gate}|true|125000,750000").as_str(),
+            )
+            .unwrap();
+            let loaded = reopen(&doc);
+            let c = loaded.chop.unwrap();
+            assert_eq!(c.page, page);
+            assert_eq!(c.gate, gate);
+            assert!(c.snap && c.legacy_snap && !c.shot_keytrack);
+            assert_eq!(c.legacy_envelope, page != Page::Classic);
+            assert_eq!(c.first_key, 48);
+            assert_eq!(c.positions().collect::<Vec<_>>(), vec![12.5, 75.]);
+            assert_eq!(
+                loaded.mode,
+                if gate || page == Page::Classic {
+                    PlayMode::Classic
+                } else {
+                    PlayMode::OneShot
+                }
+            );
+            assert_eq!(loaded.keytrack, page == Page::Classic);
+            assert_eq!(loaded.choke, page != Page::Classic);
+            assert_eq!(
+                loaded.get(VOICES),
+                if page == Page::Classic { 2. } else { 32. }
+            );
+            assert_eq!((loaded.get(FADE_IN), loaded.get(FADE_OUT)), (7.5, 141.));
+            assert_eq!(reopen(&saved(loaded.clone())), loaded);
+            for id in [FADE_IN, FADE_OUT] {
+                let mut edited = loaded.clone();
+                edited.set(id, loaded.get(id));
+                assert_eq!(edited.region_config(), loaded.region_config());
+                edited.set(id, 12.);
+                assert!(!edited.chop.unwrap().legacy_envelope);
+                assert_eq!(reopen(&saved(edited.clone())), edited);
+            }
+        }
+    }
+
+    #[test]
+    fn legacy_plain_sampler_keeps_its_voice_budget_and_envelope() {
+        let mut params = SamplerParams::default();
+        params.set(VOICES, 2.);
+        params.set(ATTACK, 200.);
+        let doc = saved(params.clone());
+        let map = doc.doc.get_map("sampler:2");
+        map.delete("hay_chop").unwrap();
+        for spec in &PARAMS[FADE_IN..] {
+            map.delete(spec.key).unwrap();
+        }
+        assert_eq!(reopen(&doc), params);
+    }
+
+    #[test]
+    fn new_polyphony_and_fades_remain_independent_of_the_classic_envelope() {
+        for playback in [Playback::Mono, Playback::Poly, Playback::Thru] {
+            let mut params = SamplerParams::new_chop();
+            let c = params.chop.as_mut().unwrap();
+            c.playback = playback;
+            c.first_key = 60;
+            c.replace_regions(0., 100., 64);
+            c.toggle_manual(62);
+            params.set(VOICES, 2.);
+            params.set(CLASSIC_START, 10.);
+            params.set(CLASSIC_LENGTH, 62.);
+            params.set(FADE_IN, 2.5);
+            params.set(FADE_OUT, 500.);
+            params.sync_chop();
+            assert_eq!(reopen(&saved(params.clone())), params);
+        }
+    }
 }

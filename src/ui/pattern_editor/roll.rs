@@ -3,6 +3,7 @@ use super::PatternAction;
 use crate::ui::{
     DawApp,
     piano_roll::{
+        ContourShape, RollLane, RollTool,
         geometry::{FIRST_PITCH, Grid, LAST_PITCH},
         navigation::RollViewport,
     },
@@ -23,6 +24,13 @@ pub(in crate::ui) struct DrumRoll {
     pub selected: Option<NoteId>,
     pub viewport: RollViewport,
     pub snap: NoteGrid,
+    pub keyboard_key: Option<u8>,
+    pub hovered: Option<NoteId>,
+    pub resize_hover: bool,
+    pub tool: RollTool,
+    pub lane: RollLane,
+    pub contour: ContourShape,
+    pub hide_lane: bool,
     pub grid: Rc<Cell<Grid>>,
     drag: Option<DrumRollDrag>,
     pub preview: Option<NoteEvent>,
@@ -71,14 +79,17 @@ impl super::PatternEditor {
 }
 
 impl DrumRoll {
-    #[cfg(feature = "p2p")]
-    pub(super) fn dragging(&self) -> bool {
-        self.drag.is_some()
+    pub(in crate::ui) fn dragging(&self) -> bool {
+        self.drag.is_some() || self.keyboard_key.is_some()
     }
 
     pub(super) fn focus(&mut self, piece: &DrumPiece, pattern: &Pattern) {
         self.piece = Some(piece.id);
         self.reset_selection();
+        self.fit(piece, pattern);
+    }
+
+    pub(in crate::ui) fn fit(&mut self, piece: &DrumPiece, pattern: &Pattern) {
         let root = piece.base_note();
         let (low, high) = pattern
             .notes()
@@ -103,10 +114,13 @@ impl DrumRoll {
 
     pub(in crate::ui) fn reset_selection(&mut self) {
         self.selected = None;
+        self.hovered = None;
+        self.resize_hover = false;
         self.clear_drag();
     }
 
     pub(in crate::ui) fn clear_drag(&mut self) {
+        self.keyboard_key = None;
         self.drag = None;
         self.preview = None;
     }
@@ -134,14 +148,60 @@ impl super::PatternEditor {
 }
 
 impl DawApp {
+    pub(in crate::ui) fn drum_roll_hit(&self, at: Point<Pixels>) -> Option<(NoteId, bool)> {
+        let editor = &self.pattern_editor;
+        let piece = editor.roll.piece?;
+        let grid = editor.roll.grid.get();
+        if !grid.notes.contains(&at) {
+            return None;
+        }
+        editor
+            .pattern()
+            .notes()
+            .iter()
+            .rev()
+            .filter(|n| n.instrument == piece)
+            .find_map(|n| {
+                let rect = grid.note_bounds(n.start, n.duration, n.pitch);
+                rect.contains(&at).then(|| {
+                    (
+                        n.id,
+                        at.x >= rect.right() - (rect.size.width / 3.0).min(px(7.))
+                            && rect.size.width >= px(9.),
+                    )
+                })
+            })
+    }
+
+    pub(in crate::ui) fn hover_drum_note(&mut self, at: Point<Pixels>) -> bool {
+        let hit = self.drum_roll_hit(at);
+        let roll = &mut self.pattern_editor.roll;
+        let change = (
+            hit.map(|h| h.0),
+            hit.is_some_and(|h| h.1) || roll.tool == RollTool::Length,
+        );
+        if (roll.hovered, roll.resize_hover) == change {
+            return false;
+        }
+        (roll.hovered, roll.resize_hover) = change;
+        true
+    }
+
+    pub(in crate::ui) fn erase_drum_note(&mut self, at: Point<Pixels>) {
+        if let Some((id, _)) = self.drum_roll_hit(at) {
+            self.apply_pattern_action(PatternAction::DeleteNote(id));
+        }
+    }
+
     pub(in crate::ui) fn begin_drum_roll_input(&mut self, position: Point<Pixels>, clicks: usize) {
+        let target = self.drum_roll_hit(position);
         let editor = &mut self.pattern_editor;
         let Some(piece) = editor.roll.piece else {
             return;
         };
         let grid = editor.roll.grid.get();
         let length = editor.pattern().length();
-        let notes = editor
+        let mut notes = editor
             .pattern()
             .notes()
             .iter()
@@ -151,7 +211,7 @@ impl DawApp {
             let target = notes
                 .filter_map(|note| {
                     let bounds = grid.note_bounds(note.start, note.duration, note.pitch);
-                    let distance = (position.x - (bounds.left() + px(5.0))).abs();
+                    let distance = (position.x - (bounds.left() + px(7.5))).abs();
                     (distance <= px(9.0)).then_some((distance, note.id))
                 })
                 .min_by(|(a, _), (b, _)| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal))
@@ -167,28 +227,30 @@ impl DawApp {
         let Some((at, pitch)) = grid.pick(position, length) else {
             return;
         };
-        let hit = notes
-            .rev()
-            .find(|note| {
-                grid.note_bounds(note.start, note.duration, note.pitch)
-                    .contains(&position)
-            })
-            .cloned();
+        let hit = notes.find(|n| Some(n.id) == target.map(|h| h.0)).cloned();
         editor.roll.selected = hit.as_ref().map(|note| note.id);
         if let Some(note) = hit {
-            if clicks == 2 {
+            if editor.roll.tool == RollTool::Erase
+                || (clicks == 2 && editor.roll.tool == RollTool::Select)
+            {
                 self.apply_pattern_action(PatternAction::DeleteNote(note.id));
             } else {
-                let bounds = grid.note_bounds(note.start, note.duration, note.pitch);
-                let handle = (bounds.size.width / 3.0).min(px(7.0));
+                let resize = editor.roll.tool == RollTool::Length || target.is_some_and(|h| h.1);
+                let pitch = note.pitch;
+                let velocity = note.velocity;
                 editor.roll.drag = Some(DrumRollDrag::Note {
                     pattern: editor.session.active,
                     origin: position,
                     note,
-                    resize: position.x >= bounds.right() - handle && bounds.size.width >= px(9.0),
+                    resize,
                 });
+                if !resize {
+                    self.trigger_drum_audition(piece, pitch, velocity);
+                }
             }
-        } else if clicks == 2 {
+        } else if editor.roll.tool == RollTool::Draw
+            || (clicks == 2 && editor.roll.tool == RollTool::Select)
+        {
             let step = editor.roll.snap.ticks().0;
             let at = Tick(at.0 / step * step);
             self.apply_pattern_action(PatternAction::InsertNote {
@@ -197,6 +259,7 @@ impl DawApp {
                 duration: Tick(step.min(length.0 - at.0)),
                 pitch,
             });
+            self.trigger_drum_audition(piece, pitch, 100);
         }
     }
 
@@ -210,14 +273,27 @@ impl DawApp {
             let usable = (f32::from(grid.velocity.size.height) - 16.0).max(1.0);
             let fraction =
                 (f32::from(grid.velocity.bottom() - position.y) / usable).clamp(0.0, 1.0);
-            let value = (fraction * 126.0).round() as u8 + 1;
-            if editor
-                .pattern()
-                .notes()
-                .iter()
-                .any(|note| note.id == id && note.velocity != value)
+            if let Some(prop) = editor.roll.lane.note_property()
+                && let Some(note) = editor
+                    .pattern()
+                    .notes()
+                    .iter()
+                    .find(|n| n.id == id && Some(n.instrument) == editor.roll.piece)
             {
-                self.apply_pattern_action(PatternAction::NoteVelocity { id, value });
+                let value = prop.value_at_fraction(fraction);
+                if prop.value(note) != value {
+                    if editor.roll.lane == RollLane::Velocity {
+                        self.apply_pattern_action(PatternAction::NoteVelocity {
+                            id,
+                            value: value as u8,
+                        });
+                        return true;
+                    }
+                    let mut edit = note.clone();
+                    if prop.set(&mut edit, value).is_ok() {
+                        self.apply_pattern_action(PatternAction::MoveNote(edit));
+                    }
+                }
             }
             return true;
         }
@@ -262,7 +338,17 @@ impl DawApp {
             note.pitch = pitch.clamp(0, 127) as u8;
         }
         if editor.roll.preview.as_ref() != Some(&note) {
+            let previous = editor
+                .roll
+                .preview
+                .as_ref()
+                .or_else(|| editor.pattern().notes().iter().find(|n| n.id == note.id));
+            let audition = !resize && previous.is_some_and(|n| n.pitch != note.pitch);
+            let key = (note.instrument, note.pitch, note.velocity);
             editor.roll.preview = Some(note);
+            if audition {
+                self.trigger_drum_audition(key.0, key.1, key.2);
+            }
             if self.player.is_some() {
                 self.publish_drum_edit();
             }
@@ -271,6 +357,9 @@ impl DawApp {
     }
 
     pub(in crate::ui) fn finish_drum_roll_input(&mut self, position: Point<Pixels>) -> bool {
+        if self.pattern_editor.roll.keyboard_key.take().is_some() {
+            return true;
+        }
         if matches!(
             self.pattern_editor.roll.drag,
             Some(DrumRollDrag::Note { .. })
@@ -296,7 +385,7 @@ impl DawApp {
     pub(super) fn handle_drum_roll_key(&mut self, key: &str) -> bool {
         let editor = &mut self.pattern_editor;
         if key == "escape" {
-            if editor.roll.drag.is_some() {
+            if editor.roll.dragging() {
                 let had_preview = editor.roll.preview.is_some();
                 editor.roll.clear_drag();
                 if had_preview {
@@ -332,6 +421,11 @@ impl DawApp {
             _ => return false,
         }
         if note != original {
+            if note.pitch != original.pitch {
+                let pitch = note.pitch;
+                editor.roll.viewport.reveal_pitch(pitch, &[false; 128]);
+                self.trigger_drum_audition(note.instrument, pitch, note.velocity);
+            }
             self.apply_pattern_action(PatternAction::MoveNote(note));
         }
         true

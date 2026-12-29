@@ -50,14 +50,14 @@ impl Render for DetachedPanel {
             {
                 app.instrument.request_resources();
             }
-            app.poll_piano_resources(cx);
+            let piano_loading = app.poll_piano_resources(cx);
             (
                 app.render_instrument(cx).into_any_element(),
                 app.ds.clone(),
                 app.ds.rem_size(),
                 format!("Jap Studio · {}", app.active_instrument_name()),
                 {
-                    let moving = app.instrument.loading()
+                    let moving = piano_loading
                         || app.instrument.is_running()
                         || app.sampler.clip_playing()
                         || app.vst.clip_playing()
@@ -107,6 +107,9 @@ impl Render for DetachedPanel {
                 }),
             )
             .capture_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                if this.app.read(cx).synth_ui.lab_browser.searching(window, cx) {
+                    return;
+                }
                 let workspace_handled = this
                     .app
                     .update(cx, |app, cx| app.workspace_key(event, window, cx));
@@ -115,7 +118,9 @@ impl Render for DetachedPanel {
                     cx.notify();
                     return;
                 }
-                if this.focus_handle.is_focused(window) {
+                if this.focus_handle.is_focused(window)
+                    || this.app.read(cx).synth_ui.lab_browser.focused(window)
+                {
                     let handled = this.app.update(cx, |app, cx| {
                         app.focus_midi_instrument();
                         let handled = app.handle_performance_key(event);
@@ -129,7 +134,10 @@ impl Render for DetachedPanel {
                     }
                 }
             }))
-            .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                if this.app.read(cx).synth_ui.lab_browser.searching(window, cx) {
+                    return;
+                }
                 this.app.update(cx, |app, cx| {
                     app.focus_midi_instrument();
                     app.handle_detached_key(event);

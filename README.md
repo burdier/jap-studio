@@ -8,9 +8,9 @@
 
 Write a LilyPond score, play it with Choppin, record several takes and mix the best phrases in one session.
 
-[**New in 0.14**](docs/FEATURES.md#start-a-session) · [Taller en español](https://jap.sevenpitch.dev/es/docs/#studio-workshop)
+[**New in 0.15**](docs/FEATURES.md#whats-new-in-015) · [Taller en español](https://jap.sevenpitch.dev/es/docs/#studio-workshop)
 
-[**Download**](https://github.com/burdier/jap-studio/releases/latest)　·　[Website](https://jap.sevenpitch.dev)　·　[Manual](https://jap.sevenpitch.dev/manual-jap-studio.pdf)　·　[Español](https://jap.sevenpitch.dev/es/)
+[**Download**](https://jap.sevenpitch.dev/#descargar)　·　[Website](https://jap.sevenpitch.dev)　·　[Manual](https://jap.sevenpitch.dev/manual-jap-studio.pdf)　·　[Español](https://jap.sevenpitch.dev/es/)
 
 [![LilyPond grand staff above the same piano phrase in the MIDI editor](landing/screenshots/score-editor.png)](docs/SCORE_EDITOR.md)
 
@@ -26,7 +26,9 @@ Drag [this trio](examples/trio.ly) into Arrangement. You'll get separate tracks 
 
 ## Get Jap Studio
 
-[Windows x64](https://github.com/burdier/jap-studio/releases/latest/download/JapStudio-Windows-x64.zip)　·　[macOS Apple Silicon](https://github.com/burdier/jap-studio/releases/latest/download/JapStudio-macOS-AppleSilicon.zip)　·　[Linux Flatpak](https://github.com/burdier/jap-studio/releases/latest/download/jap-studio-x86_64.flatpak)　·　[Linux portable](https://github.com/burdier/jap-studio/releases/latest/download/JapStudio-Linux-x86_64.tar.xz)
+[Windows x64](https://dl.sevenpitch.dev/latest/JapStudio-Windows-x64.zip)　·　[macOS Apple Silicon](https://dl.sevenpitch.dev/latest/JapStudio-macOS-AppleSilicon.zip)　·　[Linux Flatpak](https://dl.sevenpitch.dev/latest/jap-studio-x86_64.flatpak)　·　[Linux portable](https://dl.sevenpitch.dev/latest/JapStudio-Linux-x86_64.tar.xz)
+
+Each link follows the newest stable package for that platform. [Release notes and checksums](https://github.com/burdier/jap-studio/releases)
 
 Import works without LilyPond. To display and print scores, install [LilyPond 2.26](https://lilypond.org/download.html). On Linux, use the portable build if Flatpak can't reach your installation. [Setup guide](https://jap.sevenpitch.dev/docs/#getting-started) · [Supported notation](docs/SCORE_EDITOR.md)
 

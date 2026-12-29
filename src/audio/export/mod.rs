@@ -10,6 +10,7 @@ pub(crate) use plugins::Plugins;
 mod render;
 mod sndfile;
 mod soxr;
+mod stage;
 #[cfg(test)]
 mod tests;
 

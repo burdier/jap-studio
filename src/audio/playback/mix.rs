@@ -1,7 +1,9 @@
 //! Per-track and master summing: prepared resources and bounded work per block.
+mod delays;
 mod env_meter;
 mod prepare;
 mod retirement;
+mod tails;
 use env_meter::{EnvMeterSlot, TrackEnvState};
 use retirement::Retirement;
 
@@ -347,48 +349,12 @@ impl SyncTrackPtr {
 }
 pub(super) struct MasterDelays {
     pub longest: u64,
+    drums: DelayLine,
     input: Vec<DelayLine>,
     output: Vec<DelayLine>,
 }
 
 type DelayLine = (u64, Arc<crate::audio::effects::CompensationDelay>);
-
-impl MasterDelays {
-    pub fn prepare(
-        latencies: &[u64],
-        parents: &[Option<usize>],
-        previous: Option<&Self>,
-        previous_index: impl Fn(usize) -> Option<usize>,
-    ) -> Result<Self, String> {
-        let (longest, input, output) = compensation(latencies, parents);
-        if input.iter().chain(&output).copied().sum::<u64>() > 16 * 1024 * 1024 {
-            return Err("Cross-track latency compensation exceeds available delay memory".into());
-        }
-        let lines = |latencies: Vec<u64>, previous: Option<&[DelayLine]>| -> Vec<DelayLine> {
-            latencies
-                .into_iter()
-                .enumerate()
-                .map(|(i, samples)| {
-                    let line = previous
-                        .and_then(|old| old.get(previous_index(i)?))
-                        .filter(|(n, _)| *n == samples)
-                        .map(|(_, line)| line.clone())
-                        .unwrap_or_else(|| {
-                            Arc::new(crate::audio::effects::CompensationDelay::new(
-                                samples as usize,
-                            ))
-                        });
-                    (samples, line)
-                })
-                .collect()
-        };
-        Ok(Self {
-            longest,
-            input: lines(input, previous.map(|p| p.input.as_slice())),
-            output: lines(output, previous.map(|p| p.output.as_slice())),
-        })
-    }
-}
 
 /// Aligns child tracks at their group input and groups at the master bus.
 pub(super) fn compensation(
@@ -635,12 +601,6 @@ impl Mix {
         }
     }
 
-    pub fn has_drum_one_shot_tail(&self) -> bool {
-        self.drums
-            .as_ref()
-            .is_some_and(PreparedDrums::has_one_shot_tail)
-    }
-
     pub(super) fn prepare_next_synths(&mut self, at: u64, len: usize) {
         for track in &mut self.tracks {
             if let Some(voice) = &mut track.midi
@@ -653,57 +613,6 @@ impl Mix {
                 voice.prepare_next(plan, at, len);
             }
         }
-    }
-
-    pub fn finish_input(&mut self) {
-        for track in &mut self.tracks {
-            if let Some(voice) = &mut track.midi {
-                voice.finish_input();
-            }
-        }
-        if let Some(drums) = &mut self.drums {
-            drums.finish_input();
-        }
-    }
-
-    pub(super) fn stop_transport(&mut self, at: u64) -> u64 {
-        self.stopped_at = Some(at);
-        self.finish_input();
-        let instrument_tail = self
-            .vsts
-            .iter()
-            .map(|vst| vst.tail_frames)
-            .chain(
-                self.tracks
-                    .iter()
-                    .filter_map(|t| t.midi.as_ref())
-                    .map(|v| v.lab_tail_frames()),
-            )
-            .max()
-            .unwrap_or(0);
-        let fx_tail = self
-            .tracks
-            .iter()
-            .map(|track| {
-                track.control.fx.tail_frames().saturating_add(
-                    track
-                        .control
-                        .parent
-                        .map_or(0, |parent| self.tracks[parent].control.fx.tail_frames()),
-                )
-            })
-            .max()
-            .unwrap_or(0);
-        let return_tail = self
-            .return_order
-            .iter()
-            .map(|&index| self.tracks[index].control.fx.tail_frames())
-            .max()
-            .unwrap_or(0);
-        instrument_tail
-            .saturating_add(fx_tail)
-            .saturating_add(return_tail)
-            .saturating_add(self.delays.read(|delays| delays.longest))
     }
 
     pub fn render_with_drums(
@@ -1078,6 +987,13 @@ impl Mix {
             }
         });
         if has_drums {
+            // The raw drum bus can still trigger sidechains without added delay.
+            // Delay only its contribution to the compensated master mix.
+            self.delays.read(|d| {
+                if d.longest != 0 {
+                    d.drums.1.process(&mut self.drum_bus[..len]);
+                }
+            });
             for (sum, frame) in block.iter_mut().zip(self.drum_bus[..len].iter()) {
                 sum[0] += frame[0];
                 sum[1] += frame[1];

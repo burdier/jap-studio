@@ -134,6 +134,7 @@ pub(super) fn render_disperser_curve(
     amount: f32,
     pinch_pct: f32,
     spread_pct: f32,
+    mix_pct: f32,
     cx: &mut Context<DawApp>,
 ) -> impl IntoElement {
     use elevate::primitives::disperser::group_delay_profile;
@@ -176,10 +177,18 @@ pub(super) fn render_disperser_curve(
         });
     }
 
-    let readout = format!(
-        "{freq_hz:.0} Hz · {:.0} stg · Pinch {pinch_pct:.0}%",
-        amount.round()
-    );
+    // At a phase difference of pi the magnitude is |dry - wet|.
+    let minimum = (1. - 0.02 * mix_pct).abs();
+    let note = if minimum < 0.001 {
+        "Full cancellation possible".to_owned()
+    } else if minimum < 0.99 {
+        format!("Notches to {:.1} dB", 20. * minimum.log10())
+    } else if mix_pct > 0. {
+        "Watch peaks".to_owned()
+    } else {
+        "Dry".to_owned()
+    };
+    let readout = format!("{freq_hz:.0} Hz · {amount:.0} stg · {note}");
     let model = CurveModel {
         grid_x: frequency::grid_x().into(),
         grid_y: vec![0.25, 0.5, 0.75],

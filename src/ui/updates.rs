@@ -6,7 +6,7 @@ use gpui::{AppContext, Context};
 use std::process::Command;
 
 const KEY: &str = "CHECK_UPDATES";
-const FEED: &str = "https://api.github.com/repos/burdier/jap-studio/releases?per_page=10";
+const FEED: &str = "https://api.github.com/repos/burdier/jap-studio/releases?per_page=30";
 const RELEASES: &str = "https://github.com/burdier/jap-studio/releases";
 type Version = [u32; 3];
 
@@ -29,12 +29,32 @@ pub(super) fn installed() -> &'static str {
         .unwrap_or(include_str!("../../VERSION").trim())
 }
 
-fn newest(bytes: &[u8]) -> Option<(Version, serde_json::Value)> {
+// A Linux-only hotfix must not prompt Windows or Mac users to install it.
+fn package_name() -> Option<&'static str> {
+    match (std::env::consts::OS, std::env::consts::ARCH) {
+        ("windows", "x86_64") => Some("JapStudio-Windows-x64.zip"),
+        ("macos", "aarch64") => Some("JapStudio-macOS-AppleSilicon.zip"),
+        ("linux", "x86_64") if std::env::var_os("FLATPAK_ID").is_some() => {
+            Some("jap-studio-x86_64.flatpak")
+        }
+        ("linux", "x86_64") => Some("JapStudio-Linux-x86_64.tar.xz"),
+        _ => None,
+    }
+}
+
+fn newest(bytes: &[u8], package: &str) -> Option<(Version, serde_json::Value)> {
     let rows: serde_json::Value = serde_json::from_slice(bytes).ok()?;
     rows.as_array()?
         .iter()
         .filter_map(|row| {
-            if row.get("draft")?.as_bool()? || row.get("prerelease")?.as_bool()? {
+            if row.get("draft")?.as_bool()?
+                || row.get("prerelease")?.as_bool()?
+                || !row.get("assets")?.as_array()?.iter().any(|a| {
+                    a["name"] == package
+                        && a["state"] == "uploaded"
+                        && a["size"].as_u64().is_some_and(|s| s > 0)
+                })
+            {
                 return None;
             }
             Some((
@@ -72,7 +92,7 @@ fn fetch() -> Option<(Version, Install)> {
             "--connect-timeout",
             "4",
             "--max-filesize",
-            "524288",
+            "2097152",
             "--user-agent",
             "JapStudio-UpdateCheck",
             FEED,
@@ -82,7 +102,7 @@ fn fetch() -> Option<(Version, Install)> {
     if !result.status.success() {
         return None;
     }
-    let (version, _row) = newest(&result.stdout)?;
+    let (version, _row) = newest(&result.stdout, package_name()?)?;
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
     if let Some((dir, asset)) = portable::root().zip(portable::Asset::from_feed(&_row)) {
         return Some((version, Install::Offer(dir, asset)));
@@ -311,17 +331,33 @@ mod tests {
 
     #[test]
     fn only_numeric_stable_tags_can_be_offered() {
-        let feed = br#"[{"tag_name":"latest","draft":false,"prerelease":false},
-          {"tag_name":"v1.9.10","draft":false,"prerelease":false},
-          {"tag_name":"v1.10.2","draft":false,"prerelease":false},
-          {"tag_name":"v7.0.0","draft":true,"prerelease":false},
-          {"tag_name":"v8.0.0","draft":false,"prerelease":true},
-          {"tag_name":"v9.0.0/evil","draft":false,"prerelease":false}]"#;
-        assert_eq!(newest(feed).map(|(version, _)| version), Some([1, 10, 2]));
+        let mut rows = Vec::new();
+        for tag in [
+            "latest",
+            "v1.9.10",
+            "v1.10.2",
+            "v7.0.0",
+            "v8.0.0",
+            "v9.0.0/evil",
+        ] {
+            rows.push(serde_json::json!({
+                "tag_name": tag, "draft": tag == "v7.0.0", "prerelease": tag == "v8.0.0",
+                "assets": [{"name":"mac.zip","size":123,"state":"uploaded"}]
+            }));
+        }
+        rows.push(serde_json::json!({
+            "tag_name": "v1.10.3", "draft": false, "prerelease": false,
+            "assets": [{"name":"linux.tar.xz","size":123,"state":"uploaded"},
+                       {"name":"mac.zip","size":0,"state":"starter"}]
+        }));
+        let feed = serde_json::to_vec(&rows).unwrap();
+        assert_eq!(newest(&feed, "mac.zip").map(|v| v.0), Some([1, 10, 2]));
+        assert_eq!(newest(&feed, "linux.tar.xz").map(|v| v.0), Some([1, 10, 3]));
+        assert!(newest(&feed, "unknown").is_none());
         for raw in ["", "1.2", "0.01.0", "1.2.3-rc1", "1.2.3.4", "1.2.+3"] {
             assert_eq!(parse_version(raw), None);
         }
-        assert_eq!(newest(br#"{"message":"rate limited"}"#), None);
+        assert_eq!(newest(br#"{"message":"rate limited"}"#, "mac.zip"), None);
     }
 
     #[test]

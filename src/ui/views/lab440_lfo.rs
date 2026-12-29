@@ -154,7 +154,7 @@ impl DawApp {
         let t = Timing::new(p.lfo_trim, 0);
         let amount = p.graph.amount(Node::Lfo, Input::Cutoff);
         let routed = p.graph.iter().any(|w| w.from == Node::Lfo);
-        let comparing = self.synth_ui.lfo_compare.is_some();
+        let comparing = self.synth_ui.lab_preview.stock_lfo();
         let panel = div()
             .flex()
             .flex_col()

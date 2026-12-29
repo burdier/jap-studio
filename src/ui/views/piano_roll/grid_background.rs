@@ -14,7 +14,7 @@ pub(in crate::ui::views) fn paint_rows(
     highlight: bool,
     show_scale_keyboard: bool,
     scale: PitchScale,
-    active_key: Option<u8>,
+    live_keys: &[bool; 128],
     playing_pitches: Option<&[bool; 128]>,
     window: &mut Window,
     cx: &mut App,
@@ -89,7 +89,9 @@ pub(in crate::ui::views) fn paint_rows(
                 0.6,
                 (ds.muted << 8) | 0x90,
             );
-            if grid.row_height >= ds.font_size_xs || pitch % 12 == 0 {
+            if (grid.row_height >= ds.font_size_xs || pitch % 12 == 0)
+                && !(live_keys[usize::from(pitch)] && grid.row_height >= ds.font_size_xs - 1.0)
+            {
                 label(
                     window,
                     cx,
@@ -140,7 +142,7 @@ pub(in crate::ui::views) fn paint_rows(
                 (ds.success << 8) | 0x1e,
             );
         }
-        if active_key == Some(pitch) {
+        if live_keys[usize::from(pitch)] {
             rectangle(
                 window,
                 keys_left,
@@ -155,8 +157,21 @@ pub(in crate::ui::views) fn paint_rows(
                 y,
                 f32::from(grid.notes.size.width),
                 grid.row_height,
-                (ds.cyan << 8) | 0x1a,
+                (ds.cyan << 8) | 0x26,
             );
+            if grid.row_height >= ds.font_size_xs - 1.0 {
+                label(
+                    window,
+                    cx,
+                    &note_name(pitch),
+                    point(
+                        keys_left + px(4.),
+                        y + px((grid.row_height - ds.font_size_xs).max(0.) * 0.5),
+                    ),
+                    ds.panel_dark,
+                    ds.font_size_xs - 1.0,
+                );
+            }
         }
     }
     rectangle(

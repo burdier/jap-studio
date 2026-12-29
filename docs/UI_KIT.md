@@ -1,8 +1,12 @@
 # Jap Studio UI Kit & Device Layout System
 
+**Hay rack revisions.** The compact pill in the device mode row shows the current sound and cycles through available revisions. Keep it outside the editable knob list. Hide unavailable revision-specific controls. Hay Comp V4 through V6 open on **History**. **Curve** restores the editable transfer view in the same slot. Use the muted input and cyan output below the separate reduction trace. Keep the four-second display tied to elapsed time, using rack readings only while the card is visible. The Hay Comp patch editor offers 5 ms alongside the other RMS window choices. The Clean RMS preset changes the knobs and leaves the sound revision in the user’s hands. The OTT display interpolates between three measured gains. The Shaper display accounts for the mix. Disperser warns about peaks and phase cancellation. See [Hay rack checks](HAY_FX_V3.md).
+
 **Device browser.** Open `:add` as a floating launcher near the top of the workspace. Focus search immediately and keep it anchored while the virtual list shrinks to at most eight rows. Reserve each row for the device name, format and star. Show the destination and action below. Tab and Shift+Tab change categories. Arrow keys or a click select a result. Enter or a double-click loads it. Ctrl+D toggles a favorite and Ctrl+I opens Details. Categories, filters and details share one optional drawer. Escape dismisses the drawer first, then the launcher. Clicking outside returns directly to the workspace.
 
-**Preset browser.** Size the bank from its panel, including detached windows. Compact widths shorten the section tabs. Short panels prioritize the virtual list, selection scope and action button. Keep a tooltip for long names. Use the shared action form for both MIDI tool settings and rack replacement. Keep the close control and footer visible, scroll the fields, and stack labels above inputs on narrow windows.
+**Lab 440 bank.** Keep the search field and result count above the scrolling list. A star click changes only favorites. Keep the loaded row highlighted while another row is hovered. The envelope diagram illustrates the active ADSR settings with a fixed hold interval. Hide the details column when the bank is narrower than 760 px or shorter than 215 px. In Jap, collapse the scope on narrow layouts and the on-screen keyboard in short panels to prioritize the sound list.
+
+**Preset browser.** In Harmony, show **Insert MIDI** as the primary action for named progressions. Keep **+ MIDI FX** secondary when there are guide notes. The scope line describes the destination. Size the bank from its panel, including detached windows. Compact widths shorten the section tabs. Short panels prioritize the virtual list, selection scope and action button. Keep a tooltip for long names. Use the shared action form for both MIDI tool settings and rack replacement. Keep the close control and footer visible, scroll the fields, and stack labels above inputs on narrow windows.
 
 **Rack gestures.** In expanded and folded FX cards, start a device drag from the name with `fx_drag_title`. Keep the title in its original location during the gesture. The left and right halves show where the effect will land. The middle of a container accepts a child. Operators commit on release. Turning a knob or dragging a slider across a nearby card leaves the chain order unchanged.
 
@@ -32,7 +36,11 @@ The Piano Roll header opens a 356 px inspector. Clip arrows and extraction optio
 
 ### Hay Chop
 
-Place the three playback modes above the waveform. Keep Trigger and Gate together for 1-Shot and Slice. Only Classic shows Loop. Slice overlays alternating accent bands on the shared waveform. The pads below follow the same color order and display MIDI names. Reserve the final row for the instrument keyboard.
+Keep Classic, 1-Shot and Slice above the waveform. Wrap controls in narrow docks and let the body scroll vertically. Reserve the final row for the keyboard.
+
+- **Classic** shows Start, Length, the amplitude envelope and optional loop controls. Keep trim handles at the top and loop handles at the bottom. Dim audio outside the playback window defined by Start and Length.
+- **1-Shot and Slice** pair Trigger and Gate with Fade In and Fade Out. Draw the end fade only for Trigger. Gate fades on release. Show Keytrack only in 1-Shot. Show Voices and Retrig in Classic and in Slice with Poly selected.
+- **Slice** groups Mono, Poly and Thru together. In the Slice by row, show Sensitivity for Transient, Division for Beat, a count for Region and a gesture hint for Manual. Keep First pad and the active MIDI range visible. Match the alternating waveform bands to the numbered pads and their note names. Distinguish pinned cuts from automatic cuts and held pads from the selected pad.
 
 ### Gain staging
 
@@ -58,6 +66,7 @@ This document defines the canonical visual grammar, sizing tokens, and reusable 
 | Need | Canonical UI Kit Primitive | Module | Rule |
 |---|---|---|---|
 | Device rack shell & layout | `device_shell`, `device_header`, `device_scroll_body`, `device_stack_body`, `device_split_body`, `device_wing` | `device_layout.rs` | Top-aligned (`justify_start`). **Never** use `justify_between()` inside device bodies. `device_shell` caps height at `DEVICE_MAX_H` (`266 px`) and pins `device_header` above `device_scroll_body`. |
+| Three-way patch | `patch_strip` | `patch_strip.rs` | Connect three input rows to three fixed cards. Pass lane colors in input order. A drop swaps the two routes as one parameter change. Double-click restores the first permutation. Pair it with a choice stepper for keyboard-free precise routing. Lab Drive puts solo on the input labels and circuit bypass on the fixed A/B/C badges. Dim the inactive controls while keeping the saved amounts readable. Place the fixed-width Warm / Classic toggle at the end of the patch row so a change in voicing leaves the Punch slider in place. |
 | Device width tiers | `DeviceWidth::{Folded, Mini, CompactNarrow, Compact, Medium, Dual, Wide, Console}` | `device_layout.rs` | Every rack card width comes from `DeviceWidth::px()` (+ `SIDECHAIN_WING_W` / `MOD_ROUTES_WING_W` when a drawer is open). |
 | Mode & choice row | `device_mode_row` + `choice_button` / `choice_stepper` | `device_layout.rs`, `button.rs` | `2` choices: single toggle `choice_button` (`choices[1]`). `3–4` short choices (`≤ 20` chars total): inline `choice_button` pills. `> 4` choices or `> 20` chars: `choice_stepper` (`‹ Value ›`, left-click next, right-click prev). |
 | Compact rotary control | `fx_knob(ds, FxKnobConfig { width: DEVICE_KNOB_W, diameter: DEVICE_KNOB_D, .. }, set, reset)` | `fx_knob.rs` | `46 px` cell, `24 px` dial (`~52 px` tall, 6 knobs/row in `Compact`). Vertical drag (`160 px` turn, `Shift` `10×` fine), wheel, click-label reset, LFO/Env modulation arcs, amber `Map` highlight. |

@@ -309,6 +309,7 @@ impl DawApp {
             || self.script_task.is_some()
             || self.vst_task.is_some()
             || self.sampler_ui.busy
+            || !self.sampler_ui.chop_analysis.is_empty()
             || self.vst_effects.task.is_some()
             || self.is_any_recording()
     }

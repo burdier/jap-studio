@@ -1,5 +1,5 @@
 // Coopiano by Peter Cooper, MIT, github.com/peterc/coopiano @ bba9e06713552fadf33d93490526ae9c2ab66112.
-// Jap adds shared strike preparation, virtual soundboard pickups and room mix.
+// Jap adds shared strikes, concert voicing, una corda and virtual pickups.
 #include "piano_host.hpp"
 #include <atomic>
 #include <future>
@@ -12,17 +12,20 @@ enum Preset : uint8_t { Original = 0, GrandPiano = 1, Felt = 2, Vocal = 3, Pop =
 // Only the soundboard, resonance, playing response and damper/knock options vary.
 piano::Voicing grand_voicing() {
     piano::Voicing v;
+    v.concert_grand = true;
     v.hammer.stiffness_scale = .74;
     v.hammer.mass_scale = 1.39;
     v.hammer.velocity_exponent = 1.1;
     v.hammer.maximum_velocity_mps = 4.25;
     v.hammer.felt_width_scale = 1.52;
-    v.strings.treble_decay_scale = .61;
+    v.strings.treble_decay_scale = 0.8;
     v.strings.bridge_coupling = .93;
-    v.strings.unison_detune_scale = .57;
+    v.strings.unison_detune_scale = 0.57;
     v.strings.treble_unison_detune = .45;
     v.strings.horizontal_ratio = .46;
-    v.tone.fundamental_boost_db = 2.8;
+    v.tone.fundamental_boost_db = 3.1;
+    v.tone.mid_gain_db = -1.75;
+    v.tone.mid_frequency_hz = 1450;
     v.resonance.gain = .26;
     return v;
 }
@@ -64,7 +67,7 @@ struct Profile {
         s.maximum_voices = std::clamp<size_t>(voices,1,160);
         if (preset == Original) return;
         s.voicing = grand_voicing();
-        s.voice_options.knock_gain = .79;
+        s.voice_options.knock_gain = 0.67;
         auto& board = s.voicing.soundboard;
         auto& resonance = s.voicing.resonance;
         switch (preset) {
@@ -130,6 +133,7 @@ struct Grand {
     unsigned quiet_frames = 0, rate;
     bool idle = true;
     int mic[2] = {64,64};
+    std::array<double,16> una_corda{};
     int rpn_msb = 127, rpn_lsb = 127, range = 2, cents = 0;
     double bend = 0, mod = 0;
     void update_wheels() noexcept {
@@ -157,6 +161,7 @@ Grand* jap_grand_new(unsigned rate, size_t voices, uint8_t id) noexcept {
 }
 void jap_grand_delete(Grand* p) noexcept { delete p; }
 void jap_grand_reset(Grand* p) noexcept { p->host.reset(); p->idle=true;
+    p->una_corda = {};
     p->bend=p->mod=0; p->rpn_msb=p->rpn_lsb=127; p->seed=1; p->quiet_frames=0; }
 void jap_grand_midi(Grand* p, uint8_t status,uint8_t key,uint8_t value) noexcept {
     const int ch=status&15;
@@ -166,7 +171,11 @@ void jap_grand_midi(Grand* p, uint8_t status,uint8_t key,uint8_t value) noexcept
             if (value) {
                 const int index=std::clamp<int>(key,21,108)-21;
                 auto& ws=*p->work[index];
-                if (ws.prepare(p->table.strikes[index][p->strike_index[value]],p->seed++) &&
+                // The shifted hammer meets softer, less compacted felt. Pick
+                // a gentler contact from the bank and lift one outer string.
+                const double shift = p->una_corda[ch];
+                const int strike = int(p->strike_index[value] * (1. - .17 * shift) + .5);
+                if (ws.prepare(p->table.strikes[index][strike],p->seed++,shift) &&
                     p->engine.start_cached(ws.note(),key,ch)) {
                     p->quiet_frames=0;
                     p->idle=false;
@@ -199,9 +208,11 @@ void jap_grand_midi(Grand* p, uint8_t status,uint8_t key,uint8_t value) noexcept
                     p->engine.position_mics(p->mic[0],p->mic[1],p->idle);
                     break;
                 case 64: p->engine.pedal(ch,value/127.0); break;
+                case 67: p->una_corda[ch] = value/127.0; break;
                 case 91: p->engine.room_mix(value/127.0); break;
                 case 120: jap_grand_reset(p); break;
                 case 121:
+                    p->una_corda[ch] = 0.;
                     p->bend=p->mod=0;
                     p->rpn_msb=p->rpn_lsb=127;
                     p->update_wheels();

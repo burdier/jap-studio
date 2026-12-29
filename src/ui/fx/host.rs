@@ -16,6 +16,7 @@ pub(in crate::ui) struct FxDock {
     pub editor_track: Option<TrackId>,
     pub thread: Option<super::ThreadDraft>,
     pub levels: std::collections::HashMap<TrackId, crate::audio::effects::levels::Bank>,
+    pub comp_history: std::collections::HashMap<super::FxId, super::comp_history::History>,
     pub last_level_poll: std::time::Instant,
     pub show_levels: bool,
     pub match_lufs: bool,
@@ -40,6 +41,7 @@ pub(in crate::ui) struct FxDock {
     pub vst_knob_overrides: std::collections::HashMap<(elevate::musical::fx::FxId, u32), f32>,
     pub clones: super::clone::PendingFxClones,
     pub rack_scroll: ScrollHandle,
+    pub rack_pages: std::rc::Rc<[f32]>,
     _subscription: Subscription,
 }
 impl FxDock {
@@ -85,6 +87,7 @@ impl FxDock {
             editor_track: None,
             thread: None,
             levels: Default::default(),
+            comp_history: Default::default(),
             last_level_poll: std::time::Instant::now(),
             show_levels: true,
             match_lufs: true,
@@ -109,6 +112,7 @@ impl FxDock {
             vst_knob_overrides: Default::default(),
             clones: Default::default(),
             rack_scroll: ScrollHandle::new(),
+            rack_pages: Default::default(),
             _subscription: subscription,
         }
     }

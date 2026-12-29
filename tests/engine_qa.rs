@@ -1337,3 +1337,80 @@ fn phase4_disperser_modulation_and_erosion_partition_invariance() {
         "Phase 4 chain (Disperser -> Mod -> Erosion) differed across block sizes: {max_diff:e}"
     );
 }
+
+#[test]
+fn hay_v2_rack_does_not_allocate_while_processing() {
+    for entry in std::fs::read_dir("assets/scripts/components/audio").unwrap() {
+        let path = entry.unwrap().path();
+        if !path.extension().is_some_and(|ext| ext == "lua") {
+            continue;
+        }
+        let desc =
+            elevate::scripting::audio_components::parse(&std::fs::read_to_string(&path).unwrap())
+                .unwrap();
+        if !desc.controls.iter().any(|c| c.sound_switch()) {
+            continue;
+        }
+        let mut fx =
+            AudioComponentDevice::new(std::sync::Arc::new(desc), ProcessSpec::new(48000.).unwrap())
+                .unwrap();
+        fx.set_parameter(
+            elevate::ParameterId(elevate::scripting::audio_components::SOUND),
+            1.,
+        )
+        .unwrap();
+        fx.reset();
+        let mut signal = [[0.2, -0.5]; 257];
+        assert_zero_rt_allocs(path.to_str().unwrap(), || {
+            fx.process(&mut signal);
+            fx.process(&mut [[0.; 2]; 257]);
+        });
+    }
+}
+
+#[test]
+fn rms_and_room_do_not_allocate_on_revision_changes_or_tail_processing() {
+    use elevate::{
+        ParameterId,
+        scripting::audio_components::{SOUND, parse},
+    };
+    for name in ["compressor", "reverb"] {
+        let path = format!("assets/scripts/components/audio/{name}.lua");
+        let desc = parse(&std::fs::read_to_string(path).unwrap()).unwrap();
+        let latest = desc
+            .controls
+            .iter()
+            .find(|c| c.sound_switch())
+            .unwrap()
+            .insert_value();
+        let mut fx = AudioComponentDevice::new(
+            std::sync::Arc::new(desc),
+            ProcessSpec::new(96_000.).unwrap(),
+        )
+        .unwrap();
+        let mut signal = [[0.4, -0.1]; 257];
+        assert_zero_rt_allocs(name, || {
+            for v in [latest, latest - 1., latest] {
+                fx.set_parameter(ParameterId(SOUND), v).unwrap();
+                if name == "compressor" {
+                    for style in [1., 2., 3., 4.] {
+                        if style == 4. && v < 3. {
+                            continue;
+                        }
+                        fx.set_parameter(ParameterId(7), style).unwrap();
+                        fx.set_parameter(ParameterId(17), 1.).unwrap();
+                        for _ in 0..170 {
+                            signal.fill([0.4, -0.1]);
+                            fx.process(&mut signal);
+                        }
+                        fx.set_parameter(ParameterId(17), 0.).unwrap();
+                    }
+                }
+                fx.process(&mut signal);
+                for _ in 0..64 {
+                    fx.process(&mut [[0.; 2]; 173]);
+                }
+            }
+        });
+    }
+}

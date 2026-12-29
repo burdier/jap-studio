@@ -10,6 +10,7 @@ pub mod primitives {
     pub mod lab440 {
         use crate::devices::lab440::LabPatch;
         pub mod character;
+        pub mod drive;
         pub mod ensemble;
         pub mod ladder;
         pub mod oscillator;

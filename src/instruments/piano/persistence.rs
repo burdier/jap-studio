@@ -1,12 +1,31 @@
 //! State capture and restoration without opening an audio device.
 use super::*;
 use elevate::project::ProjectPiano;
+use piano_params::BASE_PARAMS;
+
+// The two extra pedals follow the microphone coordinates on disk. Never
+// interpret a legacy mic position as pedal pressure or change SoundFont files.
+fn parameters(
+    state: &ProjectPiano,
+) -> impl Iterator<Item = (&'static piano_params::ParamSpec, f32)> + '_ {
+    let pedals = state.parameters.get(BASE_PARAMS + 2..).unwrap_or_default();
+    piano_params::specs(state.source == crate::audio::piano::COOPIANO)
+        .iter()
+        .zip(
+            state
+                .parameters
+                .iter()
+                .take(BASE_PARAMS)
+                .copied()
+                .chain((0..2).map(|idx| pedals.get(idx).copied().unwrap_or(0.))),
+        )
+}
 
 // Keep the original SoundFont layout. Legacy models open at factory position.
 fn read_mics(state: &ProjectPiano) -> Result<[u8; 2], String> {
-    match state.parameters.get(piano_params::SPECS.len()..) {
+    match state.parameters.get(BASE_PARAMS..) {
         Some([]) => Ok([64; 2]),
-        Some([x, y])
+        Some([x, y]) | Some([x, y, _, _])
             if state.source == crate::audio::piano::COOPIANO
                 && [x, y]
                     .iter()
@@ -32,7 +51,7 @@ impl Piano {
             } else {
                 self.preset_index as u32
             },
-            parameters: piano_params::SPECS
+            parameters: piano_params::SPECS[..BASE_PARAMS]
                 .iter()
                 .map(|s| self.params.get(s.id))
                 .chain(
@@ -40,6 +59,16 @@ impl Piano {
                         .then_some(self.mics.map(f32::from))
                         .into_iter()
                         .flatten(),
+                )
+                .chain(
+                    piano_params::SPECS[BASE_PARAMS..]
+                        .iter()
+                        .filter(|_| {
+                            self.is_coopiano()
+                                && (self.params.get(ParamId::Sostenuto) > 0.
+                                    || self.params.get(ParamId::SoftPedal) > 0.)
+                        })
+                        .map(|s| self.params.get(s.id)),
                 )
                 .collect(),
         }
@@ -49,11 +78,11 @@ impl Piano {
         let mics = read_mics(state)?;
         // Empty sources in older sessions select the default SoundFont.
         let mut piano = Self::with_banks(state.id, Vec::new());
-        for (spec, value) in piano_params::SPECS.iter().zip(&state.parameters) {
-            if !value.is_finite() || *value < spec.min || *value > spec.max {
+        for (spec, value) in parameters(state) {
+            if !value.is_finite() || value < spec.min || value > spec.max {
                 return Err(format!("Invalid piano parameter: {}", spec.label));
             }
-            piano.params.set(spec.id, *value);
+            piano.params.set(spec.id, value);
         }
         if state.source == crate::audio::piano::COOPIANO {
             piano.set_coopiano(true);
@@ -106,7 +135,7 @@ impl Piano {
             if model {
                 self.set_virtual_mics(mics);
             }
-            for (spec, &value) in piano_params::SPECS.iter().zip(&state.parameters) {
+            for (spec, value) in parameters(state) {
                 if value.is_finite() && value >= spec.min && value <= spec.max {
                     self.set_param(spec.id, value);
                 }

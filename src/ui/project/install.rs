@@ -91,6 +91,7 @@ impl DawApp {
         self.sampler
             .configure_audio(self.settings.audio.saved.clone());
         self.synth_instances.clear();
+        self.synth_ui.lab_preview = Default::default();
         self.synth = Default::default();
         self.active_synth_id = crate::instruments::synth::SYNTH_ID;
         self.synth

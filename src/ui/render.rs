@@ -82,6 +82,7 @@ impl Render for DawApp {
         self.poll_toy();
         self.poll_file_playback();
         self.poll_mpc_live();
+        self.poll_playback_output();
         self.poll_audio_recording();
         self.scan_palette_plugins(cx);
         let panel_inst = self.active_panel_instrument();
@@ -94,7 +95,7 @@ impl Render for DawApp {
         {
             self.instrument.request_resources();
         }
-        self.poll_piano_resources(cx);
+        let piano_loading = self.poll_piano_resources(cx);
         let piano_editor = self.editor_instrument_track().is_some_and(|(_, track)| {
             self.arrangement_visible() && track.instrument == Some(self.instrument.id())
         });
@@ -131,7 +132,7 @@ impl Render for DawApp {
             self.poll_env_follower_telemetry();
         }
         if let Some(tail) = &mut self.tail_player
-            && (tail.finished() || tail.failed())
+            && (tail.finished() || tail.poll_output(false).is_err())
         {
             self.tail_player = None;
         }
@@ -163,18 +164,14 @@ impl Render for DawApp {
                         .map_or("track", |t| t.name.as_ref())
                 );
             }
-            let (failed, finished) = (player.failed(), player.finished());
+            let finished = player.finished();
             self.timeline.playhead = Some(current_beat);
             self.poll_midi_punch(current_beat, counting_in);
-            if failed || finished {
-                if finished && self.pattern_loop_beats.is_none() {
+            if finished {
+                if self.pattern_loop_beats.is_none() {
                     self.timeline.last_stop_beat = Some(current_beat);
                 }
-                if failed {
-                    self.report_audio_output_error("Audio output failed during playback".into());
-                } else {
-                    self.status_message = "End of audio mix".into();
-                }
+                self.status_message = "End of audio mix".into();
                 self.finish_playback();
             }
         } else if let Some(midi_clip) = &self.timeline.midi_clip {
@@ -215,22 +212,7 @@ impl Render for DawApp {
             self.on_count_in_finished_for_audio(beat);
         }
         let cursor_animating = self.timeline.advance_visual_transport();
-        if self.vst.failed() {
-            self.vst.unload();
-            self.report_audio_output_error(
-                "VST3 instrument or its output failed; reload it from [+]".into(),
-            );
-        }
-        for vst in self.vst_instances.values_mut() {
-            if vst.failed() {
-                let name = vst.name.clone();
-                vst.unload();
-                self.report_audio_output_error(format!(
-                    "{name}: VST3 output failed; reload it from [+]"
-                ));
-                break;
-            }
-        }
+        self.poll_vst_instrument_faults();
         self.sync_roll_views(cx);
         if self.arrangement_visible() {
             self.timeline.follow_arrangement_playhead();
@@ -279,7 +261,7 @@ impl Render for DawApp {
             || cursor_fx_alive
             || self.export_job.is_some()
             || self.settings.audio.probe.is_some()
-            || self.instrument.loading()
+            || piano_loading
             || (piano_editor && self.instrument.is_running())
             || self.drum_note_repeat.is_active()
             || self
@@ -291,7 +273,12 @@ impl Render for DawApp {
         // A connected MIDI port alone needs a listener, not a graphics loop.
         // Keep the editor heartbeat for external plugin state and metering.
         let editors = self.vst_any_ready() || !self.vst_effects.instances.is_empty();
-        self.repaint.input_only = !moving && !editors && self.midi_hw.has_ports();
+        self.audio_feedback.last_incident = crate::audio::safety::MONITORS.incident();
+        self.repaint.input_only = !moving
+            && !editors
+            && (self.midi_hw.has_ports()
+                || self.input_monitor.is_some()
+                || self.instrument.is_running());
         if moving || editors || self.repaint.input_only {
             let due = frame_start + self.repaint_delay(window, moving);
             self.repaint.request(
@@ -431,7 +418,9 @@ impl Render for DawApp {
                 if this.palette_capture_key(event, window, cx) {
                     return;
                 }
-                if this.palette_search_has_focus(window, cx) {
+                if this.synth_ui.lab_browser.searching(window, cx)
+                    || this.palette_search_has_focus(window, cx)
+                {
                     return;
                 }
                 if this.automation_picker_key(event, window, cx) {
@@ -459,6 +448,7 @@ impl Render for DawApp {
                     return;
                 }
                 let musical_focus = this.focus_handle.is_focused(window)
+                    || this.synth_ui.lab_browser.focused(window)
                     || this.fx.view.read(cx).focus.is_focused(window);
                 if musical_focus && this.handle_performance_key(event) {
                     cx.stop_propagation();
@@ -469,7 +459,9 @@ impl Render for DawApp {
                 if this.timeline.marker_edit.is_some() {
                     return;
                 }
-                if this.palette_search_has_focus(window, cx) {
+                if this.synth_ui.lab_browser.searching(window, cx)
+                    || this.palette_search_has_focus(window, cx)
+                {
                     return;
                 }
                 if this.explorer_visible()
@@ -823,6 +815,9 @@ impl Render for DawApp {
                 self.utility_open && self.workspace_focus.expanded.is_none(),
                 |root| root.child(self.render_utility(cx)),
             )
+            .when_some(self.render_monitor_cutout(cx), |root, banner| {
+                root.child(banner)
+            })
             .when_some(self.render_audio_error_banner(cx), |root, banner| {
                 root.child(banner)
             })

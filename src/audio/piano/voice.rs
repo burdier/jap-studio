@@ -1,10 +1,14 @@
 //! Prepared instrument voice: MIDI state and pattern without owning a CPAL stream.
+mod pedals;
+mod tails;
 use super::{InstrumentState, NoteCommand, SynthBackend, plan::render_plan_block};
 use crate::audio::vst3::{SharedInstrument, TransportContext};
 use elevate::musical::model::InstrumentId;
 use elevate::musical::scheduler::PreparedPattern;
 use elevate::musical::{
-    arrangement_midi::PreparedMidiArrangement, midi::MidiMessage, time::FrameWindow,
+    arrangement_midi::PreparedMidiArrangement,
+    midi::{MidiMessage, PIANO_PEDALS},
+    time::FrameWindow,
 };
 use std::sync::{Arc, atomic::Ordering};
 
@@ -36,6 +40,10 @@ impl InstrumentVoice {
         self.synth.panic();
     }
 
+    fn retriggers_held_key(&self) -> bool {
+        matches!(&self.synth, SynthBackend::Sampler(s) if s.retriggers_held_key())
+    }
+
     fn scheduled(
         &mut self,
         channel: u8,
@@ -46,7 +54,7 @@ impl InstrumentVoice {
         use elevate::musical::scheduler::EventKind;
         if let EventKind::Control { lane, value } = event.kind {
             let (status, cc, data) = lane.midi(value);
-            if status == 0xb0 && cc == 64 {
+            if status == 0xb0 && cc == 64 && !matches!(self.synth, SynthBackend::Coopiano(_)) {
                 let mask = 1u16 << (channel & 15);
                 if data >= 64 {
                     self.clip_pedals |= mask;
@@ -64,21 +72,13 @@ impl InstrumentVoice {
                     SynthBackend::Sampler(_) | SynthBackend::Coopiano(_)
                 ))
             && !matches!(self.synth, SynthBackend::NativeSynth(_))
+            && !matches!(&self.synth, SynthBackend::Sampler(s) if s.ignores_key_release() && s.retriggers_held_key())
         {
             // Pitch-addressed engines cannot release a clip key independently
             // of an identical key still physically held by the performer.
             return;
         }
         self.synth.scheduled(channel, event, cycle, reserved);
-    }
-
-    fn release_clip_pedals(&mut self) {
-        let mut pedals = std::mem::take(&mut self.clip_pedals);
-        while pedals != 0 && !self.live_pedal {
-            let channel = pedals.trailing_zeros() as u8;
-            self.synth.midi(0xb0 | channel, 64, 0);
-            pedals &= pedals - 1;
-        }
     }
 
     pub fn command(&mut self, command: NoteCommand) {
@@ -106,7 +106,7 @@ impl InstrumentVoice {
                 let bit = 1u128 << (note & 127);
                 if velocity == 0 {
                     self.live_keys &= !bit;
-                } else if self.live_keys & bit != 0 {
+                } else if self.live_keys & bit != 0 && !self.retriggers_held_key() {
                     return;
                 } else {
                     self.live_keys |= bit;
@@ -122,20 +122,11 @@ impl InstrumentVoice {
                 command,
                 data1,
                 data2,
-            } => {
-                let status = if matches!(self.synth, SynthBackend::NativeSynth(_)) {
-                    command
-                } else {
-                    (command & 0xf0) | self.channel
-                };
-                if status & 0xf0 == 0xb0 && data1 == 64 {
-                    self.live_pedal = data2 >= 64;
-                    if !self.live_pedal && self.clip_pedals != 0 {
-                        return;
-                    }
-                }
-                self.synth.midi(status, data1, data2);
-            }
+            } => self.live_midi(command, data1, data2),
+            NoteCommand::ChasedPedal { cc, value } => match &mut self.synth {
+                SynthBackend::Coopiano(piano) => piano.automated_pedal(self.channel, cc, value),
+                _ => self.live_midi(0xb0, cc, value),
+            },
             NoteCommand::MasterVolume(volume) => self.synth.set_master_volume(volume),
             NoteCommand::Polyphony(polyphony) => self.synth.set_polyphony(polyphony),
             NoteCommand::Effects(enabled) => self.synth.set_effects(enabled),
@@ -144,7 +135,12 @@ impl InstrumentVoice {
                 start_frame,
                 looped,
             } => {
-                self.reset();
+                if let SynthBackend::Coopiano(piano) = &mut self.synth {
+                    self.live_keys = 0;
+                    piano.reset_for_plan();
+                } else {
+                    self.reset();
+                }
                 self.plan = Some((plan, start_frame, looped, 0));
             }
             NoteCommand::StopPlan => {
@@ -175,12 +171,18 @@ impl InstrumentVoice {
         params: &[(u32, f64)],
     ) {
         if let Some((plan, position, looped, cycle)) = self.plan.as_mut() {
+            let protected = if matches!(self.synth, SynthBackend::Coopiano(_)) {
+                self.live_keys
+            } else {
+                0
+            };
             let finished = render_plan_block(
                 &mut self.synth,
                 plan,
                 position,
                 *looped,
                 self.channel,
+                protected,
                 cycle,
                 left,
                 right,
@@ -254,6 +256,15 @@ impl PreparedArrangementVoice {
     }
 
     pub fn prepare(id: InstrumentId, source: VoiceSource, rate: u32) -> Result<Self, String> {
+        Self::prepare_for_mix(id, source, rate, false)
+    }
+
+    pub(crate) fn prepare_for_mix(
+        id: InstrumentId,
+        source: VoiceSource,
+        rate: u32,
+        live: bool,
+    ) -> Result<Self, String> {
         let mut filter_settings = elevate::devices::filter::FilterSettings::default();
         let (backend, filter) = match source {
             VoiceSource::Piano(snapshot) => {
@@ -262,18 +273,30 @@ impl PreparedArrangementVoice {
                 let mut synth = SynthBackend::piano(&snapshot.path, rate, snapshot.settings, None)?;
                 synth.set_master_volume(snapshot.master_volume);
                 for (command, a, b) in snapshot.midi {
-                    synth.midi(command, a, b);
+                    if command & 0xf0 == 0xb0
+                        && PIANO_PEDALS.contains(&a)
+                        && let SynthBackend::Coopiano(piano) = &mut synth
+                    {
+                        piano.initial_pedal(a, b);
+                    } else {
+                        synth.midi(command, a, b);
+                    }
                 }
                 (synth, Some(filter))
             }
-            VoiceSource::Sampler(snapshot) => (
-                SynthBackend::Sampler(crate::audio::sampler::SfizzEngine::prepare(snapshot, rate)?),
-                None,
-            ),
+            VoiceSource::Sampler(snapshot) => {
+                let mut engine = crate::audio::sampler::SfizzEngine::prepare(snapshot, rate)?;
+                if !live {
+                    engine.enable_freewheeling();
+                }
+                (SynthBackend::Sampler(engine), None)
+            }
             VoiceSource::Synth(params) => (
-                SynthBackend::NativeSynth(Box::new(crate::audio::synth::NativeSynthEngine::new(
-                    params, rate,
-                ))),
+                SynthBackend::NativeSynth(Box::new(if live {
+                    crate::audio::synth::live_engine(params, rate)
+                } else {
+                    crate::audio::synth::NativeSynthEngine::new(params, rate)
+                })),
                 None,
             ),
             VoiceSource::Vst(shared) => {
@@ -289,7 +312,7 @@ impl PreparedArrangementVoice {
         // `libfluidsynth` shares global C state across instances; its tracks run serially.
         let parallel_safe = !matches!(backend, SynthBackend::Fluid(_));
         let ahead = match &backend {
-            SynthBackend::NativeSynth(s) => crate::audio::synth::ahead::Ahead::new(s),
+            SynthBackend::NativeSynth(s) if live => crate::audio::synth::ahead::Ahead::new(s),
             _ => None,
         };
         let mut voices = PreparedVoices::new();
@@ -311,20 +334,9 @@ impl PreparedArrangementVoice {
         })
     }
 
-    pub(crate) fn lab_tail_frames(&self) -> u64 {
-        self.voices
-            .voices
-            .iter()
-            .filter_map(|(_, voice, _)| match &voice.synth {
-                SynthBackend::NativeSynth(s) => Some(s.lab_tail_frames()),
-                _ => None,
-            })
-            .max()
-            .unwrap_or(0)
-    }
     pub(crate) fn prepare_next(&mut self, plan: &PreparedMidiArrangement, at: u64, len: usize) {
         if let Some(ahead) = &mut self.ahead {
-            if self.automated || self.voices.last_end.unwrap_or(0) != at {
+            if len == 0 || self.automated || self.voices.last_end.unwrap_or(0) != at {
                 ahead.invalidate();
             } else if let Some((_, voice, _)) = self.voices.voices.first()
                 && let SynthBackend::NativeSynth(engine) = &voice.synth
@@ -528,29 +540,6 @@ impl PreparedArrangementVoice {
         }
     }
 
-    /// Continues export tails without reading events past the chosen range.
-    pub fn render_tail(&mut self, output: &mut [[f32; 2]]) {
-        self.render_tail_timed(output, None);
-    }
-
-    pub fn render_tail_timed(&mut self, output: &mut [[f32; 2]], time: Option<TransportContext>) {
-        self.render_tail_timed_params(output, time, &[]);
-    }
-
-    pub fn render_tail_timed_params(
-        &mut self,
-        output: &mut [[f32; 2]],
-        time: Option<TransportContext>,
-        params: &[(u32, f64)],
-    ) {
-        self.invalidate_ahead();
-        self.voices.render_timed_params(output, time, params);
-        self.apply_piano_filter_params(params);
-        if let Some(filter) = &mut self.filter {
-            filter.process(output);
-        }
-    }
-
     pub fn change_note(
         &mut self,
         routed: elevate::musical::arrangement_midi::ArrangementEvent,
@@ -564,16 +553,6 @@ impl PreparedArrangementVoice {
             .find(|(id, _, _)| *id == routed.instrument)
         {
             voice.scheduled(routed.channel, routed.event, 0, reserved);
-        }
-    }
-
-    pub fn finish_input(&mut self) {
-        self.invalidate_ahead();
-        for (_, voice, _) in &mut self.voices.voices {
-            for channel in 0..16 {
-                voice.synth.midi(0xb0 | channel, 64, 0);
-            }
-            voice.synth.note_off_all();
         }
     }
 }
@@ -598,6 +577,20 @@ impl PreparedVoices {
         }
         self.voices.push((id, InstrumentVoice::new(synth), state));
         Ok(())
+    }
+
+    /// Standalone audition only. The caller returns the displaced engine
+    /// to the control thread. Never free sfizz resources in the callback.
+    pub(super) fn swap_sampler(
+        &mut self,
+        id: InstrumentId,
+        next: &mut crate::audio::sampler::SfizzEngine,
+    ) {
+        if let Some((_, voice, _)) = self.voices.iter_mut().find(|(key, _, _)| *key == id)
+            && let SynthBackend::Sampler(current) = &mut voice.synth
+        {
+            std::mem::swap(current, next);
+        }
     }
 
     pub fn command(&mut self, id: InstrumentId, command: NoteCommand) -> bool {
@@ -695,6 +688,13 @@ impl PreparedVoices {
                 for (_, voice, _) in &mut self.voices {
                     voice.command(NoteCommand::AllOff);
                 }
+            }
+        }
+        // Una corda changes the hammer at strike time. Apply block-start
+        // controls before dispatching any notes at the same sample.
+        if !params.is_empty() {
+            for (_, voice, _) in &mut self.voices {
+                voice.synth.automate_pedals(params);
             }
         }
         if jumped && position > 0 {

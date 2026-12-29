@@ -6,7 +6,7 @@ use crate::ui::i18n::Language;
 type Stage = (&'static str, &'static [(&'static str, f32)]);
 
 pub(super) struct Rack {
-    titles: [&'static str; 5],
+    pub(super) titles: [&'static str; Language::ALL.len()],
     path: &'static str,
     stages: &'static [Stage],
 }
@@ -18,6 +18,7 @@ pub(super) fn entries(lang: Language) -> impl Iterator<Item = Preset> {
         Language::Fr => 2,
         Language::Pt => 3,
         Language::Ja => 4,
+        Language::Zh => 5,
     };
     RACKS.iter().map(move |rack| Preset {
         name: rack.titles[title].into(),
@@ -54,7 +55,7 @@ impl Rack {
 #[rustfmt::skip]
 const RACKS: &[Rack] = &[
     Rack {
-        titles: ["Voz al frente", "Upfront vocal", "Voix au premier plan", "Voz em destaque", "前に出るボーカル"],
+        titles: ["Voz al frente", "Upfront vocal", "Voix au premier plan", "Voz em destaque", "前に出るボーカル", "突出人声"],
         path: "HP → Opto → Air",
         stages: &[
             ("hay.fx.filter", &[("mode", 1.), ("cutoff", 82.)]),
@@ -63,7 +64,7 @@ const RACKS: &[Rack] = &[
         ],
     },
     Rack {
-        titles: ["Dobles abiertos", "Wide doubles", "Doublages larges", "Dobras abertas", "広がるダブル"],
+        titles: ["Dobles abiertos", "Wide doubles", "Doublages larges", "Dobras abertas", "広がるダブル", "加宽叠唱"],
         path: "HP → Ensemble → Slap",
         stages: &[
             ("hay.fx.filter", &[("mode", 1.), ("cutoff", 155.)]),
@@ -72,7 +73,7 @@ const RACKS: &[Rack] = &[
         ],
     },
     Rack {
-        titles: ["Ad-libs de trap", "Trap ad-libs", "Ad-libs trap", "Ad-libs de trap", "トラップの合いの手"],
+        titles: ["Ad-libs de trap", "Trap ad-libs", "Ad-libs trap", "Ad-libs de trap", "トラップの合いの手", "Trap即兴人声"],
         path: "HP → Ping Pong → Reverb",
         stages: &[
             ("hay.fx.filter", &[("mode", 1.), ("cutoff", 245.)]),
@@ -81,7 +82,7 @@ const RACKS: &[Rack] = &[
         ],
     },
     Rack {
-        titles: ["Aire de piano", "Piano air", "Piano aérien", "Piano arejado", "ピアノの空気感"],
+        titles: ["Aire de piano", "Piano air", "Piano aérien", "Piano arejado", "ピアノの空気感", "空灵钢琴"],
         path: "High Shelf → Reverb",
         stages: &[
             ("hay.fx.filter", &[("mode", 6.), ("cutoff", 5800.), ("gain", 1.5)]),
@@ -89,7 +90,7 @@ const RACKS: &[Rack] = &[
         ],
     },
     Rack {
-        titles: ["Bajo con peso", "Weighted bass", "Basse profonde", "Baixo encorpado", "太いベース"],
+        titles: ["Bajo con peso", "Weighted bass", "Basse profonde", "Baixo encorpado", "太いベース", "厚重贝斯"],
         path: "Low Shelf → Tape → Bass Mono",
         stages: &[
             ("hay.fx.filter", &[("mode", 5.), ("cutoff", 105.), ("gain", 1.8)]),
@@ -98,7 +99,7 @@ const RACKS: &[Rack] = &[
         ],
     },
     Rack {
-        titles: ["808 con filo", "808 edge", "808 incisive", "808 com ataque", "エッジの効いた808"],
+        titles: ["808 con filo", "808 edge", "808 incisive", "808 com ataque", "エッジの効いた808", "锐利808"],
         path: "Transient → Saturator → Bass Mono",
         stages: &[
             ("hay.fx.transient", &[("attack", 14.), ("speed", 63.), ("output", -1.5), ("mix", 54.)]),
@@ -107,7 +108,7 @@ const RACKS: &[Rack] = &[
         ],
     },
     Rack {
-        titles: ["Pegada de batería", "Drum punch", "Batterie percutante", "Bateria com impacto", "ドラムのパンチ"],
+        titles: ["Pegada de batería", "Drum punch", "Batterie percutante", "Bateria com impacto", "ドラムのパンチ", "强劲鼓组"],
         path: "Transient → Punch Comp",
         stages: &[
             ("hay.fx.transient", &[("attack", 21.), ("sustain", -11.), ("speed", 55.), ("sc_hp", 55.), ("output", -2.), ("mix", 65.)]),
@@ -115,7 +116,7 @@ const RACKS: &[Rack] = &[
         ],
     },
     Rack {
-        titles: ["Caja en sala", "Snare room", "Caisse claire en salle", "Caixa na sala", "スネアのルーム感"],
+        titles: ["Caja en sala", "Snare room", "Caisse claire en salle", "Caixa na sala", "スネアのルーム感", "军鼓房间感"],
         path: "Transient → Room",
         stages: &[
             ("hay.fx.transient", &[("attack", 12.), ("sustain", -23.), ("speed", 75.), ("output", -1.), ("mix", 61.)]),
@@ -123,7 +124,7 @@ const RACKS: &[Rack] = &[
         ],
     },
     Rack {
-        titles: ["Hi-hats de trap", "Trap hats", "Charleston trap", "Chimbal de trap", "トラップハット"],
+        titles: ["Hi-hats de trap", "Trap hats", "Charleston trap", "Chimbal de trap", "トラップハット", "Trap踩镲"],
         path: "HP → Transient → 1/8T",
         stages: &[
             ("hay.fx.filter", &[("mode", 1.), ("cutoff", 510.)]),
@@ -132,7 +133,7 @@ const RACKS: &[Rack] = &[
         ],
     },
     Rack {
-        titles: ["Guitarra de reggaetón", "Reggaeton guitar", "Guitare reggaeton", "Guitarra de reggaeton", "レゲトンギター"],
+        titles: ["Guitarra de reggaetón", "Reggaeton guitar", "Guitare reggaeton", "Guitarra de reggaeton", "レゲトンギター", "雷鬼顿吉他"],
         path: "HP → Chorus → 1/8.",
         stages: &[
             ("hay.fx.filter", &[("mode", 1.), ("cutoff", 115.)]),
@@ -141,7 +142,7 @@ const RACKS: &[Rack] = &[
         ],
     },
     Rack {
-        titles: ["Eco de dub", "Dub echoes", "Échos dub", "Ecos de dub", "ダブエコー"],
+        titles: ["Eco de dub", "Dub echoes", "Échos dub", "Ecos de dub", "ダブエコー", "Dub回声"],
         path: "Tape → Ping Pong → Reverb",
         stages: &[
             ("hay.fx.saturator", &[("mode", 1.), ("drive", 5.), ("output", -4.5), ("mix", 35.)]),
@@ -150,7 +151,7 @@ const RACKS: &[Rack] = &[
         ],
     },
     Rack {
-        titles: ["Transición filtrada", "Filter sweep", "Transition filtrée", "Transição filtrada", "フィルターのうねり"],
+        titles: ["Transición filtrada", "Filter sweep", "Transition filtrée", "Transição filtrada", "フィルターのうねり", "滤波扫频"],
         path: "Auto Filter → 1/4 → Reverb",
         stages: &[
             ("hay.fx.lab440_auto_filter", &[("cutoff", 490.), ("resonance", 27.), ("sweep", 3.5), ("attack", 24.), ("release", 320.), ("mix", 75.)]),
@@ -159,7 +160,7 @@ const RACKS: &[Rack] = &[
         ],
     },
     Rack {
-        titles: ["Voz de teléfono", "Telephone vocal", "Voix au téléphone", "Voz de telefone", "電話風ボーカル"],
+        titles: ["Voz de teléfono", "Telephone vocal", "Voix au téléphone", "Voz de telefone", "電話風ボーカル", "电话人声"],
         path: "HP → LP → Saturator",
         stages: &[
             ("hay.fx.filter", &[("mode", 1.), ("cutoff", 420.)]),
@@ -168,7 +169,7 @@ const RACKS: &[Rack] = &[
         ],
     },
     Rack {
-        titles: ["Teclas lo-fi", "Lo-fi keys", "Clavier lo-fi", "Teclas lo-fi", "Lo-fi キー"],
+        titles: ["Teclas lo-fi", "Lo-fi keys", "Clavier lo-fi", "Teclas lo-fi", "Lo-fi キー", "Lo-fi键盘"],
         path: "Bitcrush → LP → Chorus",
         stages: &[
             ("hay.fx.saturator", &[("mode", 4.), ("drive", 8.), ("tone", -18.), ("output", -6.), ("mix", 22.)]),
@@ -177,7 +178,7 @@ const RACKS: &[Rack] = &[
         ],
     },
     Rack {
-        titles: ["Estela inversa", "Reverse trail", "Traînée inversée", "Rastro reverso", "逆再生の余韻"],
+        titles: ["Estela inversa", "Reverse trail", "Traînée inversée", "Rastro reverso", "逆再生の余韻", "反向余音"],
         path: "Grain Reverse → Hall",
         stages: &[
             ("hay.fx.grain_reverse", &[("sync", 2.), ("size", 185.), ("position", 40.), ("spray", 26.), ("spread", 62.), ("mix", 33.)]),
@@ -185,7 +186,7 @@ const RACKS: &[Rack] = &[
         ],
     },
     Rack {
-        titles: ["Pad de cristal", "Glass pad", "Nappe de verre", "Pad de cristal", "ガラスのパッド"],
+        titles: ["Pad de cristal", "Glass pad", "Nappe de verre", "Pad de cristal", "ガラスのパッド", "水晶铺底"],
         path: "Grain Harmony → Hall → Pump",
         stages: &[
             ("hay.fx.grain_harmony", &[("interval", 12.), ("size", 145.), ("rate", 20.), ("spread", 75.), ("mix", 21.)]),

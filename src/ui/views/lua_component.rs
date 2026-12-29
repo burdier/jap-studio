@@ -1,10 +1,14 @@
 //! Controls declared by the selected component (Hay Filter / EQ and Lua scripts),
 //! laid out via the canonical UI-Kit `device_layout` system (Ableton-compact stacked modules
 //! for single-screen FX, and compact dual-zone modules for high-parameter dynamics).
+mod choices;
+pub(super) use choices::render_lua_component_choices_inline;
 pub(super) mod compressor;
+mod compressor_history;
 mod curves_dynamics;
 mod curves_space;
 mod curves_texture;
+mod drive;
 mod grain;
 pub(super) mod knobs;
 mod lab;
@@ -104,6 +108,18 @@ impl DawApp {
         let ds = &self.ds;
         let track = target.track;
         let desc = effect.descriptor();
+        if desc.id == elevate::primitives::lab_drive::ID && drive::supports(&desc.controls) {
+            return drive::panel(self, track, id, parameters, cx);
+        }
+        let sound = desc
+            .controls
+            .iter()
+            .find(|c| c.sound_switch())
+            .and_then(|c| parameters.get(&c.id))
+            .copied()
+            .unwrap_or(0.);
+        let v2 = sound >= 1.;
+        let v3 = sound >= 2.;
         let is_auto = desc.id == "hay.fx.lab440_auto_filter";
         let is_comp = desc.id == COMP_ID;
         let panel = is_comp.then(|| self.lua_components.panels.for_fx(id));
@@ -138,6 +154,17 @@ impl DawApp {
         let mut knob_items: Vec<AnyElement> = Vec::new();
         let mut sc_controls: Vec<&AudioControl> = Vec::new();
 
+        if let Some(sound) = desc.controls.iter().find(|c| c.sound_switch()) {
+            choice_rows.push(render_lua_component_choices_inline(
+                ds,
+                track,
+                id,
+                sound,
+                parameters.get(&sound.id).copied().unwrap_or(0.),
+                false,
+                cx,
+            ));
+        }
         let controls = panel.map(|p| p.controls(desc));
         for control in controls
             .iter()
@@ -145,6 +172,9 @@ impl DawApp {
             .copied()
             .chain(desc.controls.iter().filter(|_| controls.is_none()))
         {
+            if control.sound_switch() {
+                continue;
+            }
             let parameter = control.id;
             if (is_comp && matches!(parameter, 8 | 9 | 14 | 15)) || (is_transient && parameter == 3)
             {
@@ -152,6 +182,13 @@ impl DawApp {
                 continue;
             }
             if is_multiband_filter {
+                continue;
+            }
+            if !v3
+                && ((is_reverb && parameter == 12)
+                    || (is_limiter && parameter == 4)
+                    || (is_ott && parameter == 9))
+            {
                 continue;
             }
             if (is_echo || is_reverb) && !tempo_sync && (parameter == 10 || parameter == 11) {
@@ -174,7 +211,9 @@ impl DawApp {
                 .copied()
                 .unwrap_or(control.default);
             if !control.choices.is_empty() {
-                let show_prefix = control.choices.len() > 4
+                let display = is_comp.then(|| compressor::choice(control, parameters));
+                let control = display.as_deref().unwrap_or(control);
+                let show_prefix = (!is_comp && control.choices.len() > 4)
                     || ((is_echo || is_reverb) && matches!(parameter, 10 | 11));
                 choice_rows.push(render_lua_component_choices_inline(
                     ds,
@@ -233,7 +272,7 @@ impl DawApp {
         if panel.is_some_and(|p| p.curve) {
             has_visual = true;
             visual_block = visual_block.child(compressor::render_compressor_section(
-                ds, track, id, parameters, cx,
+                self, track, id, parameters, cx,
             ));
         }
         if is_transient {
@@ -260,18 +299,15 @@ impl DawApp {
             visual_block = visual_block
                 .child(render_drive_meter(ds, effect.gain_reduction_db()))
                 .child(render_saturator_curve(
-                    ds, track, id, drive, bias, tone, mode, os, cx,
+                    ds, track, id, drive, bias, tone, mode, os, v2, cx,
                 ));
             has_visual = true;
         }
         if is_ott {
             let depth = parameters.get(&0).copied().unwrap_or(50.0);
-            let time = parameters.get(&1).copied().unwrap_or(100.0);
             let low = parameters.get(&4).copied().unwrap_or(0.0);
             let mid = parameters.get(&5).copied().unwrap_or(0.0);
             let high = parameters.get(&6).copied().unwrap_or(0.0);
-            let upward = parameters.get(&7).copied().unwrap_or(100.0);
-            let downward = parameters.get(&8).copied().unwrap_or(100.0);
             visual_block = visual_block
                 .child(render_bipolar_db_meter(
                     ds,
@@ -279,7 +315,15 @@ impl DawApp {
                     effect.gain_reduction_db(),
                 ))
                 .child(render_ott_curve(
-                    ds, track, id, depth, time, low, mid, high, upward, downward, cx,
+                    ds,
+                    track,
+                    id,
+                    depth,
+                    low,
+                    mid,
+                    high,
+                    effect.band_change_db(),
+                    cx,
                 ));
             has_visual = true;
         }
@@ -313,7 +357,15 @@ impl DawApp {
             let pinch = parameters.get(&2).copied().unwrap_or(50.0);
             let spread = parameters.get(&3).copied().unwrap_or(0.0);
             visual_block = visual_block.child(render_disperser_curve(
-                ds, track, id, freq, amount, pinch, spread, cx,
+                ds,
+                track,
+                id,
+                freq,
+                amount,
+                pinch,
+                spread,
+                parameters.get(&4).copied().unwrap_or(100.),
+                cx,
             ));
             has_visual = true;
         }
@@ -387,6 +439,8 @@ impl DawApp {
                     qs,
                     gains,
                     mix,
+                    v2,
+                    v3,
                     self.fx.analyzers.comparison(id, id, ds),
                     cx,
                 ));
@@ -401,7 +455,7 @@ impl DawApp {
             let div_l = parameters.get(&10).copied().unwrap_or(3.0).round() as u8;
             let div_r = parameters.get(&11).copied().unwrap_or(3.0).round() as u8;
             visual_block = visual_block.child(render_echo_visualizer(
-                ds, track, id, mode, tempo_sync, bpm, time_l, time_r, div_l, div_r, feedback,
+                ds, track, id, mode, v3, tempo_sync, bpm, time_l, time_r, div_l, div_r, feedback,
                 lp_hz, cx,
             ));
             has_visual = true;
@@ -414,9 +468,10 @@ impl DawApp {
             let mix = parameters.get(&8).copied().unwrap_or(32.0);
             let pre_div = parameters.get(&10).copied().unwrap_or(2.0).round() as u8;
             let decay_div = parameters.get(&11).copied().unwrap_or(2.0).round() as u8;
+            let early = parameters.get(&12).copied().unwrap_or(35.);
             visual_block = visual_block.child(render_reverb_visualizer(
-                ds, track, id, freeze, tempo_sync, bpm, predelay, decay, pre_div, decay_div, size,
-                mix, cx,
+                ds, track, id, freeze, v3, tempo_sync, bpm, predelay, decay, pre_div, decay_div,
+                size, mix, early, cx,
             ));
             has_visual = true;
         }
@@ -497,7 +552,7 @@ impl DawApp {
             if has_visual {
                 split = split.child(visual_block);
             }
-            return split.child(knobs::render_multiband_console(
+            return split.child(controls_col.child(knobs::render_multiband_console(
                 self,
                 ds,
                 track,
@@ -506,7 +561,7 @@ impl DawApp {
                 &desc.controls,
                 parameters,
                 cx,
-            ));
+            )));
         }
 
         if is_two_col {
@@ -553,129 +608,4 @@ impl DawApp {
             device_stack_body(ds).child(stack)
         }
     }
-}
-
-pub(super) fn render_lua_component_choices_inline(
-    ds: &DesignSystem,
-    track: TrackId,
-    fx_id: FxId,
-    control: &AudioControl,
-    value: f32,
-    show_prefix: bool,
-    cx: &mut Context<DawApp>,
-) -> Div {
-    let parameter = control.id;
-    let count = control.choices.len();
-
-    // 1. Binary choice (2 options) -> single toggle pill showing choices[1] (e.g. Sync, Freeze, Auto Rel).
-    if count == 2 {
-        let on = value >= 0.5;
-        let next = if on { 0.0 } else { 1.0 };
-        let label = control.choices[1].clone();
-        let tip = format!(
-            "{}: {} / {}",
-            control.label, control.choices[0], control.choices[1]
-        );
-        return div().child(
-            choice_button(ds, label, on, ds.accent)
-                .id((
-                    "lua-choice-tgl",
-                    (fx_id.0 as usize) * 64 + parameter as usize,
-                ))
-                .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(move |this, _, _, cx| {
-                        if let Err(e) =
-                            this.edit_fx(track, FxEdit::Parameter(fx_id, parameter, next))
-                        {
-                            this.status_message = e;
-                        }
-                        cx.stop_propagation();
-                        cx.notify();
-                    }),
-                ),
-        );
-    }
-
-    // 2. Large (>4) or verbose (>20 total chars) choice list -> compact neutral choice_stepper.
-    let total_chars: usize = control.choices.iter().map(String::len).sum();
-    if count > 4 || total_chars > 20 {
-        let cur = (value.round() as usize).min(count - 1);
-        let prev_i = (cur + count - 1) % count;
-        let next_i = (cur + 1) % count;
-        let active_label = control.choices[cur].clone();
-        let prefix = show_prefix.then(|| control.label.clone().into());
-        let tip = format!(
-            "{}: {} (L-click next / R-click prev)",
-            control.label, active_label
-        );
-
-        let on_prev: StepCallback = Rc::new(cx.listener(move |this, _, _, cx| {
-            if let Err(e) = this.edit_fx(track, FxEdit::Parameter(fx_id, parameter, prev_i as f32))
-            {
-                this.status_message = e;
-            }
-            cx.stop_propagation();
-            cx.notify();
-        }));
-        let on_next: StepCallback = Rc::new(cx.listener(move |this, _, _, cx| {
-            if let Err(e) = this.edit_fx(track, FxEdit::Parameter(fx_id, parameter, next_i as f32))
-            {
-                this.status_message = e;
-            }
-            cx.stop_propagation();
-            cx.notify();
-        }));
-        return choice_stepper(
-            ds,
-            ChoiceStepperConfig {
-                id: ElementId::from((
-                    "lua-choice-step",
-                    (fx_id.0 as usize) * 64 + parameter as usize,
-                )),
-                prefix,
-                value: active_label.into(),
-                tooltip: Some(tip.into()),
-                active: false,
-                accent: ds.accent,
-                max_val_w: 84.0,
-            },
-            on_prev,
-            on_next.clone(),
-            on_next,
-        );
-    }
-
-    // 3. Short segmented choice group (3–4 compact labels) -> inline choice_button strip.
-    let mut row = div().flex().flex_wrap().items_center().gap(px(2.5));
-    if show_prefix {
-        row = row.child(
-            div()
-                .text_size(px(9.0))
-                .font_weight(gpui::FontWeight::SEMIBOLD)
-                .text_color(rgb(ds.muted))
-                .child(format!("{}:", control.label)),
-        );
-    }
-    row.children(control.choices.iter().enumerate().map(|(i, label)| {
-        let active = (value - i as f32).abs() < 0.25;
-        choice_button(ds, label.clone(), active, ds.accent)
-            .id((
-                "lua-choice-btn",
-                (fx_id.0 as usize) * 256 + (parameter as usize) * 8 + i,
-            ))
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(move |this, _, _, cx| {
-                    if let Err(e) =
-                        this.edit_fx(track, FxEdit::Parameter(fx_id, parameter, i as f32))
-                    {
-                        this.status_message = e;
-                    }
-                    cx.stop_propagation();
-                    cx.notify();
-                }),
-            )
-    }))
 }

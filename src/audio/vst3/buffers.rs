@@ -33,6 +33,7 @@ impl Bus {
         }
     }
 }
+mod guard;
 pub(crate) struct Channel {
     pub bus: u8,
     pub channel: u8,
@@ -190,7 +191,10 @@ impl Buffers {
             self.inputs[index].silenceFlags = u64::MAX;
         }
     }
-    pub fn patch_inputs(&mut self, aux: Option<&Aux>, len: usize) {
+    pub fn patch_inputs(&mut self, aux: Option<&Aux>, len: usize) -> bool {
+        if len > 512 {
+            return false;
+        }
         for (index, bus) in self.input_samples.iter_mut().enumerate().skip(1) {
             if Some(index) == self.key_bus
                 && !aux.is_some_and(|a| a.inputs.iter().any(|p| p.bus as usize == index))
@@ -205,23 +209,18 @@ impl Buffers {
         if let Some(aux) = aux {
             for p in &aux.inputs {
                 let b = p.bus as usize;
-                self.input_samples[b][p.channel as usize][..len].copy_from_slice(&p.data[..len]);
+                let Some(lane) = self
+                    .input_samples
+                    .get_mut(b)
+                    .and_then(|bus| bus.get_mut(p.channel as usize))
+                else {
+                    return false;
+                };
+                lane[..len].copy_from_slice(&p.data[..len]);
                 self.inputs[b].silenceFlags &= !(1u64 << p.channel);
             }
         }
-    }
-    pub fn patch_outputs(&self, aux: &mut Aux, len: usize) {
-        for p in &mut aux.outputs {
-            let b = p.bus as usize;
-            if self.outputs[b].silenceFlags & (1u64 << p.channel) != 0 {
-                p.data[..len].fill(0.);
-                continue;
-            }
-            let samples = &self.output_samples[b][p.channel as usize][..len];
-            for (out, &v) in p.data.iter_mut().zip(samples) {
-                *out = if v.is_finite() { v } else { 0. };
-            }
-        }
+        true
     }
     pub fn clear_len(&mut self, len: usize) {
         let count = len.min(512);
@@ -233,25 +232,6 @@ impl Buffers {
                 channel[..count].fill(0.);
             }
         }
-    }
-    pub fn copy_output(&self, left: &mut [f32], right: &mut [f32]) {
-        left.copy_from_slice(&self.output_samples[0][0][..left.len()]);
-        let bus = &self.output_samples[0];
-        right.copy_from_slice(&bus.get(1).unwrap_or(&bus[0])[..right.len()]);
-    }
-    /// Copies directly into interleaved stereo frames in a single pass and checks finiteness.
-    pub fn copy_output_interleaved(&self, frames: &mut [[f32; 2]]) -> bool {
-        let bus = &self.output_samples[0];
-        let left = &bus[0];
-        let right = bus.get(1).unwrap_or(left);
-        let mut all_finite = true;
-        for (i, frame) in frames.iter_mut().enumerate() {
-            let l = left[i];
-            let r = right[i];
-            all_finite &= l.is_finite() & r.is_finite();
-            *frame = [l, r];
-        }
-        all_finite
     }
 }
 

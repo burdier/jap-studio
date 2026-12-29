@@ -123,20 +123,28 @@ impl DawApp {
         tr_fmt(self.settings.language, key, args)
     }
 
+    pub(in crate::ui) fn language_command(&mut self, raw: &str) {
+        if let Some(lang) = Language::parse(raw) {
+            self.set_language(lang);
+        } else {
+            let options = Language::ALL.map(Language::token).join(" | ");
+            self.status_message = self.tr_fmt("settings.language.usage", &[("options", &options)]);
+        }
+    }
+
     pub(in crate::ui) fn set_language(&mut self, language: Language) {
         self.settings.language = language;
         set_active_language(language);
-        match language.save() {
-            Ok(()) => {
-                self.status_message = format!("Language: {} · saved", language.label());
-            }
-            Err(error) => {
-                self.status_message = format!(
-                    "Language: {} · this session only ({error})",
-                    language.label()
-                );
-            }
-        }
+        self.status_message = match language.save() {
+            Ok(()) => self.tr_fmt("settings.language.saved", &[("language", language.label())]),
+            Err(error) => self.tr_fmt(
+                "settings.language.temporary",
+                &[
+                    ("language", language.label()),
+                    ("error", &error.to_string()),
+                ],
+            ),
+        };
     }
 
     pub(in crate::ui) fn set_shortcut_preset(&mut self, preset: ShortcutPreset) {

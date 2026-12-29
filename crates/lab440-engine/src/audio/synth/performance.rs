@@ -7,6 +7,8 @@ use super::{
     soft_limit,
 };
 use crate::devices::{lab440 as lab, synth::SynthParams};
+mod bend;
+mod glide;
 mod groups;
 use groups::Render;
 pub(super) use groups::overlap::Helper;
@@ -35,7 +37,8 @@ pub(super) struct Member {
     pub(super) pressure: f32,
     pedal: bool,
     rpn: [u8; 2],
-    range: Option<f32>,
+    bend: f32,
+    range_cents: Option<u16>,
 }
 impl Default for Member {
     fn default() -> Self {
@@ -45,7 +48,8 @@ impl Default for Member {
             pressure: 0.,
             pedal: false,
             rpn: [127, 127],
-            range: None,
+            bend: 0.,
+            range_cents: None,
         }
     }
 }
@@ -54,12 +58,20 @@ impl Default for Member {
 // Lab control changes. Compare the complete bit pattern, including -0.
 pub(super) struct Prepared {
     key: [u32; lab::COUNT],
-    patch: LabPatch,
+    pub(super) patch: LabPatch,
     connected: bool,
     probe: bool,
     plan: Option<super::lab440::QuadPlan>,
 }
 impl Prepared {
+    pub(super) fn get<'a>(cache: &'a mut Option<Self>, params: &SynthParams) -> &'a Self {
+        let key = params.lab.map(f32::to_bits);
+        if cache.as_ref().is_some_and(|p| p.key != key) {
+            *cache = None;
+        }
+        cache.get_or_insert_with(|| Self::new(key, params))
+    }
+
     fn new(key: [u32; lab::COUNT], params: &SynthParams) -> Self {
         let patch = LabPatch::from_params(params);
         let connected = if patch.graph.is_legacy() {
@@ -70,7 +82,7 @@ impl Prepared {
         let probe = connected
             && !patch.graph.is_legacy()
             && patch.graph.iter().any(|w| w.from == lab::graph::Node::Lfo);
-        let plan = super::lab440::QuadPlan::new(&patch);
+        let plan = super::lab440::QuadPlan::for_render(&patch);
         Self {
             key,
             patch,
@@ -203,16 +215,8 @@ impl NativeSynthEngine {
             }
             (0xb0, 101) => state.rpn[0] = b,
             (0xb0, 100) => state.rpn[1] = b,
-            (0xb0, 6) if state.rpn == [0, 0] => state.range = Some(f32::from(b.min(96))),
-            (0xb0, 38) if state.rpn == [0, 0] => {
-                let default = if channel == 0 {
-                    2.
-                } else {
-                    LabPatch::from_params(&self.params).bend_range
-                };
-                state.range = Some(
-                    (state.range.unwrap_or(default).floor() + f32::from(b.min(99)) * 0.01).min(96.),
-                );
+            (0xb0, 6 | 38) if state.rpn == [0, 0] => {
+                self.set_bend_sensitivity(channel, a, b);
             }
             (0xb0, 64) => {
                 state.pedal = b >= 64;
@@ -255,21 +259,8 @@ impl NativeSynthEngine {
                 self.release_lab(|v| v.deferred);
             }
             (0xe0, _) => {
-                let bend = (i32::from(b) * 128 + i32::from(a) - 8192) as f32 / 8192.;
-                if channel == 0 {
-                    self.pitch_bend_ratio = (bend * state.range.unwrap_or(2.) / 12.).exp2();
-                } else {
-                    state.cents = bend
-                        * 100.
-                        * state
-                            .range
-                            .unwrap_or_else(|| LabPatch::from_params(&self.params).bend_range);
-                    for v in &mut self.voices {
-                        if v.is_member(channel) {
-                            v.mpe_cents = state.cents;
-                        }
-                    }
-                }
+                state.bend = (i32::from(b) * 128 + i32::from(a) - 8192) as f32 / 8192.;
+                self.apply_lab_bend(channel);
             }
             (0xd0, _) | (0xa0, _) | (0xb0, 74) => {
                 let pressure = f32::from(if kind == 0xd0 { a } else { b }) / 127.;
@@ -298,14 +289,11 @@ impl NativeSynthEngine {
     }
 
     pub(super) fn render_lab440(&mut self, left: &mut [f32], right: &mut [f32]) {
-        let key = self.params.lab.map(f32::to_bits);
-        if self.lab_cache.as_ref().is_some_and(|p| p.key != key) {
-            self.lab_cache = None;
-        }
-        let prepared = self
-            .lab_cache
-            .get_or_insert_with(|| Prepared::new(key, &self.params));
+        let prepared = Prepared::get(&mut self.lab_cache, &self.params);
         let patch = &prepared.patch;
+        if self.params.glide > 0.02 && !left.is_empty() && !right.is_empty() {
+            glide::prepare(&mut self.voices, patch, self.params.glide, self.sample_rate);
+        }
         let connected = prepared.connected;
         let wet = self.returns.configure(&patch.fx, self.bpm, connected);
         if !connected {
@@ -551,21 +539,26 @@ mod tests {
             e.note_on(33, 100, 0.);
         }
         for block in 0..180 {
+            b.lab_cache = None;
             for e in [&mut a, &mut b] {
                 match block {
                     1 => lab::matrix::store_graph(&mut e.params.lab, graph.series().unwrap()),
                     7 => e.control_param_normalized(lab::B_CUTOFF, 0.31),
                     13 => e.control_param_normalized(lab::SECOND_LEVEL, 0.8),
                     30 => e.control_param_normalized(lab::SECOND_LEVEL, 0.5),
+                    40 => {
+                        e.control_param_normalized(lab::UNISON, 1.);
+                        e.note_on(45, 100, 0.);
+                    }
                     52 => lab::matrix::store_graph(&mut e.params.lab, graph.parallel().unwrap()),
                     75 => e.control_param_normalized(lab::B_HQ, 0.),
                     112 => e.control_param_normalized(lab::TUNE, 0.48),
                     120 => e.note_off(33),
+                    121 => e.note_off(45),
                     152 => e.control_param_normalized(lab::SECOND_LEVEL, 0.62),
                     _ => {}
                 }
             }
-            b.lab_cache = None;
             let (mut l, mut r, mut x, mut y) = ([0.; 97], [0.; 97], [0.; 97], [0.; 97]);
             a.render(&mut l, &mut r);
             b.render(&mut x, &mut y);

@@ -105,7 +105,7 @@ impl DawApp {
             "export_audio" => self.mcp_export_audio(args),
             "set_view" => self.mcp_set_view(args),
             "trigger_mpc_pad" => self.mcp_trigger_mpc_pad(args),
-            "run_command" => self.mcp_run_command(args),
+            "run_command" => self.mcp_run_command(args, cx),
             other => Err(format!("Unknown MCP tool: {other}")),
         }
     }
@@ -304,8 +304,12 @@ impl DawApp {
             "meter": format!("{}/{}", self.timeline.meter.numerator(), self.timeline.meter.denominator()),
             "playing": self.player.is_some(),
             "audio_timing": self.player.as_ref().map(|player| json!({
+                "callback_count": player.callback_count(),
+                "callback_frames": player.callback_frames(),
+                "worst_block_pct": player.worst_block_pct(),
                 "late_blocks": player.xrun_count(),
                 "device_xruns": player.device_xruns(),
+                "reconnecting": player.reconnecting(),
                 "dsp_load_pct": player.dsp_load_pct(),
                 "sample_rate": player.sample_rate(),
             })),
@@ -491,6 +495,7 @@ impl DawApp {
             "lab 440 follower" | "follower" => "hay.fx.lab440_follower",
             "lab 440 rc env" | "rc env" => "hay.fx.lab440_rc_env",
             "lab 440 slew" | "slew" => "hay.fx.lab440_slew",
+            "lab drive" | "labdrive" => "hay.fx.lab_drive",
             "lab 440 drive" | "drive" => "hay.fx.lab440_drive",
             "lab 440 ensemble" | "ensemble" => "hay.fx.lab440_ensemble",
             "lab 440 cap osc" | "cap osc" => "hay.fx.lab440_cap_osc",
@@ -1321,14 +1326,18 @@ impl DawApp {
         Ok(json!({ "pad": pad, "velocity": velocity }))
     }
 
-    fn mcp_run_command(&mut self, args: &Value) -> Result<Value, String> {
+    fn mcp_run_command(&mut self, args: &Value, cx: &mut Context<Self>) -> Result<Value, String> {
         let cmd = args
             .get("command")
             .and_then(Value::as_str)
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .ok_or("Missing command")?;
-        self.execute_command(cmd);
+        if cmd == "fx.components.reload" {
+            self.reload_lua_components(cx);
+        } else {
+            self.execute_command(cmd);
+        }
         Ok(json!({
             "command": cmd,
             "status": self.status_message,

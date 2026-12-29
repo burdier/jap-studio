@@ -1,7 +1,7 @@
 //! One Lab 440 voice. The RC state advances in volts and seconds. The monitor
 //! blends both probes, removes DC, then feeds the patch's VCF, drive and VCA.
 mod character;
-mod halfband;
+pub(crate) mod halfband;
 use crate::primitives::lab440::{ladder, oscillator};
 pub(super) use ladder::prepare_ladder;
 mod ota;
@@ -77,6 +77,8 @@ impl ClassicCoefficients {
 pub(super) struct LabVoice {
     rate: f64,
     note: f64,
+    glide_offset: f32,
+    glide_decay: f32,
     time: f64,
     env_time: f64,
     env: f64,
@@ -123,11 +125,30 @@ impl LabVoice {
             ..Self::default()
         };
         // Charge the pitch envelope before the first sample, including stacked VCOs.
+        self.prime_pitch(patch, patch.pitch_drop);
+    }
+
+    pub(super) fn fresh(&self) -> bool {
+        self.time == 0.
+    }
+
+    pub(super) fn glide_pitch(&self) -> f32 {
+        self.note as f32 + self.glide_offset
+    }
+
+    pub(super) fn glide_from(&mut self, patch: &LabPatch, offset: f32, decay: f32) {
+        self.glide_offset = offset;
+        self.glide_decay = decay;
+        // Charge at the source pitch before oscillator smoothing starts.
+        self.prime_pitch(patch, patch.pitch_drop + offset);
+    }
+
+    fn prime_pitch(&mut self, patch: &LabPatch, bend: f32) {
         self.primary.start(
             self.note,
-            rate,
+            self.rate,
             patch,
-            patch.pitch_drop,
+            bend,
             [patch.shape, patch.mix],
             self.color.phase[0],
         );
@@ -269,6 +290,13 @@ impl LabVoice {
         }
         let t = self.time;
         self.time += 1. / self.rate;
+        if self.glide_offset != 0. {
+            bend += self.glide_offset;
+            self.glide_offset *= self.glide_decay;
+            if self.glide_offset.abs() < 0.0001 {
+                self.glide_offset = 0.;
+            }
+        }
         if patch.pitch_drop > 0. && t < 16. * patch.drop_time as f64 {
             bend += patch.pitch_drop * (-t / patch.drop_time as f64).exp() as f32;
         }

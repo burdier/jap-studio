@@ -227,3 +227,49 @@ fn real_vst_port_layout() {
     editor.wait_for_shutdown();
     assert_eq!(actual, std::env::var("JAP_TEST_VST_EXPECT").unwrap());
 }
+
+#[test]
+fn lab_drive_env_jack_modulates_the_live_fx_plan_and_rejects_a_main_cable() {
+    let render = |connect: bool| {
+        use elevate::scripting::audio_components::parse;
+        let follower = native("hay.fx.lab440_follower");
+        let drive = native("hay.fx.lab_drive");
+        let component =
+            |source| ComponentEffect::prepare(Arc::new(parse(source).unwrap()), 48000).unwrap();
+        let a = component(include_str!(
+            "../../../../assets/scripts/components/audio/lab440_follower.lua"
+        ));
+        let b = component(include_str!(
+            "../../../../assets/scripts/components/audio/lab_drive.lua"
+        ));
+        let instances = BTreeMap::from([(follower.id, a), (drive.id, b.clone())]);
+        let mut chain = FxChain::restore(vec![follower, drive]).unwrap();
+        let layout = Layout::new(&chain, &BTreeMap::new());
+        assert_eq!(layout.buses[1][0][1].name, "Drive CV");
+        let mut wires = layout.serial();
+        let mut invalid = wires.clone();
+        invalid.0.push(Cable(Pin(1, 0, 0), Pin(2, 1, 0)));
+        assert!(layout.check(&invalid).is_err());
+        if connect {
+            wires.0.push(Cable(Pin(1, 1, 0), Pin(2, 1, 0)));
+        }
+        layout.check(&wires).unwrap();
+        chain.apply(FxEdit::Wiring(Some(wires))).unwrap();
+        let (plan, _) = compile_live(
+            &chain,
+            &BTreeMap::new(),
+            &instances,
+            &BTreeMap::new(),
+            48000,
+        )
+        .unwrap();
+        let mut input: Vec<_> = (0..4891)
+            .map(|n| [(n as f32 * 0.12).sin() * 0.3, 0.])
+            .collect();
+        plan.process(&mut input, 48000);
+        assert_eq!(b.monitor_value() > 0.05, connect);
+        assert!(input.iter().all(|f| f[1] == 0.));
+        input
+    };
+    assert_ne!(render(true), render(false));
+}

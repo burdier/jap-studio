@@ -19,7 +19,7 @@ pub(crate) fn resample(
     from: u32,
     to: u32,
 ) -> Result<Vec<StereoFrame>, String> {
-    if from == 0 || to == 0 {
+    if !(1000..=768_000).contains(&from) || !(1000..=768_000).contains(&to) {
         return Err("Invalid source sample rate".into());
     }
     #[cfg(target_os = "linux")]
@@ -82,7 +82,21 @@ pub(crate) fn resample(
         if consumed != input.len() {
             return Err("libsoxr did not consume the entire source".into());
         }
+        if produced > capacity
+            || produced.abs_diff(length) > 1
+            || (produced == 0 && !input.is_empty())
+        {
+            return Err("libsoxr returned an incomplete or oversized conversion".into());
+        }
         output.truncate(produced);
+        if !output
+            .iter()
+            .flatten()
+            .copied()
+            .all(crate::audio::safety::valid_bus_sample)
+        {
+            return Err("Invalid resampled signal".into());
+        }
     }
     Ok(output)
 }

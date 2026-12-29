@@ -1,93 +1,23 @@
-//! Ableton/Pro-C-style stereo compressor (Peak/RMS/Opto/Punch, Lookahead, Hold,
+//! Stereo compressor (Peak/RMS/Opto/Punch/Glue, Lookahead, Hold,
 //! Auto-Release, Range, Dual-Filter Sidechain + Listen, Stereo Link, Auto-Gain, Drive).
 //! Zero RT allocations; deterministic in live Play and offline Export.
 mod control;
+mod makeup;
+mod parameters;
+mod rms;
+#[cfg(test)]
+mod rms_tests;
+mod styles;
 use super::{
     ParameterId, ParameterSpec, Primitive, PrimitiveError, PrimitiveInfo, ProcessSpec,
     SignalProperty, StereoFrame,
 };
 pub use control::Path;
 
-pub const THRESHOLD: ParameterId = ParameterId(0);
-pub const RATIO: ParameterId = ParameterId(1);
-pub const ATTACK: ParameterId = ParameterId(2);
-pub const RELEASE: ParameterId = ParameterId(3);
-pub const KNEE: ParameterId = ParameterId(4);
-pub const MAKEUP: ParameterId = ParameterId(5);
-pub const MIX: ParameterId = ParameterId(6);
-pub const MODE: ParameterId = ParameterId(7);
-pub const SC_GAIN: ParameterId = ParameterId(8);
-pub const SC_HP: ParameterId = ParameterId(9);
-pub const LOOKAHEAD: ParameterId = ParameterId(10);
-pub const HOLD: ParameterId = ParameterId(11);
-pub const RANGE: ParameterId = ParameterId(12);
-pub const AUTO_RELEASE: ParameterId = ParameterId(13);
-pub const SC_LP: ParameterId = ParameterId(14);
-pub const SC_LISTEN: ParameterId = ParameterId(15);
-pub const LINK: ParameterId = ParameterId(16);
-pub const AUTO_MAKEUP: ParameterId = ParameterId(17);
-pub const DRIVE: ParameterId = ParameterId(18);
+pub use parameters::*;
 
 /// Supports up to 20 ms lookahead at 192 kHz (3840 frames) with zero RT allocations.
 const MAX_LOOKAHEAD: usize = 4096;
-
-const fn spec(
-    id: ParameterId,
-    key: &'static str,
-    name: &'static str,
-    unit: &'static str,
-    min: f32,
-    max: f32,
-    default: f32,
-) -> ParameterSpec {
-    ParameterSpec {
-        id,
-        key,
-        name,
-        unit,
-        min,
-        max,
-        default,
-    }
-}
-
-const PARAMETERS: [ParameterSpec; 19] = [
-    spec(THRESHOLD, "threshold", "Threshold", "dB", -60.0, 0.0, -18.0),
-    spec(RATIO, "ratio", "Ratio", ":1", 1.0, 20.0, 2.0),
-    spec(ATTACK, "attack", "Attack", "ms", 0.01, 1000.0, 2.0),
-    spec(RELEASE, "release", "Release", "ms", 1.0, 3000.0, 50.0),
-    spec(KNEE, "knee", "Knee", "dB", 0.0, 18.0, 6.0),
-    spec(MAKEUP, "makeup", "Output", "dB", -18.0, 24.0, 0.0),
-    spec(MIX, "mix", "Dry/Wet", "%", 0.0, 100.0, 100.0),
-    spec(MODE, "mode", "Style", "type", 0.0, 3.0, 0.0),
-    spec(SC_GAIN, "sc_gain", "SC Gain", "dB", -24.0, 24.0, 0.0),
-    spec(SC_HP, "sc_hp", "SC EQ HP", "Hz", 20.0, 12000.0, 20.0),
-    spec(LOOKAHEAD, "lookahead", "Lookahead", "ms", 0.0, 20.0, 0.0),
-    spec(HOLD, "hold", "Hold", "ms", 0.0, 500.0, 0.0),
-    spec(RANGE, "range", "Range", "dB", 0.0, 60.0, 60.0),
-    spec(
-        AUTO_RELEASE,
-        "auto_release",
-        "Auto Rel",
-        "type",
-        0.0,
-        1.0,
-        0.0,
-    ),
-    spec(SC_LP, "sc_lp", "SC EQ LP", "Hz", 80.0, 20000.0, 20000.0),
-    spec(SC_LISTEN, "sc_listen", "SC Listen", "type", 0.0, 1.0, 0.0),
-    spec(LINK, "link", "Stereo Link", "%", 0.0, 100.0, 100.0),
-    spec(
-        AUTO_MAKEUP,
-        "auto_makeup",
-        "Auto Gain",
-        "type",
-        0.0,
-        1.0,
-        0.0,
-    ),
-    spec(DRIVE, "drive", "Drive", "%", 0.0, 100.0, 0.0),
-];
 
 static INFO: PrimitiveInfo = PrimitiveInfo {
     id: "elevate.dynamics.compressor",
@@ -119,9 +49,16 @@ pub struct Compressor {
     link_pct: f32,
     auto_makeup: bool,
     drive_pct: f32,
+    v2: bool,
+    v3: bool,
+    v4: bool,
+    styles: styles::Styles,
+    makeup: makeup::Makeup,
+    rms: rms::RmsWindow,
     bypassed: bool,
     // DSP state (zero RT allocations)
     delay: Box<[StereoFrame; MAX_LOOKAHEAD]>,
+    key_delay: Box<[StereoFrame; MAX_LOOKAHEAD]>,
     write_pos: usize,
     // Flush the entire ring, including slots that a longer lookahead could expose.
     pending: usize,
@@ -162,8 +99,15 @@ impl Compressor {
             link_pct: 100.0,
             auto_makeup: false,
             drive_pct: 0.0,
+            v2: false,
+            v3: false,
+            v4: false,
+            styles: styles::Styles::default(),
+            makeup: makeup::Makeup::new(spec.sample_rate().max(8_000.) as f32),
+            rms: rms::RmsWindow::new(spec.sample_rate().max(8_000.) as f32, 0.),
             bypassed: false,
             delay: Box::new([[0.0; 2]; MAX_LOOKAHEAD]),
+            key_delay: Box::new([[0.0; 2]; MAX_LOOKAHEAD]),
             write_pos: 0,
             pending: 0,
             env_db: [-96.0; 3],
@@ -222,7 +166,7 @@ impl Compressor {
     }
 
     pub fn latency_frames(&self) -> usize {
-        if self.bypassed || self.sc_listen || self.lookahead_ms <= 0.05 {
+        if self.bypassed || self.lookahead_ms <= 0.05 {
             0
         } else {
             ((self.sample_rate * self.lookahead_ms * 0.001).round() as usize)
@@ -230,17 +174,49 @@ impl Compressor {
         }
     }
 
+    fn reset_style(&mut self) {
+        self.styles = styles::Styles::default();
+        self.hold_left = [0; 3];
+        self.auto_rel_gr = [0.; 3];
+        self.rms_sq = [0.; 3];
+    }
+
     fn run_block(&mut self, frames: &mut [StereoFrame], sidechain: Option<&[StereoFrame]>) {
         if self.bypassed || frames.is_empty() {
             self.last_gr_db = 0.0;
             return;
         }
-        self.pending = if frames.iter().any(|[l, r]| (l.to_bits() | r.to_bits()) != 0) {
+        let sr = self.sample_rate.max(8_000.0);
+        if self.v4 && self.style >= 2 {
+            self.styles.prepare(
+                self.style,
+                sr,
+                self.attack_ms,
+                self.release_ms,
+                self.window_ms,
+            );
+        }
+        if self.auto_makeup && self.makeup.fast_start() {
+            self.makeup.prepare_onset(
+                sidechain.is_none(),
+                self.threshold_db,
+                self.ratio,
+                self.range_db,
+                self.attack_ms,
+            );
+        }
+        let pending_key = if self.v3 && self.style == 1 {
+            // Start attack at the lower edge of the knee after a rest.
+            self.rms.floor = 10f32.powf((self.threshold_db - 0.5 * self.knee_db) / 20.);
+            MAX_LOOKAHEAD.max(2 * self.rms.len())
+        } else {
             MAX_LOOKAHEAD
+        };
+        self.pending = if frames.iter().any(|[l, r]| (l.to_bits() | r.to_bits()) != 0) {
+            pending_key
         } else {
             self.pending.saturating_sub(frames.len())
         };
-        let sr = self.sample_rate.max(8_000.0);
         let eff_attack = match self.style {
             2 => (self.attack_ms * 1.35).max(0.01),
             3 => (self.attack_ms * 0.60).max(0.01),
@@ -260,7 +236,7 @@ impl Compressor {
         let rms_coeff = (-1.0 / (rms_window * sr)).exp();
         let hold_limit = (self.hold_ms * 0.001 * sr).round().max(0.0) as usize;
         let sc_gain = 10.0_f32.powf(self.sc_gain_db / 20.0);
-        let auto_db = if self.auto_makeup {
+        let auto_db = if self.auto_makeup && !self.v4 {
             Self::auto_makeup_db(self.threshold_db, self.ratio, self.range_db)
         } else {
             0.0
@@ -293,14 +269,11 @@ impl Compressor {
             let src = sidechain
                 .and_then(|sc| sc.get(i).copied())
                 .unwrap_or(*frame);
-            self.delay[self.write_pos] = *frame;
-            let proc_frame = if delay_frames == 0 {
-                *frame
-            } else {
-                let read_pos = (self.write_pos + MAX_LOOKAHEAD - delay_frames) % MAX_LOOKAHEAD;
-                self.delay[read_pos]
-            };
-            self.write_pos = (self.write_pos + 1) % MAX_LOOKAHEAD;
+            let write = self.write_pos;
+            let read = (write + MAX_LOOKAHEAD - delay_frames) % MAX_LOOKAHEAD;
+            self.delay[write] = *frame;
+            let proc_frame = self.delay[read];
+            self.write_pos = (write + 1) % MAX_LOOKAHEAD;
 
             let mut det = [src[0] * sc_gain, src[1] * sc_gain];
             if use_hp {
@@ -321,6 +294,12 @@ impl Compressor {
                 }
             }
 
+            // Listen switches the monitored source, never the host latency.
+            // Keep both rings warm. The detector itself still sees the live key.
+            self.key_delay[write] = det;
+            if (det[0].to_bits() | det[1].to_bits()) != 0 {
+                self.pending = pending_key;
+            }
             let [level_l, level_r, level_link] = self.detect(det, rms_coeff);
             let gr_link =
                 self.update_channel_gr(2, level_link, attack_coeff, eff_release, hold_limit, sr);
@@ -335,15 +314,39 @@ impl Compressor {
             };
             block_gr = block_gr.max(gr_l.max(gr_r));
 
-            if self.sc_listen {
-                *frame = det;
+            if self.sc_listen && !(self.v4 && (self.auto_makeup || !self.makeup.silent())) {
+                *frame = self.key_delay[read];
             } else {
-                let gain_l = 10.0_f32.powf(-gr_l / 20.0) * makeup_lin;
-                let gain_r = 10.0_f32.powf(-gr_r / 20.0) * makeup_lin;
-                let wet_l = self.saturate(proc_frame[0] * gain_l);
-                let wet_r = self.saturate(proc_frame[1] * gain_r);
-                frame[0] = dry * proc_frame[0] + wet * wet_l;
-                frame[1] = dry * proc_frame[1] + wet * wet_r;
+                let gain_l = 10.0_f32.powf(-gr_l / 20.0);
+                let gain_r = 10.0_f32.powf(-gr_r / 20.0);
+                let [wet_l, wet_r] = if self.v4 {
+                    // Compare the delayed program to the processed return, never
+                    // the external key. Manual Output stays an intentional trim.
+                    let shaped = [
+                        self.saturate(proc_frame[0] * gain_l),
+                        self.saturate(proc_frame[1] * gain_r),
+                    ];
+                    let gain = if self.auto_makeup || !self.makeup.silent() {
+                        self.makeup.apply(proc_frame, shaped, self.key_delay[read]) * makeup_lin
+                    } else {
+                        makeup_lin
+                    };
+                    [shaped[0] * gain, shaped[1] * gain]
+                } else {
+                    // Retain the order of gain, rounding and drive for saved mixes.
+                    [
+                        self.saturate(proc_frame[0] * (gain_l * makeup_lin)),
+                        self.saturate(proc_frame[1] * (gain_r * makeup_lin)),
+                    ]
+                };
+                *frame = if self.sc_listen {
+                    self.key_delay[read]
+                } else {
+                    [
+                        dry * proc_frame[0] + wet * wet_l,
+                        dry * proc_frame[1] + wet * wet_r,
+                    ]
+                };
             }
         }
         self.last_gr_db = block_gr;
@@ -351,6 +354,45 @@ impl Compressor {
 }
 
 impl Primitive for Compressor {
+    fn set_v2(&mut self, active: bool) {
+        // Convert detector memory when switching, leaving the lookahead ring intact.
+        if self.v2 != active && self.path == Path::Level {
+            for e in &mut self.env_db {
+                *e = if active {
+                    10f32.powf(*e / 20.)
+                } else {
+                    20. * e.max(1e-5).log10()
+                };
+            }
+        }
+        self.v2 = active;
+    }
+    fn set_v3(&mut self, active: bool) {
+        if self.v3 != active {
+            self.rms.reset();
+            if self.style == 1 {
+                self.rms_sq = [0.; 3];
+            }
+            self.v3 = active;
+        }
+    }
+    fn set_v4(&mut self, active: bool) {
+        if self.v4 == active {
+            return;
+        }
+        self.v4 = active;
+        if self.style >= 2 {
+            self.reset_style();
+        }
+        self.makeup.set_enabled(active && self.auto_makeup);
+        self.makeup.reset();
+    }
+    fn set_v5(&mut self, active: bool) {
+        self.makeup.set_fast_start(active);
+    }
+    fn set_v6(&mut self, active: bool) {
+        self.makeup.set_repeats(active);
+    }
     fn info(&self) -> &'static PrimitiveInfo {
         Self::INFO
     }
@@ -412,7 +454,17 @@ impl Primitive for Compressor {
             KNEE => self.knee_db = value,
             MAKEUP => self.makeup_db = value,
             MIX => self.mix_pct = value,
-            MODE => self.style = value.round().clamp(0.0, 3.0) as u8,
+            MODE => {
+                let mode = value.round() as u8;
+                if self.v4 && mode != self.style {
+                    self.reset_style();
+                }
+                if self.v3 && mode != self.style && (mode == 1 || self.style == 1) {
+                    self.rms.reset();
+                    self.rms_sq = [0.; 3];
+                }
+                self.style = mode;
+            }
             SC_GAIN => self.sc_gain_db = value,
             SC_HP => self.sc_hp_hz = value,
             LOOKAHEAD => self.lookahead_ms = value,
@@ -422,7 +474,13 @@ impl Primitive for Compressor {
             SC_LP => self.sc_lp_hz = value,
             SC_LISTEN => self.sc_listen = value.round() >= 1.0,
             LINK => self.link_pct = value,
-            AUTO_MAKEUP => self.auto_makeup = value.round() >= 1.0,
+            AUTO_MAKEUP => {
+                let enabled = value.round() >= 1.;
+                if self.v4 && self.auto_makeup != enabled {
+                    self.makeup.set_enabled(enabled);
+                }
+                self.auto_makeup = enabled;
+            }
             DRIVE => self.drive_pct = value,
             _ => unreachable!(),
         }
@@ -431,6 +489,13 @@ impl Primitive for Compressor {
 
     fn prepare(&mut self, specification: ProcessSpec) {
         self.sample_rate = specification.sample_rate().max(8_000.0) as f32;
+        let fast_start = self.makeup.fast_start();
+        let repeats = self.makeup.repeats();
+        self.makeup = makeup::Makeup::new(self.sample_rate);
+        self.makeup.set_fast_start(fast_start);
+        self.makeup.set_repeats(repeats);
+        self.makeup.set_enabled(self.v4 && self.auto_makeup);
+        self.rms = rms::RmsWindow::new(self.sample_rate, self.window_ms);
         self.reset();
     }
 
@@ -443,6 +508,9 @@ impl Primitive for Compressor {
     }
 
     fn process_silence(&mut self, frames: usize) -> bool {
+        if self.v4 && !self.makeup.silent() {
+            return false;
+        }
         self.advance_silent_detector(frames)
     }
 
@@ -451,10 +519,14 @@ impl Primitive for Compressor {
     }
 
     fn reset(&mut self) {
+        self.styles = styles::Styles::default();
+        self.makeup.reset();
+        self.rms.reset();
         self.delay.fill([0.0; 2]);
+        self.key_delay.fill([0.0; 2]);
         self.write_pos = 0;
         self.pending = 0;
-        self.env_db = if self.path == Path::Level {
+        self.env_db = if self.path == Path::Level && !self.v2 {
             [-96.; 3]
         } else {
             [0.; 3]
@@ -480,6 +552,35 @@ impl Primitive for Compressor {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn listen_keeps_key_and_program_on_the_same_delayed_timeline() {
+        let mut comp = Compressor::new(ProcessSpec::new(48_000.).unwrap());
+        comp.set_parameter(LOOKAHEAD, 10.).unwrap();
+        comp.set_parameter(MIX, 0.).unwrap();
+        let mut program = [[0.; 2]; 128];
+        program[1] = [0.25; 2];
+        let mut key = [[0.; 2]; 128];
+        key[0] = [0.75, -0.5];
+        comp.process_sidechain(&mut program, Some(&key));
+        assert_eq!(program, [[0.; 2]; 128]);
+        comp.set_parameter(SC_LISTEN, 1.).unwrap();
+        assert_eq!(comp.latency_frames(), 480);
+        let mut output = [[0.; 2]; 353];
+        comp.process(&mut output);
+        assert!(output[..352].iter().all(|x| *x == [0.; 2]));
+        assert_eq!(output[352], key[0]);
+        comp.set_parameter(SC_LISTEN, 0.).unwrap();
+        comp.process(&mut output);
+        assert_eq!(output[0], [0.25; 2]);
+        comp.reset();
+        comp.set_parameter(SC_LISTEN, 1.).unwrap();
+        comp.process_sidechain(&mut [[0.; 2]; 128], Some(&key));
+        assert!(
+            !comp.process_silence(353),
+            "a pending external key must not sleep"
+        );
+    }
 
     #[test]
     fn compressor_attenuates_above_threshold_and_responds_to_external_sidechain() {

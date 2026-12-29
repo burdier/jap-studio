@@ -8,7 +8,7 @@ use super::{
 };
 use crate::audio::{
     device::AudioConfig,
-    output::{StreamSetup, choose_output_config, write_stereo},
+    output::{StreamSetup, choose_output_config},
     publication::Publication,
 };
 use cpal::{
@@ -127,6 +127,10 @@ fn build_stream<T: SizedSample + FromSample<f32>>(
     let first = setup.first_channel as usize;
     let mut repeat_clock = NoteRepeatClock::default();
     let mut mix_buf = [[0.0_f32; 2]; BLOCK];
+    let mut output_monitor = crate::audio::output::Monitor::new(
+        crate::audio::safety::Source::Drums,
+        setup.config.sample_rate,
+    );
     let mut priority = crate::audio::priority::Priority::stream();
     let stream = device
         .build_output_stream(
@@ -134,6 +138,7 @@ fn build_stream<T: SizedSample + FromSample<f32>>(
             move |data: &mut [T], _| {
                 priority.entered();
                 render_audition_buffer(
+                    &mut output_monitor,
                     data,
                     channels,
                     first,
@@ -158,6 +163,7 @@ fn build_stream<T: SizedSample + FromSample<f32>>(
 
 #[allow(clippy::too_many_arguments)]
 fn render_audition_buffer<T: SizedSample + FromSample<f32>>(
+    output_monitor: &mut crate::audio::output::Monitor<'_>,
     data: &mut [T],
     channels: usize,
     first: usize,
@@ -169,6 +175,7 @@ fn render_audition_buffer<T: SizedSample + FromSample<f32>>(
     note_repeat: &NoteRepeatControl,
     repeat_clock: &mut NoteRepeatClock,
 ) {
+    output_monitor.begin();
     let total_frames = data.len() / channels.max(1);
     let mut offset = 0usize;
     while offset < total_frames {
@@ -207,9 +214,10 @@ fn render_audition_buffer<T: SizedSample + FromSample<f32>>(
             kit.sum(block, out, None);
         });
         let frame_slice = &mut data[offset * channels..(offset + count) * channels];
-        write_stereo(frame_slice, out, channels, first);
+        output_monitor.write(frame_slice, out, channels, first);
         offset += count;
     }
+    output_monitor.finish(data);
 }
 
 #[cfg(test)]
@@ -246,6 +254,7 @@ mod tests {
         let mut mix_buf = [[0.0_f32; 2]; BLOCK];
         let mut out = vec![0.0_f32; 512 * 2];
         render_audition_buffer(
+            &mut crate::audio::output::Monitor::new(crate::audio::safety::Source::Drums, 48000),
             &mut out,
             2,
             0,

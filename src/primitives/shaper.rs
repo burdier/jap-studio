@@ -244,6 +244,9 @@ pub struct Shaper {
     tempo_bpm: f64,
     transport_beat: Option<f64>,
     internal_beat: f64,
+    shelf: [f32; 2],
+    v2: bool,
+    v3: bool,
     bypassed: bool,
 
     shape: u8,
@@ -276,6 +279,9 @@ impl Shaper {
             tempo_bpm: 120.0,
             transport_beat: None,
             internal_beat: 0.0,
+            shelf: [0.; 2],
+            v2: false,
+            v3: false,
             bypassed: false,
             shape: SHAPE_PUMP,
             rate: 2, // 1/4
@@ -325,9 +331,13 @@ impl Shaper {
         let env_smooth = (-1.0 / (self.smooth_ms.clamp(0.5, 25.0) * 0.001 * sr)).exp();
         let mix_smooth = (-1.0 / (0.004 * sr)).exp();
         let low_only = self.split_hz > 22.0;
+        let pole = (std::f32::consts::PI * (self.split_hz / sr).min(0.45)).tan();
+        let coeff = pole / (1. + pole);
 
         let base_beat = self.transport_beat.unwrap_or(self.internal_beat);
         let mut min_gain = 1.0_f32;
+        let mut input_power = 0.0_f64;
+        let mut output_power = 0.0_f64;
 
         for (i, frame) in frames.iter_mut().enumerate() {
             let beat = base_beat + i as f64 * beats_per_sample;
@@ -344,11 +354,28 @@ impl Shaper {
             let dry = 1.0 - wet;
 
             let g = self.env_gain;
-            if g < min_gain {
-                min_gain = g;
+            let gain = if self.v3 { dry + wet * g } else { g };
+            if gain < min_gain {
+                min_gain = gain;
             }
 
-            if low_only {
+            if self.v2 && low_only {
+                // A shelving cut of the low end preserves the original phase at zero depth.
+                for (x, z) in frame.iter_mut().zip(&mut self.shelf) {
+                    let v = (*x - *z) * coeff;
+                    let low = v + *z;
+                    *z += 2. * v;
+                    if z.abs() < 1e-24 {
+                        *z = 0.;
+                    }
+                    let input = *x;
+                    *x -= wet * (1. - g) * low;
+                    if self.v3 {
+                        input_power += f64::from(input).powi(2);
+                        output_power += f64::from(*x).powi(2);
+                    }
+                }
+            } else if low_only {
                 for ch in 0..2 {
                     let x = frame[ch];
                     let lo = self.lp2.process(ch, self.lp1.process(ch, x));
@@ -372,7 +399,15 @@ impl Shaper {
             *tb = end_beat;
         }
 
-        self.last_gr_db = if min_gain >= 0.999 {
+        // In split mode the envelope only applies to the low band. Meter the
+        // effective broadband reduction, including Mix, instead of its target.
+        self.last_gr_db = if self.v3 && low_only {
+            if input_power > 1e-20 && output_power < input_power {
+                (10. * (input_power / output_power.max(1e-30)).log10()).clamp(0., 48.) as f32
+            } else {
+                0.
+            }
+        } else if min_gain >= 0.999 {
             0.0
         } else {
             (-20.0 * min_gain.max(1e-4).log10()).clamp(0.0, 48.0)
@@ -381,6 +416,13 @@ impl Shaper {
 }
 
 impl Primitive for Shaper {
+    fn set_v3(&mut self, active: bool) {
+        self.v3 = active;
+    }
+
+    fn set_v2(&mut self, active: bool) {
+        self.v2 = active;
+    }
     fn info(&self) -> &'static PrimitiveInfo {
         Self::INFO
     }
@@ -447,6 +489,7 @@ impl Primitive for Shaper {
     fn reset(&mut self) {
         self.internal_beat = 0.0;
         self.transport_beat = None;
+        self.shelf = [0.; 2];
         self.env_gain = 1.0;
         self.smooth_wet = (self.mix_pct / 100.0).clamp(0.0, 1.0);
         self.lp1.reset();

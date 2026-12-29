@@ -11,6 +11,7 @@ use gpui::{
     SharedString, component::tooltip::Tooltip, div, prelude::*, px, rgb, rgba,
 };
 
+mod meters;
 mod timing;
 use timing::lcd_step_button;
 impl DawApp {
@@ -221,16 +222,24 @@ impl DawApp {
         let mon_peak = self.input_monitor_peak();
         let mon_lat = self.estimated_monitor_latency();
         let mon_ms = mon_lat.total_ms();
-        let mon_label = match mon_mode {
+        let [lost, skipped, missing, invalid] = self
+            .input_monitor
+            .as_ref()
+            .map_or([0; 4], |m| m.monitor.losses());
+        let mon_issue = (lost | skipped | missing | invalid) != 0;
+        let mut mon_label = match mon_mode {
             crate::audio::input_monitor::MonitorMode::Off => "Mon".to_string(),
             crate::audio::input_monitor::MonitorMode::In => format!("IN {mon_ms:.1}ms"),
             crate::audio::input_monitor::MonitorMode::Auto => format!("AU {mon_ms:.1}ms"),
         };
+        if mon_issue {
+            mon_label.insert_str(0, "⚠ ");
+        }
         let mon_color = if !mon_on {
             ds.muted
-        } else if mon_ms >= 25.0 {
+        } else if mon_ms >= 25.0 || invalid > 0 {
             ds.danger
-        } else if mon_ms >= 12.0 {
+        } else if mon_ms >= 12.0 || mon_issue {
             ds.warning
         } else {
             match mon_mode {
@@ -240,7 +249,7 @@ impl DawApp {
             }
         };
         let mon_width = if mon_on { 96.0 } else { 74.0 };
-        let mon_tooltip: SharedString = self
+        let mut mon_tooltip: SharedString = self
             .tr_fmt(
                 "transport.monitor_tooltip",
                 &[
@@ -252,6 +261,18 @@ impl DawApp {
                 ],
             )
             .into();
+        if mon_issue {
+            let details = self.tr_fmt(
+                "audio.monitor_losses",
+                &[
+                    ("lost", &lost.to_string()),
+                    ("skipped", &skipped.to_string()),
+                    ("missing", &missing.to_string()),
+                    ("invalid", &invalid.to_string()),
+                ],
+            );
+            mon_tooltip = format!("{mon_tooltip} · {details}").into();
+        }
         let btn_h = (ds.transport_btn_size - 2.0).max(22.0);
         let midi_color = if self.midi_capture.has_notes() {
             ds.cyan
@@ -555,135 +576,6 @@ impl DawApp {
                     )
             })
     }
-
-    fn render_utility_capsule(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let ds = &self.ds;
-        let state = self.utility.state();
-        let (fx_label, fx_color) = if !state.inserted {
-            (self.tr("transport.no_fx"), ds.muted)
-        } else if state.bypassed {
-            ("BYPASS", ds.warning)
-        } else {
-            ("FX ON", ds.success)
-        };
-        let label_color = if self.utility_open {
-            ds.cyan
-        } else {
-            ds.accent
-        };
-
-        let master_fx_count = self.master_chain.nodes().len();
-        let master_fx_open = self.fx.master_focus && self.fx.width > 0.0;
-        let master_fx_label = if master_fx_count > 0 {
-            format!("M-FX ({master_fx_count})")
-        } else {
-            "M-FX".into()
-        };
-        let [momentary, _] = self.master_lufs();
-        transport_group(ds)
-            .px(px(5.0))
-            .gap(px(4.0))
-            .child(
-                capsule_toggle(
-                    ds,
-                    master_fx_label,
-                    master_fx_open || master_fx_count > 0,
-                    if master_fx_open || master_fx_count > 0 {
-                        ds.cyan
-                    } else {
-                        ds.muted
-                    },
-                    20.0,
-                )
-                .id("transport-master-fx")
-                .px(px(5.0))
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(|this, _, window, cx| {
-                        this.show_master_fx();
-                        window.focus(&this.fx_panel_focus(cx), cx);
-                        cx.stop_propagation();
-                        cx.notify();
-                    }),
-                ),
-            )
-            .child(
-                div()
-                    .id("transport-utility-readout")
-                    .px(px(3.0))
-                    .text_size(px(ds.font_size_xs))
-                    .font_weight(FontWeight::BOLD)
-                    .text_color(rgb(label_color))
-                    .cursor_pointer()
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(|this, _, _, cx| {
-                            this.open_utility();
-                            cx.stop_propagation();
-                            cx.notify();
-                        }),
-                    )
-                    .on_mouse_down(
-                        MouseButton::Right,
-                        cx.listener(|this, _, _, cx| {
-                            let reset = elevate::devices::utility_slot::UtilityAction::Reset;
-                            this.apply_utility_action(reset);
-                            cx.stop_propagation();
-                            cx.notify();
-                        }),
-                    )
-                    .on_scroll(cx.listener(|this, event: &ScrollEvent, _, cx| {
-                        let dy = f32::from(event.delta.pixel_delta(px(20.0)).y);
-                        if dy != 0.0 {
-                            let step = if event.modifiers.shift { 0.01 } else { 0.05 };
-                            this.change_gain(dy.signum() * step);
-                        }
-                        cx.stop_propagation();
-                        cx.notify();
-                    }))
-                    .child(format!("Utility {:.2}x", state.gain)),
-            )
-            .child(
-                div()
-                    .min_w(px(77.0))
-                    .text_right()
-                    .px(px(3.0))
-                    .font_family("monospace")
-                    .text_size(px(ds.font_size_xs))
-                    .text_color(rgb(ds.cyan))
-                    .child(format!("{momentary} LUFS M")),
-            )
-            .child(self.render_master_peak_badge(cx))
-            .child(self.render_cpu_telemetry(cx))
-            .child(lcd_step_button(ds, "−").on_mouse_down(
-                MouseButton::Left,
-                cx.listener(|this, _, _, cx| {
-                    this.change_gain(-0.1);
-                    cx.stop_propagation();
-                    cx.notify();
-                }),
-            ))
-            .child(lcd_step_button(ds, "+").on_mouse_down(
-                MouseButton::Left,
-                cx.listener(|this, _, _, cx| {
-                    this.change_gain(0.1);
-                    cx.stop_propagation();
-                    cx.notify();
-                }),
-            ))
-            .child(
-                capsule_toggle(ds, fx_label, false, fx_color, 20.0)
-                    .px(px(5.0))
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(|this, _, _, cx| {
-                            this.toggle_bypass();
-                            cx.stop_propagation();
-                            cx.notify();
-                        }),
-                    ),
-            )
-    }
 }
 
 fn transport_group(ds: &DesignSystem) -> Div {
@@ -744,193 +636,4 @@ fn capsule_toggle(
         .when(ds.sevenpitch(), |b| b.rounded(px(height * 0.5)))
         .when(active, |el| el.child(led_dot(color, 5.0, !ds.sevenpitch())))
         .child(label.into())
-}
-
-impl DawApp {
-    fn render_cpu_telemetry(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let ds = &self.ds;
-        let (dsp_pct, xruns, device_xruns) = self.player.as_ref().map_or((0.0, 0, 0), |p| {
-            (p.dsp_load_pct(), p.xrun_count(), p.device_xruns())
-        });
-        let late = xruns > 0 || device_xruns > 0;
-        let cpu_color = if late || dsp_pct >= 85.0 {
-            ds.danger
-        } else if dsp_pct >= 60.0 {
-            ds.warning
-        } else if self.player.is_some() {
-            ds.success
-        } else {
-            ds.muted
-        };
-        let active_track = self.active_fx_track_id();
-        let pdc_samples = active_track
-            .and_then(|id| self.player.as_ref().map(|p| p.track_latency_samples(id)))
-            .unwrap_or(0);
-        let rate = self
-            .settings
-            .audio
-            .saved
-            .sample_rate
-            .unwrap_or(48_000)
-            .max(1);
-        let pdc_ms = pdc_samples as f64 / f64::from(rate) * 1000.0;
-        let cpu_tip: SharedString = format!(
-            "RT Audio DSP load: {dsp_pct:.1}% · Late blocks: {xruns} · Device XRuns: {device_xruns} · PDC: {pdc_ms:.1} ms ({pdc_samples} samples @ {rate} Hz) · click to reset XRun LED"
-        )
-        .into();
-        let label = if xruns > 0 {
-            format!("CPU {:2.0}% · XR {xruns}", dsp_pct)
-        } else if device_xruns > 0 {
-            format!("CPU {:2.0}% · IO {device_xruns}", dsp_pct)
-        } else if self.player.is_some() {
-            format!("CPU {:2.0}%", dsp_pct)
-        } else {
-            "CPU —".into()
-        };
-        div()
-            .id("transport-cpu-telemetry")
-            .h(px(20.0))
-            .px(px(6.0))
-            .rounded(px(ds.radius_sm))
-            .bg(rgb(ds.panel_dark))
-            .border_1()
-            .border_color(rgba((cpu_color << 8) | if late { 0xaa } else { 0x44 }))
-            .flex()
-            .items_center()
-            .gap(px(4.0))
-            .cursor_pointer()
-            .tooltip(move |window, cx| Tooltip::new(cpu_tip.clone()).build(window, cx))
-            .child(led_dot(cpu_color, 4.5, self.player.is_some() || late))
-            .child(
-                div()
-                    .font_family("monospace")
-                    .text_size(px(9.5))
-                    .font_weight(if late {
-                        FontWeight::BOLD
-                    } else {
-                        FontWeight::MEDIUM
-                    })
-                    .text_color(rgb(if late { ds.danger } else { ds.text }))
-                    .child(label),
-            )
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(|this, _, _, cx| {
-                    if let Some(player) = &this.player {
-                        player.reset_xruns();
-                    }
-                    cx.stop_propagation();
-                    cx.notify();
-                }),
-            )
-    }
-
-    fn render_mix_clear_badges(
-        &self,
-        btn_h: f32,
-        cx: &mut Context<Self>,
-    ) -> impl IntoIterator<Item = gpui::Stateful<Div>> + use<> {
-        let ds = &self.ds;
-        let soloed = self.soloed_count();
-        let muted = self.muted_count();
-        let solo_btn = (soloed > 0).then(|| {
-            capsule_toggle(ds, format!("S:{soloed}"), true, ds.warning, btn_h)
-                .id("transport-unsolo-all")
-                .px(px(6.0))
-                .tooltip(move |window, cx| {
-                    Tooltip::new(format!("Unsolo all ({soloed} active)")).build(window, cx)
-                })
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(|this, _, _, cx| {
-                        this.clear_all_solo();
-                        cx.stop_propagation();
-                        cx.notify();
-                    }),
-                )
-        });
-        let mute_btn = (muted > 0).then(|| {
-            capsule_toggle(ds, format!("M:{muted}"), true, ds.danger, btn_h)
-                .id("transport-unmute-all")
-                .px(px(6.0))
-                .tooltip(move |window, cx| {
-                    Tooltip::new(format!("Unmute all ({muted} muted)")).build(window, cx)
-                })
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(|this, _, _, cx| {
-                        this.clear_all_mute();
-                        cx.stop_propagation();
-                        cx.notify();
-                    }),
-                )
-        });
-        [solo_btn, mute_btn].into_iter().flatten()
-    }
-
-    fn render_master_peak_badge(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let ds = &self.ds;
-        let (live, hold) = self.master_transport_peaks();
-        let clipped = live >= 1.;
-        let historical = hold >= 1.;
-        let (label, color) = if clipped {
-            (format!("CLIP {:+.1}", 20. * live.log10()), ds.danger)
-        } else if live > 1e-4 {
-            (format!("{:+.1} dBTP", 20. * live.log10()), ds.muted)
-        } else {
-            ("−∞ dBTP".into(), ds.muted)
-        };
-        let tip: SharedString = if hold > 1e-4 {
-            format!(
-                "Live true peak · Max {:+.1} dBTP · Click to clear peak history and keep LUFS",
-                20. * hold.log10()
-            )
-            .into()
-        } else {
-            "Live true peak · Red dot remembers clipping".into()
-        };
-        div()
-            .id("transport-master-clip")
-            .min_w(px(82.0))
-            .justify_between()
-            .gap(px(4.0))
-            .h(px(20.0))
-            .px(px(5.0))
-            .rounded(px(ds.radius_sm))
-            .bg(rgb(if clipped { ds.danger } else { ds.panel_dark }))
-            .border_1()
-            .border_color(rgba((color << 8) | if clipped { 0xff } else { 0x44 }))
-            .flex()
-            .items_center()
-            .cursor_pointer()
-            .font_family("monospace")
-            .text_size(px(9.5))
-            .font_weight(if clipped {
-                FontWeight::BOLD
-            } else {
-                FontWeight::MEDIUM
-            })
-            .text_color(rgb(if clipped { 0xffffff } else { ds.text }))
-            .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
-            .child(led_dot(
-                if clipped {
-                    0xffffff
-                } else if historical {
-                    ds.danger
-                } else {
-                    ds.border
-                },
-                5.,
-                historical && !clipped,
-            ))
-            .child(label)
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(|this, _, _, cx| {
-                    this.reset_master_peak();
-                    cx.stop_propagation();
-                    cx.notify();
-                }),
-            )
-    }
 }

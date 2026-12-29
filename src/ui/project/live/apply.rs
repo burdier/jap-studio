@@ -107,6 +107,7 @@ impl DawApp {
         self.install_prepared_samplers(samplers);
         for state in &next.synths {
             if state.id == self.active_synth_id {
+                self.synth_ui.lab_preview = Default::default();
                 self.synth.params = state.params.clone();
                 self.synth.update_live();
                 self.sync_synth_params_to_player(state.id, &self.synth.params);

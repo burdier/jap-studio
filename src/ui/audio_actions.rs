@@ -3,9 +3,8 @@ use super::{CenterView, DawApp};
 mod lab_midi;
 use crate::instruments::piano_params::{self, Applies, ParamId, SPECS};
 use elevate::musical::{
-    controller::DEFAULT_VELOCITY,
     drums::DrumPlaybackSource,
-    midi::{MidiInputEvent, MidiMessage, MidiTarget, RoutedMidi},
+    midi::{MidiInputEvent, MidiMessage, MidiTarget, PIANO_PEDALS, RoutedMidi},
     midi_map::{MappedEffect, MidiAction, MidiBindTarget},
     model::InstrumentId,
     pitch::note_name,
@@ -308,19 +307,19 @@ impl DawApp {
         self.midi_event_ns_override
             .unwrap_or_else(|| self.session_epoch.elapsed().as_nanos() as u64)
     }
-    pub(super) fn note_on(&mut self, note: u8) {
-        self.note_on_velocity(note, DEFAULT_VELOCITY);
-    }
     /// Determines the MIDI client from the current context and updates the server.
     /// If focus moves away from another instrument/sequencer, the server automatically
     /// releases any notes held by the previous client.
     pub(super) fn sync_midi_focus(&mut self) {
         self.prune_vst_instances();
-        if let Some(id) = self
+        let selected = self
             .tracks
             .get(self.cursor_row)
-            .and_then(|track| track.instrument)
-        {
+            .and_then(|track| track.instrument);
+        if selected != Some(self.active_synth_id) {
+            self.cancel_lab_preview();
+        }
+        if let Some(id) = selected {
             if self.is_piano_id(id) {
                 self.activate_piano(id);
             } else if self.is_sampler_id(id) {
@@ -417,6 +416,9 @@ impl DawApp {
             self.dispatch_routed_midi(released);
             return;
         }
+        if !targets.is_empty() {
+            self.piano_roll.unrouted_keys.fill(0);
+        }
         let released = self.midi_server.focus_targets_mode(targets, mode);
         self.dispatch_routed_midi(released);
         match self.midi_server.set_weave_rule(rule) {
@@ -425,8 +427,17 @@ impl DawApp {
         }
     }
     pub(super) fn poll_midi_hotplug(&mut self) -> bool {
-        let Some((added, removed)) = self.midi_hw.poll_hotplug() else {
-            return false;
+        let changes = self.midi_hw.poll_hotplug();
+        // A manual reconnect can replace a port without a hotplug diff.
+        let releases = self
+            .midi_hw
+            .disconnected_releases(self.controller.sustain());
+        let released = !releases.is_empty();
+        if released {
+            self.apply_midi_inputs(releases);
+        }
+        let Some((added, removed)) = changes else {
+            return released;
         };
         if !added.is_empty() {
             self.sync_midi_focus();
@@ -469,7 +480,37 @@ impl DawApp {
                 .as_nanos() as u64;
             self.midi_event_ns_override = Some(event_ns);
             match item.event {
-                crate::audio::HardwareMessage::Routed(event) => self.apply_midi_inputs([event]),
+                crate::audio::HardwareMessage::Routed(event) => {
+                    if matches!(event.message, MidiMessage::ControlChange { cc: 121, .. }) {
+                        // MidiServer resets the input channel's pedals and
+                        // restores any others still down after CC121.
+                        self.midi_pitch_bend = 0;
+                        self.publish_lab_inputs(vec![MidiInputEvent {
+                            channel: event.channel,
+                            message: MidiMessage::PitchBend { bend: 0 },
+                        }]);
+                    }
+                    self.apply_midi_inputs([event]);
+                }
+                crate::audio::HardwareMessage::AllSoundOff(event) => {
+                    self.apply_midi_inputs([event]);
+                    // Trigger tails and pedalled strings can ring with no held keys.
+                    for index in 0..self.midi_server.active_targets().len() {
+                        if let MidiTarget::Instrument(id) = self.midi_server.active_targets()[index]
+                            && self.is_sampler_id(id)
+                        {
+                            self.sampler_midi_to(id, MidiMessage::AllNotesOff);
+                            if let Some(tail) = &self.tail_player {
+                                tail.send_live_midi(id, MidiMessage::AllNotesOff);
+                            }
+                        } else if let MidiTarget::Instrument(id) =
+                            self.midi_server.active_targets()[index]
+                            && self.is_coopiano_id(id)
+                        {
+                            self.silence_choppin(id);
+                        }
+                    }
+                }
                 crate::audio::HardwareMessage::Pressure(bytes) => self.lab_pressure(bytes),
             }
             self.midi_event_ns_override = None;
@@ -528,6 +569,17 @@ impl DawApp {
             let mut learned = false;
             let mut consumed_by_map = false;
             for effect in effects {
+                // The factory CC64 binding is the same gesture routed below.
+                // Keep it in MIDI capture and out of the last visible piano.
+                if let MidiMessage::ControlChange { cc: 64, value } = input.message
+                    && let MappedEffect::SetNormalized {
+                        target: MidiBindTarget::InstrumentParam(7),
+                        fraction,
+                    } = effect
+                    && fraction == f32::from(value) / 127.
+                {
+                    continue;
+                }
                 if matches!(effect, MappedEffect::Learned { .. }) {
                     learned = true;
                 } else {
@@ -630,8 +682,15 @@ impl DawApp {
                 self.record_unrouted_midi(input.message);
             }
         }
+        let last_key = self.roll_input_batch(&to_publish, capture_unrouted);
         let was_full = self.midi_server.capacity_exceeded();
         self.publish_lab_inputs(to_publish);
+        if let Some(key) = last_key {
+            self.follow_played_key(
+                self.midi_server.active_target() == Some(MidiTarget::Sequencer),
+                key,
+            );
+        }
         if !was_full && self.midi_server.capacity_exceeded() {
             self.status_message =
                 "Weave: too many active notes; voices released. Press Stop to resume MIDI".into();
@@ -919,6 +978,13 @@ impl DawApp {
                             self.piano_note_on(note, velocity)
                         }
                         MidiMessage::NoteOff { note } => self.piano_note_off(note),
+                        MidiMessage::ControlChange { cc, value }
+                            if cc == 64
+                                || (self.instrument.is_coopiano()
+                                    && matches!(cc, 66 | 67 | 121)) =>
+                        {
+                            self.route_piano_pedal(cc, value);
+                        }
                         MidiMessage::ControlChange { cc: 1, value }
                             if self.instrument.is_coopiano() =>
                         {
@@ -950,55 +1016,7 @@ impl DawApp {
                     }
                 }
                 MidiTarget::Instrument(id) if self.is_sampler_id(id) => {
-                    if id == self.active_sampler_id {
-                        self.sampler_midi(message);
-                    } else if self.sampler_instances.contains_key(&id) {
-                        let player_has = self
-                            .player
-                            .as_ref()
-                            .is_some_and(|player| player.has_instrument(id));
-                        if let Some(sampler) = self.sampler_instances.get_mut(&id) {
-                            match message {
-                                MidiMessage::NoteOn { note, velocity } => {
-                                    if player_has {
-                                        if sampler.note_on_shared(note, velocity) {
-                                            if self
-                                                .player
-                                                .as_ref()
-                                                .is_some_and(|p| p.send_live_midi(id, message))
-                                            {
-                                                self.record_instrument_midi(id, message);
-                                            } else {
-                                                sampler.note_off_shared(note);
-                                            }
-                                        }
-                                    } else {
-                                        sampler.note_on(note, velocity);
-                                        self.record_instrument_midi(id, message);
-                                    }
-                                }
-                                MidiMessage::NoteOff { note } => {
-                                    if player_has {
-                                        if let Some(player) = &self.player {
-                                            player.send_live_midi(id, message);
-                                        }
-                                        sampler.note_off_shared(note);
-                                    } else {
-                                        sampler.note_off(note);
-                                    }
-                                    self.record_instrument_midi(id, message);
-                                }
-                                MidiMessage::AllNotesOff => {
-                                    if player_has && let Some(player) = &self.player {
-                                        player.send_live_midi(id, message);
-                                    }
-                                    sampler.all_off();
-                                    self.record_instrument_midi(id, message);
-                                }
-                                _ => {}
-                            }
-                        }
-                    }
+                    self.sampler_midi_to(id, message);
                 }
                 MidiTarget::Instrument(id) if self.is_synth_id(id) => {
                     if let MidiMessage::NoteOff { note } = message
@@ -1153,22 +1171,6 @@ impl DawApp {
             self.status_message = self.controller_status();
         }
     }
-    fn note_on_velocity(&mut self, note: u8, velocity: u8) {
-        if self.vst_selected() {
-            self.vst_midi(MidiMessage::NoteOn { note, velocity });
-            return;
-        }
-        if self.sampler_selected() {
-            self.sample_note_on(note, velocity);
-            return;
-        }
-        if self.synth_selected() {
-            self.synth_note_on(note, velocity);
-            return;
-        }
-        self.sampler.silence();
-        self.piano_note_on(note, velocity);
-    }
     fn piano_note_on(&mut self, note: u8, velocity: u8) {
         self.publish_track_fx();
         let id = self.instrument.id();
@@ -1244,8 +1246,7 @@ impl DawApp {
                 .audio_feedback
                 .take_silent_note(self.active_sampler_id, note)
         {
-            self.sampler.note_off(note);
-            self.record_instrument_midi(self.active_sampler_id, MidiMessage::NoteOff { note });
+            self.sampler_midi_to(self.active_sampler_id, MidiMessage::NoteOff { note });
             return;
         }
         if self.synth.held(note)
@@ -1286,58 +1287,35 @@ impl DawApp {
         }
     }
     pub(super) fn release_mouse_note(&mut self) {
-        if let Some(note) = self.vst.mouse.take() {
-            self.vst_midi_to(self.vst.id, MidiMessage::NoteOff { note });
-        }
-        let released: Vec<_> = self
-            .vst_instances
-            .values_mut()
-            .filter_map(|vst| {
-                let note = vst.mouse.take()?;
-                vst.midi(0x80, note, 64);
-                Some((vst.id, note))
-            })
-            .collect();
-        for (id, note) in released {
-            self.record_instrument_midi(id, MidiMessage::NoteOff { note });
-        }
-        if let Some(note) = self.sampler.mouse.take() {
-            if self
-                .player
-                .as_ref()
-                .is_some_and(|player| player.has_instrument(self.active_sampler_id))
-            {
-                if let Some(player) = &self.player {
-                    player.send_live_midi(self.active_sampler_id, MidiMessage::NoteOff { note });
-                }
-                self.sampler.note_off_shared(note);
-            } else {
-                self.sampler.note_off(note);
+        // Mouse-up belongs to the original instrument even after a focus change.
+        let mut releases = Vec::new();
+        let mut release = |id, key: Option<u8>| {
+            if let Some(note) = key {
+                releases.push(RoutedMidi {
+                    target: MidiTarget::Instrument(id),
+                    message: MidiMessage::NoteOff { note },
+                });
             }
-            self.record_instrument_midi(self.active_sampler_id, MidiMessage::NoteOff { note });
+        };
+        release(self.vst.id, self.vst.mouse.take());
+        for vst in self.vst_instances.values_mut() {
+            release(vst.id, vst.mouse.take());
         }
-        if let Some(note) = self.synth.mouse.take() {
-            self.synth_midi(MidiMessage::NoteOff { note });
+        release(self.active_sampler_id, self.sampler.mouse.take());
+        for (&id, sampler) in &mut self.sampler_instances {
+            release(id, sampler.mouse.take());
         }
-        for synth in self.synth_instances.values_mut() {
-            if let Some(note) = synth.mouse.take() {
-                synth.note_off(note);
-            }
+        release(self.active_synth_id, self.synth.mouse.take());
+        for (&id, synth) in &mut self.synth_instances {
+            release(id, synth.mouse.take());
         }
-        if let Some(note) = self.instrument.take_mouse_note() {
-            self.piano_note_off(note);
+        release(self.instrument.id(), self.instrument.take_mouse_note());
+        for (&id, piano) in &mut self.piano_instances {
+            release(id, piano.take_mouse_note());
         }
-        let selected_piano = self.instrument.id();
-        let released: Vec<_> = self
-            .piano_instances
-            .iter_mut()
-            .filter_map(|(id, piano)| piano.take_mouse_note().map(|note| (*id, note)))
-            .collect();
-        for (id, note) in released {
-            self.activate_piano(id);
-            self.piano_note_off(note);
+        if !releases.is_empty() {
+            self.dispatch_routed_midi(releases);
         }
-        self.activate_piano(selected_piano);
     }
     pub(super) fn all_notes_off(&mut self) {
         let _ = self.piano_roll.chord_sequence.audition.release();
@@ -1345,17 +1323,25 @@ impl DawApp {
         if let Some(player) = &self.player {
             player.all_live_notes_off();
         }
+        if let Some(player) = &self.tail_player {
+            player.all_live_notes_off();
+        }
         self.vst.all_off();
         for vst in self.vst_instances.values_mut() {
             vst.all_off();
         }
         self.sampler.all_off();
+        for sampler in self.sampler_instances.values_mut() {
+            sampler.all_off();
+        }
         self.synth.all_notes_off();
         for synth in self.synth_instances.values_mut() {
             synth.all_notes_off();
         }
         let controller_off = self.controller.release_all();
         self.apply_midi(controller_off);
+        self.piano_roll.unrouted_keys.fill(0);
+        self.midi_hw.forget_held();
         let server_off = self.midi_server.release_all();
         self.dispatch_routed_midi(server_off);
         let now = self.now_ns();
@@ -1705,6 +1691,12 @@ impl DawApp {
     /// Starts or stops explicit MIDI output recording into a `MidiClip`.
     /// If count-in is active (1 or 2 bars), starts transport with an RT count-in.
     pub(super) fn toggle_midi_record(&mut self) {
+        if !self.midi_capture.is_recording()
+            && self.player.as_ref().is_some_and(|p| p.reconnecting())
+        {
+            self.status_message = self.tr("audio.wait_record").into();
+            return;
+        }
         let on_drum_focus =
             self.center_view == CenterView::Session || self.is_pure_drum_track(self.cursor_row);
         if !self.midi_capture.is_recording()
@@ -1786,7 +1778,7 @@ impl DawApp {
 
     pub(super) fn set_piano_param(&mut self, id: ParamId, value: f32) {
         let restart = self.instrument.set_param(id, value);
-        let applied = self.instrument.param(id);
+        let applied = self.instrument.playing_value(id);
         let piano_id = self.instrument.id();
         if let Some(player) = &self.player
             && player.has_instrument(piano_id)
@@ -1873,49 +1865,6 @@ impl DawApp {
             Err(error) => self.status_message = format!("SoundFont bank: {error}"),
         }
     }
-    pub(in crate::ui) fn poll_piano_resources(&mut self, cx: &mut gpui::Context<Self>) {
-        if let Some(result) = self.instrument.poll_resources() {
-            let active_id = self.instrument.id();
-            let playing_bank = result.is_ok()
-                && self
-                    .player
-                    .as_ref()
-                    .is_some_and(|p| p.has_instrument(active_id));
-            if playing_bank {
-                self.publish_routing_edit();
-            }
-            self.status_message = match result {
-                Ok(()) => format!("{} · ready", self.instrument.active_name()),
-                Err(error) => format!("Piano: {error}"),
-            };
-            cx.notify();
-        }
-        let mut resume_other = false;
-        let ids: Vec<_> = self.piano_instances.keys().copied().collect();
-        for id in ids {
-            let Some(piano) = self.piano_instances.get_mut(&id) else {
-                continue;
-            };
-            if let Some(result) = piano.poll_resources() {
-                if result.is_ok()
-                    && self
-                        .player
-                        .as_ref()
-                        .is_some_and(|p| p.has_instrument(piano.id()))
-                {
-                    resume_other = true;
-                }
-                self.status_message = match result {
-                    Ok(()) => format!("{} · ready", piano.active_name()),
-                    Err(error) => format!("Piano: {error}"),
-                };
-                cx.notify();
-            }
-        }
-        if resume_other {
-            self.publish_routing_edit();
-        }
-    }
     pub(super) fn select_soundfont_bank(&mut self, index: usize) {
         self.all_notes_off();
         match self.instrument.select_bank(index) {
@@ -1983,14 +1932,21 @@ impl DawApp {
         }
     }
     pub(super) fn stop_instrument(&mut self) {
+        self.stop_voices(false);
+    }
+    fn stop_voices(&mut self, keep_trigger_tails: bool) {
         let _ = self.piano_roll.chord_sequence.audition.release();
         self.vst.silence();
         for vst in self.vst_instances.values_mut() {
             vst.silence();
         }
-        self.sampler.silence();
-        for sampler in self.sampler_instances.values_mut() {
-            sampler.silence();
+        for sampler in std::iter::once(&mut self.sampler).chain(self.sampler_instances.values_mut())
+        {
+            if keep_trigger_tails {
+                sampler.release_performance();
+            } else {
+                sampler.silence();
+            }
         }
         self.synth.silence();
         for synth in self.synth_instances.values_mut() {
@@ -2008,8 +1964,25 @@ impl DawApp {
         {
             let id = piano.id();
             if player.has_instrument(id) {
+                // Set the hammer shift before striking; catch held keys
+                // with sostenuto only after they have reached the player.
+                let pedals = piano.live_pedals();
+                for (cc, value) in PIANO_PEDALS.into_iter().zip(pedals) {
+                    if cc != 66 && value > 0 {
+                        player.send_live_midi(id, MidiMessage::ControlChange { cc, value });
+                    }
+                }
                 for (note, velocity) in piano.handoff_held_notes() {
-                    forward.push((id, note, velocity));
+                    player.send_live_midi(id, MidiMessage::NoteOn { note, velocity });
+                }
+                if pedals[1] >= 64 {
+                    player.send_live_midi(
+                        id,
+                        MidiMessage::ControlChange {
+                            cc: 66,
+                            value: pedals[1],
+                        },
+                    );
                 }
             }
         }
@@ -2032,19 +2005,7 @@ impl DawApp {
                 }
             }
         }
-        let active_sampler_id = self.active_sampler_id;
-        if player.has_instrument(active_sampler_id) {
-            for (note, velocity) in self.sampler.handoff_held_notes() {
-                forward.push((active_sampler_id, note, velocity));
-            }
-        }
-        for (&id, sampler) in &mut self.sampler_instances {
-            if player.has_instrument(id) {
-                for (note, velocity) in sampler.handoff_held_notes() {
-                    forward.push((id, note, velocity));
-                }
-            }
-        }
+        self.handoff_samplers(player);
         for (id, note, velocity) in forward {
             player.send_live_midi(id, MidiMessage::NoteOn { note, velocity });
         }
@@ -2069,11 +2030,6 @@ impl DawApp {
     }
 
     pub(super) fn stop_transport(&mut self) {
-        let was_recording = self.midi_capture.is_recording();
-        let was_audio_recording = self.is_audio_recording();
-        self.recording_waiting_count_in = false;
-        self.metronome.set_keep_running(false);
-        self.metronome.clear_count_in();
         let player = self.player.take();
         if self.pattern_loop_beats.is_none()
             && let Some(player) = &player
@@ -2083,13 +2039,22 @@ impl DawApp {
         if let Some(player) = &player {
             player.stop_with_tail();
         }
+        self.tail_player = player.filter(|p| !p.reconnecting() && !p.failed());
+        self.finalize_transport();
+    }
+
+    fn finalize_transport(&mut self) {
+        let was_recording = self.midi_capture.is_recording();
+        let was_audio_recording = self.is_audio_recording();
+        self.metronome.set_keep_running(false);
         self.controller.release_all();
+        self.piano_roll.unrouted_keys.fill(0);
         self.midi_server.release_all();
+        self.midi_hw.forget_held();
         self.audio_feedback.clear_silent_notes();
         self.file_playback = None;
         self.clear_transport_state();
-        self.stop_instrument();
-        self.tail_player = player;
+        self.stop_voices(true);
         if was_audio_recording {
             self.finish_audio_recording();
         } else if was_recording {
@@ -2133,8 +2098,16 @@ impl DawApp {
         {
             return;
         }
+        let failed = self.player.as_ref().is_some_and(|player| player.failed());
+        if failed && self.pattern_loop_beats.is_none() {
+            self.timeline.last_stop_beat = self.player.as_ref().map(|player| player.beat());
+        }
         self.player = None;
-        self.clear_transport_state();
+        if failed {
+            self.finalize_transport();
+        } else {
+            self.clear_transport_state();
+        }
     }
 
     fn clear_transport_state(&mut self) {

@@ -158,16 +158,27 @@ impl Explorer {
             );
         };
         let enabled = item.action.enabled(self.action_scope);
+        let journey = item.action.journey().is_some();
         let scope = match self.action_scope {
+            MidiScope::NewClip(_) if journey => tr(lang, "explorer.journey_new").to_string(),
+            MidiScope::NewClip(_) => tr(lang, "explorer.need_clip").to_string(),
+            MidiScope::Blank if journey => tr(lang, "explorer.scope_clip").to_string(),
+            MidiScope::Blank => tr(lang, "explorer.need_notes").to_string(),
             MidiScope::Empty => tr(lang, "explorer.need_clip").to_string(),
             MidiScope::Locked => tr(lang, "explorer.locked").to_string(),
+            MidiScope::Clip if journey => tr(lang, "explorer.journey_clip").to_string(),
+            MidiScope::Selection(n) if journey => {
+                format!("{} · {n}", tr(lang, "explorer.journey_rhythm"))
+            }
             MidiScope::Clip if item.action.needs_notes() => {
                 tr(lang, "explorer.need_notes").to_string()
             }
             MidiScope::Clip => tr(lang, "explorer.scope_clip").to_string(),
             MidiScope::Selection(n) => format!("{} · {n}", tr(lang, "explorer.scope_notes")),
         };
-        let label = if matches!(item.action, Action::Tool(_, true)) {
+        let label = if journey {
+            tr(lang, "explorer.insert_midi")
+        } else if matches!(item.action, Action::Tool(_, true)) {
             tr(lang, "explorer.configure_action")
         } else {
             tr(lang, "mfx.add")
@@ -267,6 +278,38 @@ impl Explorer {
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .child(item.name.clone()),
                         )
+                        .when(
+                            journey
+                                && matches!(
+                                    self.action_scope,
+                                    MidiScope::Clip | MidiScope::Selection(_)
+                                ),
+                            |row| {
+                                row.child(
+                                    div()
+                                        .id("journey-as-fx")
+                                        .flex_shrink_0()
+                                        .cursor_pointer()
+                                        .px_1()
+                                        .text_color(rgb(s.muted))
+                                        .hover(move |v| v.text_color(rgb(s.accent)))
+                                        .child(tr(lang, "mfx.add"))
+                                        .tooltip(move |w, cx| {
+                                            Tooltip::new(tr(lang, "mfx.source")).build(w, cx)
+                                        })
+                                        .on_mouse_down(
+                                            MouseButton::Left,
+                                            cx.listener(move |this, e: &MouseDownEvent, w, cx| {
+                                                if e.click_count == 1 {
+                                                    w.focus(&this.focus, cx);
+                                                    this.choose_operator(cx);
+                                                }
+                                                cx.stop_propagation();
+                                            }),
+                                        ),
+                                )
+                            },
+                        )
                         .child(
                             div()
                                 .id("apply-midi-action")
@@ -284,8 +327,9 @@ impl Explorer {
                                         .hover(move |v| v.text_color(rgb(s.text)))
                                         .on_mouse_down(
                                             MouseButton::Left,
-                                            cx.listener(|this, e: &MouseDownEvent, _, cx| {
+                                            cx.listener(|this, e: &MouseDownEvent, w, cx| {
                                                 if e.click_count == 1 {
+                                                    w.focus(&this.focus, cx);
                                                     this.choose_action(cx);
                                                 }
                                                 cx.stop_propagation();

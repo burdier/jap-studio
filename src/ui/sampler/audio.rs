@@ -83,103 +83,139 @@ impl DawApp {
         };
         self.track_gain(track) * clip
     }
-    pub(in crate::ui) fn sample_note_on(&mut self, note: u8, velocity: u8) {
-        let Some(track) = self.sampler_track() else {
+    pub(super) fn press_sampler_key(&mut self, note: u8, velocity: u8) {
+        self.release_mouse_note();
+        let held = self.sampler.held(note)
+            || self
+                .audio_feedback
+                .has_silent_note(self.active_sampler_id, note);
+        if held && !self.sampler.params.retriggers_held_key() {
             return;
-        };
-        let id = self.active_sampler_id;
-        if self
-            .player
-            .as_ref()
-            .is_some_and(|player| player.has_instrument(id))
+        }
+        self.follow_played_key(false, note);
+        self.sample_note_on(note, velocity);
+        // A mouse-up must never release a physical key that was already down.
+        if !held
+            && (self.sampler.held(note)
+                || self
+                    .audio_feedback
+                    .has_silent_note(self.active_sampler_id, note))
         {
-            if self.sampler.note_on_shared(note, velocity) {
-                let sent = self.player.as_ref().is_some_and(|player| {
-                    player.send_live_midi(id, MidiMessage::NoteOn { note, velocity })
-                });
-                if sent {
-                    self.record_instrument_midi(id, MidiMessage::NoteOn { note, velocity });
-                } else {
-                    self.sampler.note_off_shared(note);
-                    self.status_message = "Play MIDI queue is full; play the note again".into();
-                }
-            }
-            return;
-        }
-        if self.sampler.held(note) || self.audio_feedback.has_silent_note(id, note) {
-            return;
-        }
-        if !self.sampler.ready() {
-            self.status_message = "Load a sample before playing · MIDI captured".into();
-            self.audio_feedback.insert_silent_note(id, note);
-            self.record_instrument_midi(id, MidiMessage::NoteOn { note, velocity });
-            return;
-        }
-        match self.sampler.start(
-            self.track_gain(track),
-            self.utility.clone(),
-            self.track_pan(track),
-            self.track_fx_gain(track),
-        ) {
-            Ok(()) => {
-                self.clear_audio_output_error();
-                self.sampler.note_on(note, velocity);
-                self.record_instrument_midi(id, MidiMessage::NoteOn { note, velocity });
-            }
-            Err(e) => {
-                self.report_audio_output_error(e);
-                self.audio_feedback.insert_silent_note(id, note);
-                self.record_instrument_midi(id, MidiMessage::NoteOn { note, velocity });
-            }
+            self.sampler.mouse = Some(note);
         }
     }
-    pub(in crate::ui) fn sampler_midi(&mut self, message: MidiMessage) {
+
+    pub(in crate::ui) fn sample_note_on(&mut self, note: u8, velocity: u8) {
+        self.sampler_midi_to(
+            self.active_sampler_id,
+            MidiMessage::NoteOn { note, velocity },
+        );
+    }
+
+    pub(in crate::ui) fn sampler_midi_to(&mut self, id: InstrumentId, message: MidiMessage) {
+        let shared = self.player.as_ref().filter(|p| p.has_instrument(id));
+        let message = match message {
+            MidiMessage::NoteOn { note, velocity: 0 } => MidiMessage::NoteOff { note },
+            m => m,
+        };
+        let mix = if shared.is_none() && matches!(message, MidiMessage::NoteOn { .. }) {
+            self.tracks
+                .iter()
+                .position(|t| t.instrument == Some(id))
+                .map(|t| (self.track_gain(t), self.track_pan(t), self.track_fx_gain(t)))
+        } else {
+            None
+        };
+        let sampler = if id == self.active_sampler_id {
+            &mut self.sampler
+        } else if let Some(sampler) = self.sampler_instances.get_mut(&id) {
+            sampler
+        } else {
+            return;
+        };
         match message {
-            MidiMessage::NoteOn { note, velocity } => self.sample_note_on(note, velocity),
-            MidiMessage::NoteOff { note } => {
-                self.audio_feedback
-                    .take_silent_note(self.active_sampler_id, note);
-                if let Some(player) = &self.player
-                    && player.has_instrument(self.active_sampler_id)
-                {
-                    player.send_live_midi(self.active_sampler_id, message);
-                    self.sampler.note_off_shared(note);
+            MidiMessage::NoteOn { note, velocity } => {
+                if let Some(player) = shared {
+                    if !sampler.note_on_shared(note, velocity) {
+                        return;
+                    }
+                    if !player.send_live_midi(id, message) {
+                        sampler.note_off_shared(note);
+                        self.status_message = "Play MIDI queue is full; play the note again".into();
+                        return;
+                    }
+                    sampler.replace_standalone_tail(note);
+                } else if let Some((gain, pan, fx)) = mix {
+                    if (sampler.held(note) && !sampler.params.retriggers_held_key())
+                        || self.audio_feedback.has_silent_note(id, note)
+                    {
+                        return;
+                    }
+                    if !sampler.ready() {
+                        self.status_message = "Load a sample before playing · MIDI captured".into();
+                        self.audio_feedback.insert_silent_note(id, note);
+                    } else {
+                        match sampler.start(gain, self.utility.clone(), pan, fx) {
+                            Ok(()) => {
+                                // Stop lets instrument tails ring in the retiring mix.
+                                // A fresh mono attack owns this sampler in both streams.
+                                if sampler.replaces_tail(note)
+                                    && let Some(tail) = &self.tail_player
+                                {
+                                    tail.send_live_midi(id, MidiMessage::AllNotesOff);
+                                }
+                                sampler.note_on(note, velocity);
+                                self.clear_audio_output_error();
+                            }
+                            Err(e) => {
+                                self.report_audio_output_error(e);
+                                self.audio_feedback.insert_silent_note(id, note);
+                            }
+                        }
+                    }
                 } else {
-                    self.sampler.note_off(note);
+                    return;
                 }
-                self.record_instrument_midi(self.active_sampler_id, message);
+                self.record_instrument_midi(id, message);
+            }
+            MidiMessage::NoteOff { note } => {
+                self.audio_feedback.take_silent_note(id, note);
+                if let Some(player) = shared {
+                    player.send_live_midi(id, message);
+                    sampler.note_off_shared(note);
+                } else {
+                    sampler.note_off(note);
+                }
+                self.record_instrument_midi(id, message);
             }
             MidiMessage::AllNotesOff => {
-                if let Some(player) = &self.player
-                    && player.has_instrument(self.active_sampler_id)
-                {
-                    player.send_live_midi(self.active_sampler_id, message);
+                if let Some(player) = shared {
+                    player.send_live_midi(id, message);
                 }
-                self.sampler.all_off();
+                sampler.all_off();
+                self.record_instrument_midi(id, message);
             }
-            MidiMessage::ControlChange { cc, value } => {
-                if let Some(player) = &self.player
-                    && player.has_instrument(self.active_sampler_id)
-                {
-                    player.send_live_midi(self.active_sampler_id, message);
-                } else {
-                    self.sampler.midi(0xb0, cc, value);
-                }
-            }
-            MidiMessage::PitchBend { bend } => {
-                if let Some(player) = &self.player
-                    && player.has_instrument(self.active_sampler_id)
-                {
-                    player.send_live_midi(self.active_sampler_id, message);
-                } else {
-                    let value = (bend as i32 + 8192).clamp(0, 16383) as u16;
-                    self.sampler
-                        .midi(0xe0, (value & 127) as u8, (value >> 7) as u8);
+            MidiMessage::ControlChange { .. } | MidiMessage::PitchBend { .. } => {
+                sampler.controller(message, shared.is_some());
+                if let Some(player) = shared {
+                    player.send_live_midi(id, message);
                 }
             }
             MidiMessage::ProgramChange { .. } => {}
         }
     }
+    pub(in crate::ui) fn handoff_samplers(&mut self, player: &crate::audio::Player) {
+        for (id, sampler) in std::iter::once((self.active_sampler_id, &mut self.sampler))
+            .chain(self.sampler_instances.iter_mut().map(|(&id, s)| (id, s)))
+        {
+            if player.has_instrument(id) {
+                for message in sampler.handoff_live_midi() {
+                    player.send_live_midi(id, message);
+                }
+            }
+        }
+    }
+
     pub(in crate::ui) fn play_sampler_clip(
         &mut self,
         clip: &elevate::musical::clip::MidiClip,

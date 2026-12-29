@@ -3,8 +3,9 @@ use super::{
     ExportJob, LoudnessSummary, Report, Snapshot, Stem, StemBuffers,
     files::{Batch, track_name},
     lame,
-    mastering::{self, ExportMeter, StageFile, TruePeakLimiter},
+    mastering::{self, ExportMeter, TruePeakLimiter},
     render, sndfile,
+    stage::{self, StageFile},
 };
 use elevate::export::{ExportOptions, Format, Target};
 use std::sync::{
@@ -181,15 +182,16 @@ pub(super) fn run(
             &mut taps,
             cancel,
             |master, taps, range, percent| {
-                for ((_, id), (stage, meter)) in targets.iter().zip(&mut stages) {
+                for ((name, id), (stage, meter)) in targets.iter().zip(&mut stages) {
                     let bus = match id {
                         Some(id) => &taps[id][..],
                         None => master,
                     };
                     let mut samples = [0.0; 1024];
-                    let size = pack_frames(&bus[range.clone()], options.mono, &mut samples);
+                    let size = pack_frames(&bus[range.clone()], options.mono, &mut samples)
+                        .map_err(|reason| format!("{name}: {reason}"))?;
                     if size > 0 {
-                        meter.push_interleaved(&samples[..size]);
+                        meter.push_interleaved(&samples[..size])?;
                         stage.write(&samples[..size])?;
                     }
                 }
@@ -220,7 +222,7 @@ pub(super) fn run(
                 if cancel.load(Ordering::Relaxed) {
                     return Err("Export cancelled".into());
                 }
-                let read = mastering::read_f32_chunk(&mut reader, &mut byte_buf, &mut chunk)?;
+                let read = stage::read_f32_chunk(&mut reader, &mut byte_buf, &mut chunk)?;
                 if read == 0 {
                     break;
                 }
@@ -245,6 +247,12 @@ pub(super) fn run(
             } else {
                 0.0
             };
+            if post_meter.samples != pre_meter.samples {
+                return Err(format!(
+                    "{}: frame count changed during normalization",
+                    targets[idx].0
+                ));
+            }
             if !post_meter.has_signal {
                 silent_outputs.push(targets[idx].0.clone());
             }
@@ -269,13 +277,15 @@ pub(super) fn run(
             })
             .collect::<Result<_, String>>()?;
         let mut limited = Vec::with_capacity(1024);
+        let mut expected_samples = 0_u64;
         render::render(
             snapshot,
             &options,
             &mut taps,
             cancel,
             |master, taps, range, percent| {
-                for (((_, id), encoders), (meter, limiter)) in
+                expected_samples += (range.len() * channels) as u64;
+                for (((name, id), encoders), (meter, limiter)) in
                     targets.iter().zip(&mut outputs).zip(&mut pipelines)
                 {
                     let bus = match id {
@@ -283,7 +293,8 @@ pub(super) fn run(
                         None => master,
                     };
                     let mut samples = [0.0; 1024];
-                    let size = pack_frames(&bus[range.clone()], options.mono, &mut samples);
+                    let size = pack_frames(&bus[range.clone()], options.mono, &mut samples)
+                        .map_err(|reason| format!("{name}: {reason}"))?;
                     if size > 0 {
                         let out_slice: &[f32] = if let Some(lim) = limiter {
                             lim.process_interleaved(&samples[..size], 1.0, &mut limited);
@@ -308,6 +319,12 @@ pub(super) fn run(
             } else {
                 0.0
             };
+            if meter.samples != expected_samples {
+                return Err(format!(
+                    "{}: frame count changed during export",
+                    targets[idx].0
+                ));
+            }
             if !meter.has_signal {
                 silent_outputs.push(targets[idx].0.clone());
             }
@@ -336,9 +353,23 @@ pub(super) fn run(
     })
 }
 
-fn pack_frames(frames: &[[f32; 2]], mono: bool, samples: &mut [f32; 1024]) -> usize {
+fn pack_frames(
+    frames: &[[f32; 2]],
+    mono: bool,
+    samples: &mut [f32; 1024],
+) -> Result<usize, &'static str> {
+    if frames.len() > samples.len() / if mono { 1 } else { 2 } {
+        return Err("Oversized render block");
+    }
     let mut size = 0;
     for &[left, right] in frames {
+        // Check before summing. Opposite runaway channels can cancel to zero in mono.
+        if ![left, right]
+            .into_iter()
+            .all(crate::audio::safety::valid_bus_sample)
+        {
+            return Err("Invalid or excessive bus level before encoding");
+        }
         if mono {
             samples[size] = left * 0.5 + right * 0.5;
             size += 1;
@@ -348,7 +379,7 @@ fn pack_frames(frames: &[[f32; 2]], mono: bool, samples: &mut [f32; 1024]) -> us
             size += 2;
         }
     }
-    size
+    Ok(size)
 }
 
 fn emit_samples(
@@ -360,10 +391,21 @@ fn emit_samples(
     if samples.is_empty() {
         return Ok(());
     }
-    meter.push_interleaved(samples);
+    meter.push_interleaved(samples)?;
     *overs += samples.iter().filter(|x| x.abs() > 1.0).count() as u64;
     for encoder in encoders.iter_mut() {
         encoder.write(samples)?;
     }
     Ok(())
+}
+
+#[test]
+fn mono_does_not_conceal_broken_channels() {
+    let mut pcm = [0.; 1024];
+    for mono in [true, false] {
+        assert!(pack_frames(&[[80., -80.]], mono, &mut pcm).is_err());
+        assert!(pack_frames(&[[0., f32::NAN]], mono, &mut pcm).is_err());
+        assert!(pack_frames(&[[0., 0.]; 1025], mono, &mut pcm).is_err());
+        assert!(pack_frames(&[[1.25, -0.25]], mono, &mut pcm).is_ok());
+    }
 }

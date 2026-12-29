@@ -356,3 +356,73 @@ fn live_filter_rewiring_drops_stale_state_and_respects_silence() {
         }
     }
 }
+
+#[test]
+fn modular_unison_matches_four_independent_circuits_through_repatch_and_release() {
+    let mut p = LabPatch::from_params(&lab::preset(lab::MEDIANOCHE));
+    p.graph = Graph::empty();
+    for (node, input, amount) in [
+        (Node::Vco1, Input::Filter, 1.),
+        (Node::Vco2, Input::FilterB, 1.),
+        (Node::Filter, Input::Mix, 0.7),
+        (Node::FilterB, Input::Mix, 0.4),
+        (Node::Lfo, Input::Resonance, 0.165),
+        (Node::Lfo, Input::ResonanceB, -0.25),
+        (Node::Velocity, Input::CutoffB, 0.2),
+        (Node::Mix, Input::Drive, 1.),
+        (Node::Mix, Input::Vca, 0.525),
+        (Node::Drive, Input::Vca, 0.475),
+        (Node::Env, Input::Gain, 1.),
+        (Node::Vca, Input::Out, 1.),
+    ] {
+        p.graph.connect(node, input, amount).unwrap();
+    }
+    p.second_level = 0.09;
+    p.sine_blend = 0.99;
+    p.ladder = true;
+    p.bandpass = false;
+    p.filter_b.ladder = false;
+    p.filter_b.bandpass = false;
+    p.release = 0.01;
+    let mut units = std::array::from_fn(|i| {
+        let mut v = LabVoice::default();
+        v.strike(60, 48000., &p, i as u32 + 123);
+        v
+    });
+    let mut scalar = units;
+    let pitch = [-0.21, -0.07, 0.07, 0.21];
+    let mut peak = 0f32;
+    for frame in 0..12000 {
+        match frame {
+            1000 => p.second_level = 0.,
+            1800 => p.second_level = -0.24,
+            2500 => p.filter_b.hq = !p.filter_b.hq,
+            3000 => p.hq = !p.hq,
+            3600 => p.graph.connect(Node::Vco1, Input::Pitch2, 0.33).unwrap(),
+            4500 => p.filter_b.bandpass = true,
+            _ => {}
+        }
+        let expr = Expression {
+            wheel: 0.16,
+            slide: -0.1,
+            pressure: 0.22,
+            velocity: 0.74,
+        };
+        let released = frame >= 5000;
+        let y = LabVoice::tick_stack(&mut units.each_mut(), &p, pitch, [released; 4], [expr; 4]);
+        for i in 0..4 {
+            let reference = scalar[i].tick_mod(&p, pitch[i], released, expr);
+            assert_eq!(
+                y[i].to_bits(),
+                reference.to_bits(),
+                "frame {frame}, copy {i}"
+            );
+            assert_eq!(units[i].finished(), scalar[i].finished());
+            peak = peak.max(reference.abs());
+        }
+        if units.iter().any(LabVoice::finished) {
+            break;
+        }
+    }
+    assert!(peak > 0.001);
+}

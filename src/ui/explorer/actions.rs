@@ -15,6 +15,12 @@ pub(in crate::ui) enum Action {
 }
 
 impl Action {
+    pub(super) fn journey(&self) -> Option<&str> {
+        match self {
+            Self::Recipe(package, id) if package == "hay.midi.harmonic_journeys" => Some(id),
+            _ => None,
+        }
+    }
     pub(in crate::ui) fn needs_notes(&self) -> bool {
         match self {
             Self::Preset(p) => p.requires_notes(),
@@ -24,6 +30,7 @@ impl Action {
     }
     pub(super) fn enabled(&self, scope: MidiScope) -> bool {
         match scope {
+            MidiScope::Blank | MidiScope::NewClip(_) => self.journey().is_some(),
             MidiScope::Selection(_) => true,
             MidiScope::Clip => !self.needs_notes(),
             _ => false,
@@ -164,6 +171,9 @@ impl Actions {
                         (name, hint)
                     });
                 let mut aliases = format!("{} {} {}", recipe.id, recipe.name, d.id);
+                if d.id == "hay.midi.harmonic_journeys" {
+                    aliases.push_str(" viajes armónicos progresiones grados progressions degrees 和弦进行 和声进行 级数");
+                }
                 for (name, _) in recipe.translations.values() {
                     aliases.push(' ');
                     aliases.push_str(name);
@@ -210,6 +220,19 @@ impl Actions {
             })
             .map(|(i, _)| i)
             .collect();
+        // A collection name such as Rap also occurs inside Trap. When a
+        // collection matches exactly, show its own presets in catalog order.
+        let collection = |&i: &usize| {
+            let entry = &self.entries[i];
+            entry.action.journey().is_some()
+                && entry
+                    .name
+                    .split_once(" · ")
+                    .is_some_and(|(name, _)| normalized(name) == query.trim())
+        };
+        if self.visible.iter().any(collection) {
+            self.visible.retain(collection);
+        }
         // Prefer a named action like "note to chord" over unrelated descriptions
         // containing those fragments. Keep free word order for exploratory queries.
         if words.len() > 1 {
@@ -296,7 +319,27 @@ impl Explorer {
     }
     pub(super) fn choose_action(&self, cx: &mut Context<Self>) {
         if let Some(item) = self.actions.selected()
+            && let Some(preset) = item.action.journey()
+        {
+            if item.action.enabled(self.action_scope)
+                && let Some((generation, _)) = self.actions.stamp
+            {
+                cx.emit(ExplorerEvent::InsertJourney(
+                    preset.to_owned(),
+                    self.action_target,
+                    self.action_scope,
+                    generation,
+                ));
+            }
+            return;
+        }
+        self.choose_operator(cx);
+    }
+
+    pub(super) fn choose_operator(&self, cx: &mut Context<Self>) {
+        if let Some(item) = self.actions.selected()
             && item.action.enabled(self.action_scope)
+            && matches!(self.action_scope, MidiScope::Selection(_) | MidiScope::Clip)
             && let (Some(target), Some((generation, _))) = (self.action_target, self.actions.stamp)
         {
             cx.emit(ExplorerEvent::MidiAction(
@@ -346,8 +389,43 @@ mod tests {
                     .iter()
                     .filter(|e| matches!(e.action, Action::Preset(_) | Action::Recipe(..)))
                     .count(),
-                50
+                50 + 108
             );
+            shelf.group = "harmony";
+            for genre in [
+                "rap",
+                "trap",
+                "R&B",
+                "rnb",
+                "neo soul",
+                "bachata",
+                "reggaeton",
+                "drill",
+                "jazz",
+                "gospel",
+            ] {
+                shelf.filter(genre, None);
+                assert_eq!(shelf.visible.len(), 12, "{genre}");
+            }
+            if language == Language::Zh {
+                shelf.filter("薄雾", None);
+                let found = shelf.selected().unwrap();
+                assert_eq!(found.action.journey(), Some("trap_01"));
+                assert!(found.detail.contains("小调"));
+            }
+            shelf.filter("neblina", None);
+            let insert = &shelf.selected().unwrap().action;
+            assert_eq!(insert.journey(), Some("trap_01"));
+            assert!(insert.enabled(MidiScope::Blank));
+            assert!(insert.enabled(MidiScope::NewClip(None)));
+            assert!(!insert.enabled(MidiScope::Empty));
+            assert!(!insert.enabled(MidiScope::Locked));
+            assert_eq!(
+                shelf.selected().unwrap().action,
+                Action::Recipe("hay.midi.harmonic_journeys".into(), "trap_01".into())
+            );
+            assert!(shelf.selected().unwrap().detail.contains("i bVI bIII bVII"));
+            shelf.group = "";
             assert!(
                 shelf
                     .entries
@@ -375,6 +453,8 @@ mod tests {
                 &Action::Recipe("hay.midi.musical_recipes".into(), "dembow".into())
             );
             assert!(!hit.enabled(MidiScope::Empty));
+            assert!(!hit.enabled(MidiScope::Blank));
+            assert!(!hit.enabled(MidiScope::NewClip(None)));
             assert!(!hit.enabled(MidiScope::Locked));
             assert!(hit.enabled(MidiScope::Clip));
             shelf.group = "tools";

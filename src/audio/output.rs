@@ -18,18 +18,35 @@ pub(super) fn choose_output_config(
     device: &cpal::Device,
     options: &AudioConfig,
 ) -> Result<StreamSetup, String> {
-    choose_config(device, options, false)
+    choose_config(device, options, false, 2)
 }
 pub(super) fn choose_input_config(
     device: &cpal::Device,
     options: &AudioConfig,
 ) -> Result<StreamSetup, String> {
-    choose_config(device, options, true)
+    choose_config(device, options, true, 1)
+}
+/// A mono-only device can still record mono, but never pick a mono format
+/// when a requested stereo pair is available at the configured rate.
+pub(super) fn capture_config(
+    device: &cpal::Device,
+    options: &AudioConfig,
+    stereo: bool,
+) -> Result<StreamSetup, String> {
+    if stereo {
+        match choose_config(device, options, true, 2) {
+            Ok(pair) => return Ok(pair),
+            Err(error) if options.system_audio() => return Err(error),
+            _ => {}
+        }
+    }
+    choose_input_config(device, options)
 }
 fn choose_config(
     device: &cpal::Device,
     options: &AudioConfig,
     input: bool,
+    width: u16,
 ) -> Result<StreamSetup, String> {
     let rate = match options.sample_rate {
         Some(rate) => rate,
@@ -41,14 +58,15 @@ fn choose_config(
         .map_err(|e| e.to_string())?
         .sample_rate(),
     };
+    if !(8000..=768000).contains(&rate) {
+        return Err(format!("Unsupported live sample rate: {rate} Hz"));
+    }
     let first = if input {
         options.input_channel
     } else {
         options.output_pair
     };
-    let needed = first
-        .checked_add(if input { 1 } else { 2 })
-        .ok_or("Channels out of range")?;
+    let needed = first.checked_add(width).ok_or("Channels out of range")?;
     let ranges: Vec<cpal::SupportedStreamConfigRange> = if input {
         device
             .supported_input_configs()
@@ -109,20 +127,125 @@ fn soft_ceiling(sample: f32) -> f32 {
     }
 }
 
-/// Routes the stereo master to the chosen output pair; mutes all other outputs.
-/// Allocation-free; conversion and routing are bounded by the received block.
+use super::safety::{Cutout, Detector, Fault, MONITORS, Source};
+
+/// One history per live stream. All channels are cleared when a fault is
+/// found, including audio written before a later chunk in the same callback.
+pub(super) struct Monitor<'a> {
+    gate: &'a Cutout,
+    source: Source,
+    rate: u32,
+    detector: Detector,
+    epoch: u32,
+    fade_left: u32,
+}
+impl Monitor<'static> {
+    pub fn new(source: Source, rate: u32) -> Self {
+        Self::with_gate(&MONITORS, source, rate)
+    }
+}
+impl<'a> Monitor<'a> {
+    fn with_gate(gate: &'a Cutout, source: Source, rate: u32) -> Self {
+        Self {
+            gate,
+            source,
+            rate,
+            detector: Detector::new(rate),
+            epoch: gate.state(),
+            fade_left: 0,
+        }
+    }
+    pub fn begin(&mut self) {
+        let state = self.gate.state();
+        if self.epoch != state {
+            self.epoch = state;
+            self.detector = Detector::new(self.rate);
+            self.fade_left = self.fade_length();
+        }
+    }
+
+    fn fade_length(&self) -> u32 {
+        (self.rate / 25).max(1)
+    }
+
+    pub fn write<T: cpal::SizedSample + cpal::FromSample<f32>>(
+        &mut self,
+        output: &mut [T],
+        frames: &[[f32; 2]],
+        channels: usize,
+        first: usize,
+    ) {
+        output.fill(T::from_sample(0.));
+        if Cutout::muted(self.epoch) || self.gate.state() != self.epoch {
+            return;
+        }
+        if channels < 2
+            || first >= channels - 1
+            || frames.len() != output.len() / channels
+            || output.len() % channels != 0
+        {
+            self.gate.trip(self.source, Fault::Format);
+            return;
+        }
+        if let Some(reason) = self.detector.inspect(frames) {
+            self.gate.trip(self.source, reason);
+            return;
+        }
+        let length = self.fade_length() as f32;
+        for (dest, &[left, right]) in output.chunks_exact_mut(channels).zip(frames) {
+            let (l, r) = (soft_ceiling(left), soft_ceiling(right));
+            let (l, r) = if self.fade_left > 0 {
+                let scale = 1. - self.fade_left as f32 / length;
+                self.fade_left -= 1;
+                (l * scale, r * scale)
+            } else {
+                (l, r)
+            };
+            dest[first] = T::from_sample(l);
+            dest[first + 1] = T::from_sample(r);
+        }
+    }
+
+    pub fn finish<T: cpal::SizedSample + cpal::FromSample<f32>>(&self, output: &mut [T]) {
+        if Cutout::muted(self.epoch) || self.gate.state() != self.epoch {
+            output.fill(T::from_sample(0.));
+        }
+    }
+}
+
+// Catch invalid sums before the metronome's normal clipping stage.
+#[inline]
+pub(super) fn click_sum(sample: f32, click: f32) -> f32 {
+    let sum = sample + click;
+    if !sum.is_finite() || sum.abs() >= 8. {
+        MONITORS.trip(
+            Source::Playback,
+            if sum.is_finite() {
+                Fault::Peak
+            } else {
+                Fault::Invalid
+            },
+        );
+        0.
+    } else {
+        sum.clamp(-1., 1.)
+    }
+}
+
+#[cfg(test)]
 pub(super) fn write_stereo<T: cpal::SizedSample + cpal::FromSample<f32>>(
     output: &mut [T],
     frames: &[[f32; 2]],
     channels: usize,
     first: usize,
 ) {
-    output.fill(T::from_sample(0.0));
-    if channels < 2 || first + 1 >= channels {
-        return;
-    }
-    for (destination, frame) in output.chunks_exact_mut(channels).zip(frames) {
-        destination[first] = T::from_sample(soft_ceiling(frame[0]));
-        destination[first + 1] = T::from_sample(soft_ceiling(frame[1]));
-    }
+    let gate = Cutout::new();
+    let mut monitor = Monitor::with_gate(&gate, Source::Playback, 48000);
+    monitor.begin();
+    monitor.write(output, frames, channels, first);
+    monitor.finish(output);
 }
+
+#[cfg(test)]
+#[path = "safety/tests.rs"]
+mod tests;

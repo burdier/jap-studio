@@ -64,6 +64,12 @@ pub(super) fn fx_control_color(ds: &DesignSystem, desc_id: &str, param_id: u32) 
             2 | 5..=7 => ds.cyan,
             _ => ds.accent,
         },
+        "hay.fx.lab_drive" => match param_id {
+            8..=12 => ds.orange,
+            13..=17 => ds.cyan,
+            18..=22 => ds.pink,
+            _ => ds.accent,
+        },
         "hay.fx.lab440_drive" | "hay.fx.lab440_cap_osc" => ds.orange,
         "hay.fx.compressor" | "hay.fx.limiter" | "hay.fx.transient" => match param_id {
             5 | 6 => ds.cyan,
@@ -203,7 +209,9 @@ pub(in crate::ui::views) fn render_lua_control_knob(
         cx.notify();
     }));
 
-    let (label, value_text) = if desc_id.starts_with("hay.fx.lab440_") {
+    let (label, value_text) = if desc_id == "hay.fx.compressor" && control.key == "range" {
+        (control.label.as_str(), format!("{value:.1}dB"))
+    } else if desc_id.starts_with("hay.fx.lab440_") {
         let name = match control.key.as_str() {
             "attack" => "Atk",
             "release" => "Rel",
@@ -220,6 +228,14 @@ pub(in crate::ui::views) fn render_lua_control_knob(
             _ => format_fx_value(&control.unit, value),
         };
         (name, value_text)
+    } else if desc_id == "hay.fx.lab_drive" && (8..=22).contains(&parameter) {
+        (
+            control
+                .label
+                .split_once(' ')
+                .map_or(control.label.as_str(), |(_, s)| s),
+            format_fx_value(&control.unit, value),
+        )
     } else if desc_id == "hay.fx.multiband_filter" && (4..=14).contains(&parameter) && width <= 44.
     {
         // Band identity is already in the column header.

@@ -3,7 +3,6 @@ use super::{
     CenterView, DawApp,
     cursor_fx::CursorFxMode,
     design::ThemePreset,
-    i18n::Language,
     shortcuts::{KeyInput, ShortcutAction, ShortcutPreset},
     toolbar::ToolbarAction,
     views::tracks::{TcpControlStyle, TcpLayoutPreset},
@@ -84,7 +83,6 @@ impl DawApp {
                 self.synth_ui.armed_mod_source = None;
                 if !self.synth_ui.preset_query.is_empty() {
                     self.synth_ui.preset_query.clear();
-                    self.synth_ui.bank_results_page = 0;
                     self.synth_ui.preset_scroll.scroll_to_item(0);
                 } else {
                     self.synth_ui.preset_menu_open = false;
@@ -109,7 +107,6 @@ impl DawApp {
             if self.synth_ui.preset_search_focused {
                 if key_name == "backspace" {
                     self.synth_ui.preset_query.pop();
-                    self.synth_ui.bank_results_page = 0;
                     self.synth_ui.preset_scroll.scroll_to_item(0);
                 } else if key_name == "enter" {
                     self.synth_ui.preset_search_focused = false;
@@ -120,7 +117,6 @@ impl DawApp {
                     && !key.chars().any(char::is_control)
                 {
                     self.synth_ui.preset_query.push_str(key);
-                    self.synth_ui.bank_results_page = 0;
                     self.synth_ui.preset_scroll.scroll_to_item(0);
                 }
                 cx.stop_propagation();
@@ -811,16 +807,9 @@ impl DawApp {
                     self.status_message = "Usage: :keymap <jap | ableton | fl>".into();
                 }
             }
+            "lang" | "language" => self.language_command(""),
             cmd if cmd.starts_with("lang ") || cmd.starts_with("language ") => {
-                let raw = cmd
-                    .trim_start_matches("language ")
-                    .trim_start_matches("lang ")
-                    .trim();
-                if let Some(lang) = Language::parse(raw) {
-                    self.set_language(lang);
-                } else {
-                    self.status_message = "Usage: :lang <es | en | pt | fr | ja>".into();
-                }
+                self.language_command(cmd.split_once(' ').map_or("", |(_, arg)| arg));
             }
             cmd if cmd.starts_with("drum.swing ") => {
                 if let Ok(val) = cmd.trim_start_matches("drum.swing ").trim().parse::<i16>() {

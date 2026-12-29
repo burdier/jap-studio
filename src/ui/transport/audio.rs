@@ -2,6 +2,30 @@
 use crate::ui::DawApp;
 use elevate::musical::time::PPQ;
 impl DawApp {
+    pub(in crate::ui) fn poll_playback_output(&mut self) {
+        let recording = self.is_any_recording();
+        let Some(player) = self.player.as_mut() else {
+            return;
+        };
+        let reconnecting = player.reconnecting();
+        if let Err(error) = player.poll_output(!recording) {
+            // Finalize an active take using the normal Stop path, even during
+            // count-in. A delayed restart would desynchronize the input clock.
+            self.finish_playback();
+            if recording {
+                self.audio_feedback.set_error(error.clone());
+                self.status_message = format!("⚠ {error} · {}", self.status_message);
+            } else {
+                self.report_audio_output_error(error);
+            }
+        } else if !reconnecting && player.reconnecting() {
+            self.status_message = self.tr("audio.reconnecting").into();
+        } else if reconnecting && !player.reconnecting() {
+            self.clear_audio_output_error();
+            self.status_message = self.tr("audio.restored").into();
+        }
+    }
+
     pub(in crate::ui) fn seek_audio(&mut self, beat: f64) -> Result<(), String> {
         if !beat.is_finite() || beat < 0. {
             return Err("Seek requires a non-negative position in beats".into());

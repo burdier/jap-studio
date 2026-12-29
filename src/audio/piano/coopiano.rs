@@ -1,4 +1,5 @@
 //! Owner of a preallocated Coopiano engine. Construction and destruction are worker-only.
+mod pedals;
 use std::{ffi::c_void, ptr::NonNull};
 
 pub(crate) const SOURCE: &str = "builtin:coopiano";
@@ -53,8 +54,19 @@ unsafe extern "C" {
     fn jap_grand_process(ptr: *mut c_void, left: *mut f32, right: *mut f32, frames: usize) -> bool;
 }
 
+// One damper per key and channel, as in instrument::Engine. A pressed
+// sostenuto can have an empty capture. Further CC66 messages must not add
+// keys played after the pedal went down.
+#[derive(Clone, Copy, Default)]
+struct Sostenuto {
+    pressed: u128,
+    captured: Option<u128>,
+}
+
 pub(crate) struct Coopiano {
     ptr: NonNull<c_void>,
+    sostenuto: Box<[Sostenuto; 16]>,
+    pedals: [pedals::Pedal; 3],
     volume: f32,
     expression: f32,
     pan: f32,
@@ -89,6 +101,8 @@ impl Coopiano {
             .ok_or("Could not prepare Choppin's hammer and string model")?;
         Ok(Self {
             ptr,
+            sostenuto: Box::default(),
+            pedals: Default::default(),
             volume: 1.,
             expression: 1.,
             pan: 0.,
@@ -99,18 +113,68 @@ impl Coopiano {
         })
     }
     pub fn midi(&mut self, status: u8, key: u8, value: u8) {
-        if status & 0xf0 == 0xb0 {
-            match key {
+        if key > 127 || value > 127 {
+            return;
+        }
+        let channel = status & 15;
+        let keys = &mut self.sostenuto[usize::from(channel)];
+        match status & 0xf0 {
+            0x90 if value != 0 => keys.pressed |= 1u128 << key,
+            0x80 | 0x90 => {
+                let bit = 1u128 << key;
+                keys.pressed &= !bit;
+                if keys.captured.unwrap_or(0) & bit != 0 {
+                    return;
+                }
+            }
+            0xb0 => match key {
                 7 => self.volume = value as f32 / 100.,
                 11 => self.expression = value as f32 / 127.,
                 10 => self.pan = (value as f32 - 64.) / if value > 64 { 63. } else { 64. },
+                66 if value >= 64 => {
+                    keys.captured.get_or_insert(keys.pressed);
+                    return;
+                }
+                66 | 121 => {
+                    let released = keys.captured.take().unwrap_or(0) & !keys.pressed;
+                    self.release_keys(channel, released);
+                    if key == 66 {
+                        return;
+                    }
+                    self.expression = 1.;
+                    self.pan = 0.;
+                }
+                120 => return self.reset(),
+                123 => {
+                    let released = std::mem::take(&mut keys.pressed);
+                    if let Some(captured) = keys.captured {
+                        self.release_keys(channel, released & !captured);
+                        return;
+                    }
+                }
                 _ => {}
-            }
+            },
+            _ => {}
         }
+        // The string model receives the full travel of CC64 and CC67.
         unsafe { jap_grand_midi(self.ptr.as_ptr(), status, key, value) };
+        if status & 0xf0 == 0xb0 && key == 121 {
+            self.reset_pedal_channel(channel);
+        }
+    }
+    fn release_keys(&mut self, channel: u8, mut notes: u128) {
+        // Releasing into the current CC64 position keeps both half-pedalling
+        // and subsequent pedal catches in the same physical voice.
+        while notes != 0 {
+            let note = notes.trailing_zeros() as u8;
+            unsafe { jap_grand_midi(self.ptr.as_ptr(), 0x80 | channel, note, 64) };
+            notes &= notes - 1;
+        }
     }
     pub fn reset(&mut self) {
         unsafe { jap_grand_reset(self.ptr.as_ptr()) };
+        self.sostenuto.fill(Sostenuto::default());
+        self.pedals = Default::default();
         self.gain = None;
     }
     pub fn render(&mut self, left: &mut [f32], right: &mut [f32]) {
@@ -152,14 +216,14 @@ impl Coopiano {
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn capture(p: &mut Coopiano, frames: usize) -> Vec<f32> {
+    pub(super) fn capture(p: &mut Coopiano, frames: usize) -> Vec<f32> {
         let mut left = vec![0.; frames];
         let mut right = vec![0.; frames];
         p.render(&mut left, &mut right);
         assert!(!p.failed && left.iter().chain(&right).all(|x| x.is_finite()));
         left
     }
-    fn energy(a: &[f32]) -> f32 {
+    pub(super) fn energy(a: &[f32]) -> f32 {
         a.iter().map(|x| x * x).sum()
     }
     #[test]
@@ -188,6 +252,33 @@ mod tests {
         let released = capture(&mut held, 96000);
         assert!(energy(&released[80000..]) < energy(&ringing[16000..]) * 0.05);
     }
+    #[test]
+    fn grand_keeps_a_quieter_after_ring_and_a_brighter_forte() {
+        let mut piano = Coopiano::new(48000, 8).unwrap();
+        let mut strike = |key, velocity, frames| {
+            piano.reset();
+            piano.midi(0xb0, 91, 40);
+            piano.midi(0x90, key, velocity);
+            capture(&mut piano, frames)
+        };
+        // Keep the key down. An early damper could also give a quiet tail.
+        let middle = strike(60, 108, 177600);
+        let tail = energy(&middle[55200..69600]) / (3.0 * energy(&middle[288..5088]));
+        assert!((0.001..0.016).contains(&tail), "C4 tail {tail}");
+        // At 3.5 s the slower polarization should still be audible.
+        let late = energy(&middle[163200..177600]) / (3.0 * energy(&middle[288..5088]));
+        assert!(late > 0.0001 && late < tail, "C4 decay {tail} to {late}");
+        // First-difference energy relative to attack energy is independent
+        // of gain. A louder copy of the quiet attack cannot pass this test.
+        let brightness = |x: &[f32]| {
+            let onset = &x[240..5520];
+            onset.windows(2).map(|w| (w[1] - w[0]).powi(2)).sum::<f32>() / energy(onset)
+        };
+        let soft = brightness(&strike(84, 40, 6000));
+        let firm = brightness(&strike(84, 108, 6000));
+        assert!(firm > soft * 1.05, "C6 attacks {soft} and {firm}");
+    }
+
     #[test]
     fn mic_position_favors_nearby_register_and_preserves_center() {
         let mut piano = Coopiano::new(48000, 64).unwrap();
@@ -260,3 +351,6 @@ mod tests {
 
 #[cfg(test)]
 mod loudness_tests;
+
+#[cfg(test)]
+mod pedal_tests;

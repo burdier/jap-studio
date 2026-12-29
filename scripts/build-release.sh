@@ -7,7 +7,7 @@ RELEASE_BIN="$ROOT_DIR/target/release/daw-gpui"
 LOCAL_BIN="$ROOT_DIR/.local/bin/hay-daw"
 
 echo "==> Building Jap Studio (release + ui + p2p) in gpui-dev..."
-distrobox enter gpui-dev -- bash -lc "cd '$ROOT_DIR' && cargo build --release --features ui,p2p --bin daw-gpui"
+distrobox enter gpui-dev -- bash -lc "cd '$ROOT_DIR' && bash scripts/cargo-audio.sh build --release --features ui,p2p --bin daw-gpui"
 
 mkdir -p "$ROOT_DIR/.local/bin"
 # Atomic symlink: avoids stale copies and ensures the desktop icon

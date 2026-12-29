@@ -36,6 +36,7 @@ pub(super) enum ExplorerFilter {
 
 pub(super) enum ExplorerEvent {
     MidiAction(MidiAction, ClipId, MidiScope, u64),
+    InsertJourney(String, Option<ClipId>, MidiScope, u64),
     NewChop(std::path::PathBuf),
     ReloadTools,
     Insert(PathBuf),

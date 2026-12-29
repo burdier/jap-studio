@@ -56,7 +56,7 @@
   "about": {
     "@type": "SoftwareApplication",
     "name": "Jap Studio",
-    "softwareVersion": "0.14.2"
+    "softwareVersion": "0.15.0"
   },
   "image": "https://jap.sevenpitch.dev/screenshots/score-editor.png",
   "author": {
@@ -327,7 +327,7 @@
         <path d="M14 5c.55 0 1 .45 1 1m-4-4c0-.55-.45-1-1-1m3 2 2-2M1 15l9.45-5.31A3.99 3.99 0 0 0 11.98 7.44c.12-.95-.19-1.9-.87-2.57A3.99 3.99 0 0 0 6.31 5.55L1 15Z" fill="var(--carrot-fill)" stroke="var(--carrot)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
       </svg>
       <strong>Jap Studio</strong>
-      <span class="ver-badge">v0.14.2</span>
+      <span class="ver-badge">v0.15.0</span>
     </a>
     <button type="button" id="openNav" aria-controls="mainNav" aria-expanded="false" aria-label="Main navigation"><span></span><span></span></button>
     <div class="topbar-nav" id="mainNav">
@@ -366,11 +366,11 @@
   <span class="kicker">feature documentation · Jap Studio (Hay / Elevate) · open source GPL-3.0</span>
   <h1>Jap Studio user guide</h1>
   <p class="lede">
-    Reference documentation for every instrument, audio editing tool, DSP effect, modulation route, P2P session, and AI MCP tool included in <b>Jap Studio v0.14.2</b> across <b>Linux</b>, <b>Windows x64</b>, and <b>macOS Apple Silicon</b>.
+    Reference documentation for every instrument, audio editing tool, DSP effect, modulation route, P2P session, and AI MCP tool included in <b>Jap Studio v0.15.0</b> across <b>Linux</b>, <b>Windows x64</b>, and <b>macOS Apple Silicon</b>.
   </p>
   <div class="header-actions">
     <a class="btn btn-accent" href="/es/docs/tutoriales/">Step-by-step tutorials (ES)</a>
-    <a class="btn btn-accent" href="/#descargar">↓ Download v0.14.2</a>
+    <a class="btn btn-accent" href="/#descargar">↓ Download Jap Studio</a>
     <a class="btn" href="/manual-jap-studio.pdf" target="_blank" rel="noopener noreferrer">📖 Download PDF Manual</a>
     <a class="btn" href="/">← Back to interactive notebook</a>
   </div>
@@ -417,7 +417,7 @@
       <h3 id="tuner">Tuner · Tune a track</h3>
       <p>Select a track, click Tuner and play one note. For a live input, enable MON. The top bar displays the note, frequency and cents after effects. Click Tuner again to close it.</p>
       <h3 id="updates">Settings → Updates</h3>
-      <p>Jap checks GitHub for stable releases when it opens. View downloads opens the release in your browser. Save your work and quit Jap before installing. Later brings the reminder back next time.</p>
+      <p>Jap checks for stable releases that include your system. Later postpones the notice until the next launch. Save your project before installing an update.</p>
       <p>Uncheck Check for updates at startup to stop automatic requests and reminders. Check now still works. If you are offline, use it when you reconnect.</p>
       <p>
         <b>Jap Studio</b> is a native DAW built with <b>Rust + GPUI</b>. Its real-time audio engine avoids allocations on the audio callback and runs on PipeWire/ALSA (Linux), WASAPI (Windows), and CoreAudio (macOS Apple Silicon). Sessions save into a single CRDT project file (<code>.loro</code>).
@@ -426,10 +426,10 @@
         <div class="card">
           <h4>Linux · Flatpak</h4>
           <p>Includes Upright Piano KW, P2P and MCP. Supports PipeWire and ALSA.</p>
-          <pre><code>flatpak install --user jap-studio-0.14.3-x86_64.flatpak
+          <pre><code>flatpak install --user jap-studio-x86_64.flatpak
 flatpak run dev.sevenpitch.jap</code></pre>
           <div class="copy-row">
-            <button type="button" class="btn copy-btn" data-copy="flatpak install --user jap-studio-0.14.3-x86_64.flatpak&#10;flatpak run dev.sevenpitch.jap">Copy</button>
+            <button type="button" class="btn copy-btn" data-copy="flatpak install --user jap-studio-x86_64.flatpak&#10;flatpak run dev.sevenpitch.jap">Copy</button>
           </div>
         </div>
         <div class="card">
@@ -451,8 +451,8 @@ open /Applications/JapStudio.app</code></pre>
       <h3>First Launch &amp; Workspace Preferences</h3>
       <div class="grid-3">
         <div class="card">
-          <h4>5 Languages</h4>
-          <p>Switch live without restarting in <b>Settings</b> (<kbd>Ctrl+,</kbd> / <kbd>Cmd+,</kbd>) or via <code>:lang es|en|pt|fr|ja</code>.</p>
+          <h4>6 Languages</h4>
+          <p>Switch live without restarting in <b>Settings</b> (<kbd>Ctrl+,</kbd> / <kbd>Cmd+,</kbd>) or via <code>:lang es|en|pt|fr|ja|zh</code>.</p>
         </div>
         <div class="card">
           <h4>3 Shortcut Presets</h4>
@@ -818,9 +818,9 @@ open /Applications/JapStudio.app</code></pre>
     <section class="doc-section" id="score-editor">
       <div class="sec-head">
         <div><span class="sec-num">11 · Notation</span><h2>Score Editor &amp; LilyPond Import</h2></div>
-        <span class="sec-tag">v0.14.2</span>
+        <span class="sec-tag">v0.15.0</span>
       </div>
-      <p>Open a MIDI clip and choose <b>Score</b>, <b>Both</b> or <b>Print preview</b>. Install LilyPond 2.26 for engraving. If the executable is not found, set <code>JAP_LILYPOND</code> to its full path. The Linux Flatpak does not bundle LilyPond; use the <a href="https://github.com/burdier/jap-studio/releases/download/v0.14.3/JapStudio-Linux-x86_64.tar.xz">portable Linux tarball</a> with a host installation if the sandbox prevents engraving. Import works without the compiler.</p>
+      <p>Open a MIDI clip and choose <b>Score</b>, <b>Both</b> or <b>Print preview</b>. Install LilyPond 2.26 for engraving. If the executable is not found, set <code>JAP_LILYPOND</code> to its full path. The Linux Flatpak does not bundle LilyPond; use the <a href="https://dl.sevenpitch.dev/latest/JapStudio-Linux-x86_64.tar.xz">portable Linux tarball</a> with a host installation if the sandbox prevents engraving. Import works without the compiler.</p>
       <div class="grid-2">
         <div class="card">
           <h4>Automatic reading and note editing</h4>
@@ -855,7 +855,7 @@ open /Applications/JapStudio.app</code></pre>
     </section>
 
 <section class="doc-section" id="score-controls"><div class="sec-head"><div><span class="sec-num">12 · Reference</span><h2>Score controls and musical symbols</h2>
-</div><span class="sec-tag">v0.14.2</span></div><p>Open a MIDI clip and choose Score or Both. The two toolbar rows contain notation controls and three palettes: Expression, Ornaments &amp; piano, and Playback. This reference follows their actual order. Select a note before applying a mark; click a written mark again to remove it.</p>
+</div><span class="sec-tag">v0.15.0</span></div><p>Open a MIDI clip and choose Score or Both. The two toolbar rows contain notation controls and three palettes: Expression, Ornaments &amp; piano, and Playback. This reference follows their actual order. Select a note before applying a mark; click a written mark again to remove it.</p>
 <div class="callout">Score only preserves MIDI performance. Playback changes sounding velocity or gate. Written marks and manual readings are stored per clip in the .loro project. Note insertion, moving and deleting modify MIDI.</div><nav class="score-jump" aria-label="Score controls"><a href="#score-navigation">View and reading</a>
 <a href="#score-figures">Note figures</a>
 <a href="#score-links">Note editing and links</a>
@@ -1195,7 +1195,7 @@ open /Applications/JapStudio.app</code></pre>
 
 
     <section class="doc-section" id="velocity-workshop">
-      <div class="sec-head"><div><span class="sec-num">13</span><h2>Velocity workshop</h2></div><span class="sec-tag">v0.14.2</span></div>
+      <div class="sec-head"><div><span class="sec-num">13</span><h2>Velocity workshop</h2></div><span class="sec-tag">v0.15.0</span></div>
       <h3>Start with four bars</h3>
       <p>Open Flujo 14 and choose Classic for this exercise.</p>
       <p>Loop a melody with accompaniment on one unlocked piano clip. Start at zero and keep the same instrument, preset and listening level. A fader changes the next attacks. A note already ringing keeps its attack.</p>
@@ -1216,7 +1216,7 @@ open /Applications/JapStudio.app</code></pre>
     </section>
 
     <section class="doc-section" id="timing-workshop">
-      <div class="sec-head"><div><span class="sec-num">14</span><h2>Tempo, meter and swing</h2></div><span class="sec-tag">v0.14.2</span></div>
+      <div class="sec-head"><div><span class="sec-num">14</span><h2>Tempo, meter and swing</h2></div><span class="sec-tag">v0.15.0</span></div>
       <h3>Which clock is running?</h3>
       <p>Import a file at 106 BPM in 4/4 into an empty arrangement. Check the transport. Import it into a song at 120 BPM with an existing audio clip. The song keeps its timing. In Score, pressing the arrow with the file values applies them to the whole project. Save first if other tracks must stay in sync.</p>
       <h3>Key and pickup</h3>
@@ -1228,7 +1228,7 @@ open /Applications/JapStudio.app</code></pre>
     </section>
 
     <section class="doc-section" id="fidelity-workshop">
-      <div class="sec-head"><div><span class="sec-num">15</span><h2>Check a score</h2></div><span class="sec-tag">v0.14.2</span></div>
+      <div class="sec-head"><div><span class="sec-num">15</span><h2>Check a score</h2></div><span class="sec-tag">v0.15.0</span></div>
       <h3>Check the current clip</h3>
       <p>Open Score → Fidelity · ? → Check render. Jap Studio compiles the generated notation with LilyPond and compares its MIDI with the whole clip, including bars outside the screen. Click the result for details. Run it again after changing notes or the reading.</p>
       <h3>Check the original import</h3>
@@ -1244,7 +1244,7 @@ open /Applications/JapStudio.app</code></pre>
     </section>
 
     <section class="doc-section" id="delivery-workshop">
-      <div class="sec-head"><div><span class="sec-num">16</span><h2>Save and share</h2></div><span class="sec-tag">v0.14.2</span></div>
+      <div class="sec-head"><div><span class="sec-num">16</span><h2>Save and share</h2></div><span class="sec-tag">v0.15.0</span></div>
       <h3>Keep an editable mix</h3>
       <p>Save a .loro project to keep the four amounts, bypass states and written marks per clip. Keep a copy of external samples and check plug-in availability on the destination computer. Send a stereo reference alongside the project.</p>
       <h3>Deliver two MIDI versions</h3>
@@ -1259,15 +1259,19 @@ open /Applications/JapStudio.app</code></pre>
 
     <div class="empty-state" id="emptyState">No documentation sections match your filter. Clear the search box to see everything.</div>
     <section class="doc-section" id="studio-workshop">
-      <div class="sec-head"><div><span class="sec-num">17</span><h2>Studio workshop</h2></div><span class="sec-tag">v0.14.2</span></div>
+      <div class="sec-head"><div><span class="sec-num">17</span><h2>Studio workshop</h2></div><span class="sec-tag">v0.15.0</span></div>
       <h3>:add</h3>
       <p>Type :add and search for an instrument or effect. Check the track at the bottom, then press Enter to load it.</p>
       <p>Insert opens the launcher directly. Use the arrows to select, Tab to change categories, Ctrl+I for details and Ctrl+U to clear the query. Escape closes the open panel first.</p>
       <h3>Choppin · Lab 440</h3>
+      <p>Choose Piano air in an empty Arrangement. Wait for Choppin · ready, then play a chord or drop a MIDI clip onto the track.</p>
+      <p>CC64 sustains notes. CC66 holds only notes already pressed. CC67 softens the attack. Choose Original to hear the previous piano.</p>
+      <p>Open Bank, search by name, filter by category and star a patch. Show current takes you back to the loaded sound.</p>
       <p>Drop a MIDI file into an empty Arrangement to play it on Grand. Try Felt for a softer attack or Vocal to leave room for a singer.</p>
       <p>Type :lab440, choose a patch and open Circuit. Use Cables to hear how two filters sound in series or in parallel.</p>
       <p>Older projects keep their saved piano. Choose Hay Piano for SoundFonts. The Lab 440 Bank tab reads locally installed patches.</p>
       <h3>Groove Pool · Hey Toy · MIDI FX</h3>
+      <p>In Presets → MIDI actions → Harmony, pick one of 108 progressions. Deselect all notes and use Insert MIDI to keep the melody in the same clip.</p>
       <p>Choose Hi-hats, Kick or Snare before dropping a loop on Audio. Select the rhythm on your MIDI clip and raise Intensity gradually.</p>
       <p>Start with a short melody in Piano Roll. Pin the first two bars, try another ending and keep the backing on a new track.</p>
       <p>Chain a chord tool and a rhythm tool. Bypass each step or print the result to a new clip while keeping the original.</p>
@@ -1276,20 +1280,24 @@ open /Applications/JapStudio.app</code></pre>
       <p>Record two passes in a loop. Keep the first take and borrow just the ending of the second.</p>
       <p>Turn off Punch and MIDI overdub. Keep the tempo and loop fixed. Stop, select the clip marked ↻, choose a range and click the take number above the ruler. Keep your recordings folder.</p>
       <h3>Hay Chop · SCNet</h3>
+      <p>In 1-Shot → Trigger, lift your finger and the hit keeps ringing. The next key cuts the tail. Choose Gate to stop on release.</p>
+      <p>Use Classic for pitched chords and loops. In Slice, choose Mono for one cut at a time, Poly for overlapping hits or Thru to play on from a slice.</p>
       <p>Drag a loop onto + Hay Chop. Choose Slice to play the individual hits on your keyboard.</p>
       <p>Double-click audio to edit it. Separate stems + MIDI estimates drums, bass, vocals and other instruments locally. Install SCNet separately and check for leakage and keep the original.</p>
-      <a class="btn" href="https://github.com/burdier/jap-studio/tree/v0.14.2/scripts/stems">SCNet · install_scnet.py</a>
+      <a class="btn" href="https://github.com/burdier/jap-studio/tree/main/scripts/stems">SCNet · install_scnet.py</a>
       <h3>FX Rack · LUFS-S</h3>
       <p>Play a busy passage for three seconds. Click Δ on an effect to match its input loudness once, then bypass it and listen.</p>
       <p>Shift-click Δ to remove the trim. This adjustment stays fixed. Check peak levels again after changing the mix.</p>
       <h3>CPU · XR · IO</h3>
       <p>Hover over CPU. XR counts late blocks and IO counts backend xruns. Click to reset both. On Linux, Jap requests higher priority for live audio when RealtimeKit is available.</p>
+      <p>In FX Rack, use the arrows or page numbers below a long chain to bring the next devices into view. Shift + wheel scrolls horizontally.</p>
+      <p>If Jap mutes the output after a signal fault, turn down your monitors and bypass the suspect effect before you rearm the output.</p>
     </section>
   </main>
 </div>
 
 <footer>
-  <span>Jap Studio v0.14.2 (Hay / Elevate) — open source DAW in Rust + GPUI. ✎</span>
+  <span>Jap Studio v0.15.0 (Hay / Elevate) — open source DAW in Rust + GPUI. ✎</span>
   <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
     <a href="/">Landing notebook</a>
     <a href="/manual-jap-studio.pdf" target="_blank" rel="noopener noreferrer">PDF Manual</a>

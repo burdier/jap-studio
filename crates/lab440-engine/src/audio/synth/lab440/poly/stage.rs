@@ -12,7 +12,7 @@ fn circuit<const SECOND: bool>(voice: &mut LabVoice) -> &mut filter::Vcf {
     }
 }
 
-pub(super) fn run<const SECOND: bool, const N: usize>(
+pub(in crate::audio::synth::lab440) fn run<const SECOND: bool, const N: usize>(
     voices: &mut [&mut LabVoice; N],
     p: &LabPatch,
     lanes: &[Lane; N],
@@ -26,6 +26,7 @@ where
     let mut switched = [false; N];
     let mut x = [[0.; N]; 2];
     let mut g = [0.; N];
+    let mut resonance = [0.; N];
     let mut bias = [ladder::Bias::default(); N];
     let mut u = [[0.; N]; 2];
     let mut v = [[0.; N]; 2];
@@ -37,7 +38,8 @@ where
         }
         let rate = if c.hq { voice.rate * 2. } else { voice.rate };
         let vcf = circuit::<SECOND>(voice);
-        let (_, changed, res) = vcf.prepare_filter(p, lanes[i].time, lanes[i].cv, sweep as f64, 0.);
+        let (_, changed, res) =
+            vcf.prepare_filter(p, lanes[i].time, lanes[i].cv, sweep as f64, lanes[i].res_cv);
         switched[i] = changed;
         let input = input[i];
 
@@ -53,6 +55,7 @@ where
         } else {
             vcf.classic.update(vcf.cutoff, rate, c.drive);
             g[i] = vcf.classic.g;
+            resonance[i] = res;
             for stage in 0..2 {
                 u[stage][i] = vcf.filter[stage].u;
                 v[stage][i] = vcf.filter[stage].v;
@@ -87,7 +90,7 @@ where
             );
         }
     } else {
-        cascade(&mut x, &mut u, &mut v, g, c.resonance as f64, c.hq);
+        cascade(&mut x, &mut u, &mut v, g, resonance, c.hq);
     }
     std::array::from_fn(|i| {
         let voice = &mut voices[i];
@@ -120,11 +123,14 @@ fn cascade<const N: usize>(
     u: &mut [[f64; N]; 2],
     v: &mut [[f64; N]; 2],
     g: [f64; N],
-    resonance: f64,
+    resonance: [f64; N],
     hq: bool,
 ) {
-    let k = 1. / (0.5 + 2. * resonance.clamp(0., 1.));
-    let denominators = [g.map(|g| 1. + g * (g + 2.)), g.map(|g| 1. + g * (g + k))];
+    let k = resonance.map(|r| 1. / (0.5 + 2. * r));
+    let denominators = [
+        g.map(|g| 1. + g * (g + 2.)),
+        std::array::from_fn(|i| 1. + g[i] * (g[i] + k[i])),
+    ];
     for sample in x.iter_mut().take(if hq { 2 } else { 1 }) {
         for stage in 0..2 {
             for i in 0..N {

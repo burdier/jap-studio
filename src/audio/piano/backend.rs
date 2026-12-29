@@ -13,6 +13,29 @@ pub(crate) enum SynthBackend {
 }
 
 impl SynthBackend {
+    // Apply before the first NoteOn. In particular, moving the action for
+    // una corda after the hammer struck would miss the whole attack.
+    pub(super) fn automate_pedals(&mut self, params: &[(u32, f64)]) {
+        let Self::Coopiano(p) = self else {
+            return;
+        };
+        for &(id, norm) in params {
+            let cc = match id {
+                7 => 64,
+                18 => 66,
+                19 => 67,
+                _ => continue,
+            };
+            if !norm.is_finite() {
+                continue;
+            }
+            let value = (norm.clamp(0., 1.) * 127.).round() as u8;
+            for channel in 0..16 {
+                p.automated_pedal(channel, cc, value);
+            }
+        }
+    }
+
     pub fn scheduled(
         &mut self,
         channel: u8,
@@ -23,6 +46,13 @@ impl SynthBackend {
         use elevate::musical::scheduler::EventKind;
         if let EventKind::Control { lane, value } = event.kind {
             let (command, a, b) = lane.midi(value);
+            if command == 0xb0
+                && matches!(a, 64 | 66 | 67)
+                && let Self::Coopiano(p) = self
+            {
+                p.automated_pedal(channel, a, b);
+                return;
+            }
             // Track automation always drives the global channel of a native
             // instrument, even when the track itself uses a nonzero channel.
             let status = if matches!(self, Self::NativeSynth(_)) {
@@ -280,7 +310,9 @@ impl SynthBackend {
                         4 => self.midi(0xb0, 1, cc7),
                         5 => self.midi(0xb0, 91, cc7),
                         6 => self.midi(0xb0, 93, cc7),
-                        7 => self.midi(0xb0, 64, if n >= 0.5 { 127 } else { 0 }),
+                        7 if !matches!(self, Self::Coopiano(_)) => {
+                            self.midi(0xb0, 64, if n >= 0.5 { 127 } else { 0 })
+                        }
                         8 => {
                             let raw = (n * 16383.0).round().clamp(0.0, 16383.0) as u16;
                             self.midi(0xe0, (raw & 0x7f) as u8, (raw >> 7) as u8);

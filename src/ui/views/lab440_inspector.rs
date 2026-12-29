@@ -22,10 +22,11 @@ impl DawApp {
         let (title, help, controls): (&str, &str, &[(u16, &str)]) = match node {
             Vco1 => (
                 "RC oscillator 1",
-                "Saw blends a ramp into all four oscillators. Open Variation to split Vintage.",
+                "Glide connects overlapping single notes across all oscillators. Chords start in tune.",
                 &[
                     (l::FIRST_LEVEL, "Level"),
                     (l::TUNE, "Tune all"),
+                    (param::GLIDE, "Glide"),
                     (l::SHAPE, "Pulse"),
                     (l::MIX, "Mix"),
                     (l::FM_DEPTH, "Pitch CV"),
@@ -336,6 +337,7 @@ impl DawApp {
                         let reset = match id {
                             param::GAIN => 0.70,
                             param::TOUCH => 0.85,
+                            param::GLIDE => 0.,
                             _ => l::default_value(id),
                         };
                         let mut c = VoiceControl::dial(

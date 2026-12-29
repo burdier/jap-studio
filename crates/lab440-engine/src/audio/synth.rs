@@ -21,6 +21,7 @@ pub enum NoteAction {
 }
 use crate::primitives::lab440::ensemble;
 mod lab440;
+pub(crate) use lab440::halfband::Pair as HalfBand;
 mod lfo_scope;
 mod performance;
 mod returns;
@@ -32,7 +33,7 @@ use crate::devices::synth::{
 };
 pub use lfo_scope::Trace as LfoTrace;
 use std::f32::consts::{PI, TAU};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 const MAX_VOICES: usize = 12;
 const MAX_UNISON: usize = 7;
@@ -613,6 +614,7 @@ impl Voice {
         start_freq: f32,
         age: u64,
         params: &SynthParams,
+        lab_patch: Option<&LabPatch>,
         sr: f32,
     ) {
         let target = midi_to_hz(note);
@@ -634,9 +636,8 @@ impl Voice {
         } else {
             target
         };
-        if params.engine == SynthEngineKind::Lab440 {
-            self.circuit
-                .start(note, sr, &LabPatch::from_params(params), age);
+        if let Some(patch) = lab_patch {
+            self.circuit.start(note, sr, patch, age);
             self.env = 1.;
             self.stage = EnvStage::Sustain;
             return;
@@ -829,7 +830,7 @@ impl SpaceUnit {
 pub struct NativeSynthEngine {
     params: SynthParams,
     sample_rate: u32,
-    wt: WavetableBank,
+    wt: &'static WavetableBank,
     voices: Vec<Voice>,
     chorus: ChorusUnit,
     ensemble: ensemble::Ensemble,
@@ -858,7 +859,7 @@ pub struct NativeSynthEngine {
 
 enum Preparation {
     Native,
-    Shadow,
+    Serial,
     LabPlugin,
 }
 
@@ -911,11 +912,15 @@ impl NativeSynthEngine {
         glide: f32,
         gain: f32,
     ) {
-        use crate::devices::lab440::{MPE, offset};
+        use crate::devices::lab440::{BEND_RANGE, MPE, offset};
         if (self.params.lab[offset(MPE)] >= 0.5) != (lab[offset(MPE)] >= 0.5) {
             self.panic();
         }
+        let range_changed = self.params.lab[offset(BEND_RANGE)] != lab[offset(BEND_RANGE)];
         self.params.lab = *lab;
+        if range_changed {
+            self.refresh_lab_bend_range();
+        }
         self.params.touch = touch;
         self.params.glide = glide;
         self.params.gain = gain;
@@ -926,6 +931,25 @@ impl NativeSynthEngine {
 
     pub fn new(params: SynthParams, sample_rate: u32) -> Self {
         Self::prepare(params, sample_rate, Preparation::Native)
+    }
+    /// Prepare a DAW instrument that can change presets while notes are held.
+    /// Reserve the bounded helper pool off the audio thread even if the first
+    /// Lab patch is a single oscillator stack.
+    pub fn new_live(params: SynthParams, sample_rate: u32) -> Self {
+        Self::new_live_with_worker(params, sample_rate, || ())
+    }
+    /// A host may register its own live DSP scheduling policy. The hook runs
+    /// once on each helper and the returned guard lives until that helper exits.
+    pub fn new_live_with_worker<G: 'static>(
+        params: SynthParams,
+        sample_rate: u32,
+        enter: fn() -> G,
+    ) -> Self {
+        let mut engine = Self::prepare(params, sample_rate, Preparation::Serial);
+        if engine.params.engine == SynthEngineKind::Lab440 {
+            engine.overlap = performance::Helper::new(enter);
+        }
+        engine
     }
     fn prepare(mut params: SynthParams, sample_rate: u32, usage: Preparation) -> Self {
         lab440::prepare_ladder();
@@ -941,18 +965,22 @@ impl NativeSynthEngine {
         let init_chorus = params.voice.chorus_mix;
         // Plugin patches can change mid-block. Allocate any pair workers
         // before activation and omit the unrelated wavetable generator.
+        // Factory tables are independent of sample rate and patch. Resolve
+        // the shared bank here so rendering only dereferences a plain pointer.
+        static FACTORY: OnceLock<WavetableBank> = OnceLock::new();
+        static EMPTY: WavetableBank = WavetableBank { mips: Vec::new() };
         let (parallel, wt) = match usage {
-            Preparation::LabPlugin => (true, WavetableBank { mips: Vec::new() }),
-            Preparation::Native | Preparation::Shadow => (
-                matches!(usage, Preparation::Native)
-                    && params.engine == SynthEngineKind::Lab440
-                    && LabPatch::from_params(&params).unison == 2,
-                WavetableBank::new(),
+            Preparation::LabPlugin => (true, &EMPTY),
+            Preparation::Native | Preparation::Serial => (
+                params.engine == SynthEngineKind::Lab440
+                    && matches!(usage, Preparation::Native)
+                    && LabPatch::from_params(&params).unison >= 2,
+                FACTORY.get_or_init(WavetableBank::new),
             ),
         };
         Self {
             overlap: if parallel {
-                performance::Helper::new()
+                performance::Helper::new(|| ())
             } else {
                 None
             },
@@ -1019,6 +1047,8 @@ impl NativeSynthEngine {
             || (was_lab && old_mpe != (self.params.get_param(crate::devices::lab440::MPE) >= 0.5))
         {
             self.panic();
+        } else if was_lab && id == crate::devices::lab440::BEND_RANGE {
+            self.refresh_lab_bend_range();
         }
     }
 
@@ -1030,6 +1060,10 @@ impl NativeSynthEngine {
             && old_mpe != (self.params.get_param(crate::devices::lab440::MPE) >= 0.5)
         {
             self.panic();
+        } else if self.params.engine == SynthEngineKind::Lab440
+            && id == crate::devices::lab440::BEND_RANGE
+        {
+            self.refresh_lab_bend_range();
         }
     }
 
@@ -1142,6 +1176,11 @@ impl NativeSynthEngine {
             target
         };
         self.last_freq = target;
+        let lab_patch = if self.params.engine == SynthEngineKind::Lab440 {
+            Some(&performance::Prepared::get(&mut self.lab_cache, &self.params).patch)
+        } else {
+            None
+        };
         self.voices[slot].trigger(
             note,
             velocity,
@@ -1149,6 +1188,7 @@ impl NativeSynthEngine {
             start_freq,
             self.age_counter,
             &self.params,
+            lab_patch,
             sr,
         );
         let v = &mut self.voices[slot];
@@ -2134,6 +2174,20 @@ fn vowel_formants(shape: f32) -> (f32, f32, f32) {
         a.1 + (b.1 - a.1) * frac,
         a.2 + (b.2 - a.2) * frac,
     )
+}
+
+#[cfg(test)]
+#[test]
+fn factory_tables_are_shared_across_rates_and_shadows_but_omitted_by_the_plugin() {
+    use crate::devices::lab440 as lab;
+    let native = NativeSynthEngine::new(lab::preset(0), 44100);
+    let other = NativeSynthEngine::new(lab::preset(1), 48000);
+    assert_eq!(native.wt.mips.len(), WT_TABLES);
+    assert!(std::ptr::eq(native.wt, other.wt));
+    assert!(std::ptr::eq(native.wt, native.shadow().wt));
+    let mut plugin = NativeSynthEngine::for_host(48000);
+    assert!(plugin.wt.mips.is_empty());
+    plugin.shutdown_host();
 }
 
 #[cfg(test)]

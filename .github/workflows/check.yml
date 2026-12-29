@@ -75,6 +75,9 @@ jobs:
       - name: Run Clippy guardrails
         run: cargo clippy --bin daw-gpui --locked -- -A clippy::mut_from_ref
 
+      - name: Check platform download selection
+        run: python3 scripts/test-downloads.py
+
       - name: Run scripts/check.sh
         env:
           HAY_SFIZZ: ${{ github.workspace }}/.local/sfizz/lib/libsfizz.so

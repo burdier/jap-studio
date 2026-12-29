@@ -143,9 +143,11 @@ impl Writer {
         if count < 0 {
             return Err(format!("LAME: encoding error {count}"));
         }
-        self.file
-            .write_all(&self.output[..count as usize])
-            .map_err(|e| e.to_string())
+        let bytes = self
+            .output
+            .get(..count as usize)
+            .ok_or("LAME returned more bytes than its buffer")?;
+        self.file.write_all(bytes).map_err(|e| e.to_string())
     }
 
     pub fn finish(mut self) -> Result<(), String> {

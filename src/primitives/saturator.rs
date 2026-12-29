@@ -141,6 +141,31 @@ pub fn shape_sample(x: f32, mode: u8, bias: f32) -> f32 {
     }
 }
 
+/// V2 removes the operating-point offset before oversampling filters. In
+/// particular a biased insert on silence must never generate a DC transient.
+fn shape_v2(x: f32, mode: u8, bias: f32) -> f32 {
+    let law = |v: f32| {
+        if mode == MODE_SOFT_SINE {
+            // At 1.5 the original curve jumped from 1 to .96.
+            ((v + bias * 0.45).clamp(-1.5, 1.5) * (std::f32::consts::FRAC_PI_2 / 1.5)).sin()
+        } else {
+            shape_sample(v, mode, bias)
+        }
+    };
+    law(x) - if bias == 0. { 0. } else { law(0.) }
+}
+
+// Offset the first 9 dB of drive on the wet path. Higher drive still
+// gives a useful output level on very quiet sources.
+fn drive_trim(linear: f32) -> f32 {
+    linear.recip().max(0.3548134)
+}
+
+pub fn transfer_v2(x: f32, drive_db: f32, bias_pct: f32, mode: u8) -> f32 {
+    let drive = 10f32.powf(drive_db / 20.);
+    (shape_v2(x * drive, mode, bias_pct * 0.01) * drive_trim(drive)).clamp(-1., 1.)
+}
+
 /// Static transfer curve Input [-1..1] → Output [-1..1] for visualization.
 pub fn transfer_curve(x: f32, drive_db: f32, bias_pct: f32, mode: u8) -> f32 {
     let drive_lin = 10.0_f32.powf(drive_db.clamp(0.0, 36.0) / 20.0);
@@ -196,12 +221,15 @@ pub struct Saturator {
     mix_pct: f32,
     mode: u8,
     oversample: bool,
+    v2: bool,
+    v3: bool,
     bypassed: bool,
     // DSP state (zero RT allocations)
     smooth_drive: f32,
     smooth_out: f32,
     smooth_bias: f32,
     smooth_wet: f32,
+    reference_peak: [f32; 2],
     prev_in: [f32; 2],
     aa_up: [BiquadState; 2],
     aa_down1: [BiquadState; 2],
@@ -228,11 +256,14 @@ impl Saturator {
             mix_pct: 100.0,
             mode: MODE_SOFT_SINE,
             oversample: true,
+            v2: false,
+            v3: false,
             bypassed: false,
             smooth_drive: drive_lin,
             smooth_out: 1.0,
             smooth_bias: 0.0,
             smooth_wet: 1.0,
+            reference_peak: [0.; 2],
             prev_in: [0.0; 2],
             aa_up: [BiquadState::default(); 2],
             aa_down1: [BiquadState::default(); 2],
@@ -264,6 +295,7 @@ impl Saturator {
         // 1-pole tilt filter at 1.6 kHz for the Tone control (-100% warm/dark, +100% bright).
         let tone_a = (-std::f32::consts::TAU * 1_600.0 / sr).exp();
         let (b0, b1, b2, a1, a2) = butterworth_lpf_2x();
+        let transfer = if self.v2 { shape_v2 } else { shape_sample };
         let use_os = self.oversample && self.mode != MODE_BITCRUSH;
         // In Bitcrush mode, drive also lowers the effective sample rate (from 1x down to ~16x).
         let crush_step = if self.mode == MODE_BITCRUSH {
@@ -272,6 +304,7 @@ impl Saturator {
             1.0
         };
 
+        let reference_release = (-1. / (0.040 * sr)).exp();
         let mut peak_activity = 0.0_f32;
         for frame in frames.iter_mut() {
             self.smooth_drive = target_drive + (self.smooth_drive - target_drive) * smooth;
@@ -289,6 +322,11 @@ impl Saturator {
                 }
             }
 
+            let output = if self.v2 {
+                self.smooth_out * drive_trim(self.smooth_drive)
+            } else {
+                self.smooth_out
+            };
             let mut wet_pair = [0.0_f32; 2];
             for ch in 0..2 {
                 let raw = if self.mode == MODE_BITCRUSH {
@@ -296,26 +334,56 @@ impl Saturator {
                 } else {
                     frame[ch]
                 };
+                let mut activity = None;
                 let shaped = if use_os {
                     // 2x interpolation + anti-aliasing filter + nonlinearity + 4th-order LPF + 2x decimation.
                     let mid = 0.5 * (self.prev_in[ch] + raw);
                     self.prev_in[ch] = raw;
                     let u0 = self.aa_up[ch].process(mid, b0, b1, b2, a1, a2);
                     let u1 = self.aa_up[ch].process(raw, b0, b1, b2, a1, a2);
-                    let s0 = shape_sample(u0 * self.smooth_drive, self.mode, self.smooth_bias);
-                    let s1 = shape_sample(u1 * self.smooth_drive, self.mode, self.smooth_bias);
+                    let s0 = transfer(u0 * self.smooth_drive, self.mode, self.smooth_bias);
+                    let s1 = transfer(u1 * self.smooth_drive, self.mode, self.smooth_bias);
+                    // Keep the linear component on a zero-latency path. Filter
+                    // only its nonlinear residual. Limit the reference slope
+                    // as the input crosses the knee, otherwise a heavily
+                    // driven HF peak could pass unattenuated around the clipper.
+                    let mut reference_gain = 0.;
+                    let (s0, s1) = if self.v3 {
+                        let peak = (self.reference_peak[ch] * reference_release).max(raw.abs());
+                        // Below this level even +36 dB cannot reach the
+                        // smallest reference ceiling. Allow idle suspension.
+                        self.reference_peak[ch] = if peak < 0.002 { 0. } else { peak };
+                        let ceiling = match self.mode {
+                            // First-harmonic amplitude of a fully clipped sine.
+                            MODE_HARD_CLIP => 4. / std::f32::consts::PI,
+                            MODE_WAVEFOLD => 0.60,
+                            _ => 0.80,
+                        } - self.smooth_bias.abs() * 0.45;
+                        reference_gain = self.smooth_drive.min(ceiling / peak.max(1e-12));
+                        // Compare at the same instant and rate. Comparing
+                        // raw input to a delayed output meters phase as drive.
+                        activity = Some(((u1 * self.smooth_drive).abs(), s1.abs()));
+                        (s0 - reference_gain * u0, s1 - reference_gain * u1)
+                    } else {
+                        (s0, s1)
+                    };
                     let d0 = self.aa_down1[ch].process(s0, b0, b1, b2, a1, a2);
                     let _ = self.aa_down2[ch].process(d0, b0, b1, b2, a1, a2);
                     let d1 = self.aa_down1[ch].process(s1, b0, b1, b2, a1, a2);
-                    self.aa_down2[ch].process(d1, b0, b1, b2, a1, a2)
+                    let filtered = self.aa_down2[ch].process(d1, b0, b1, b2, a1, a2);
+                    if self.v3 {
+                        filtered + reference_gain * raw
+                    } else {
+                        filtered
+                    }
                 } else {
                     self.prev_in[ch] = raw;
-                    shape_sample(raw * self.smooth_drive, self.mode, self.smooth_bias)
+                    transfer(raw * self.smooth_drive, self.mode, self.smooth_bias)
                 };
 
                 // Measure how much the nonlinearity compressed/saturated for the activity meter.
-                let driven_mag = (raw * self.smooth_drive).abs();
-                let shaped_mag = shaped.abs();
+                let (driven_mag, shaped_mag) =
+                    activity.unwrap_or(((raw * self.smooth_drive).abs(), shaped.abs()));
                 if driven_mag > 0.05 && shaped_mag > 1e-4 {
                     let ratio = (driven_mag / shaped_mag).max(1.0);
                     let sat_db = 20.0 * ratio.log10();
@@ -339,7 +407,7 @@ impl Saturator {
                     dc_out + lp * (-tone * 0.45) - hp * (-tone * 0.72)
                 };
 
-                wet_pair[ch] = toned * self.smooth_out;
+                wet_pair[ch] = toned * output;
             }
 
             frame[0] = frame[0] * dry + wet_pair[0] * wet;
@@ -350,6 +418,13 @@ impl Saturator {
 }
 
 impl Primitive for Saturator {
+    fn set_v3(&mut self, active: bool) {
+        self.v3 = active;
+    }
+
+    fn set_v2(&mut self, active: bool) {
+        self.v2 = active;
+    }
     fn info(&self) -> &'static PrimitiveInfo {
         Self::INFO
     }
@@ -414,6 +489,7 @@ impl Primitive for Saturator {
         self.smooth_out = 10.0_f32.powf(self.output_db / 20.0);
         self.smooth_bias = (self.bias_pct / 100.0).clamp(-1.0, 1.0);
         self.smooth_wet = (self.mix_pct / 100.0).clamp(0.0, 1.0);
+        self.reference_peak = [0.; 2];
         self.prev_in = [0.0; 2];
         self.aa_up = [BiquadState::default(); 2];
         self.aa_down1 = [BiquadState::default(); 2];

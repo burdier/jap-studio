@@ -360,6 +360,7 @@ jobs:
 
   publish-release:
     name: Publish GitHub Release + Cloudflare R2
+    concurrency: jap-release-publication
     needs: [meta, build-linux, build-windows, build-macos]
     if: >-
       !cancelled() && needs.meta.result == 'success' && needs.build-linux.result == 'success' &&
@@ -428,45 +429,16 @@ jobs:
             fi
           fi
 
-      - name: Upload packages to Cloudflare R2 (dl.sevenpitch.dev)
+      - name: Mirror stable packages and refresh each platform's download
+        if: needs.meta.outputs.is_versioned == 'true'
         env:
+          GH_TOKEN: ${{ github.token }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ env.CF_ACCOUNT_ID }}
           TAG_NAME: ${{ needs.meta.outputs.tag }}
-          VER: ${{ needs.meta.outputs.version }}
-          IS_VERSIONED: ${{ needs.meta.outputs.is_versioned }}
         run: |
-          if [[ -z "${CLOUDFLARE_API_TOKEN:-}" ]]; then
-            echo "::warning::Secret CLOUDFLARE_API_TOKEN is not configured in GitHub; skipping upload to R2 (dl.sevenpitch.dev). Add it with: gh secret set CLOUDFLARE_API_TOKEN"
-            exit 1
-          fi
-
-          # Always update /latest/ so jap.sevenpitch.dev serves the newest build
-          npx --yes wrangler@4 r2 object put "${R2_BUCKET}/latest/jap-studio-x86_64.flatpak" \
-            --file "release-assets/jap-studio-x86_64.flatpak" \
-            --content-type "application/vnd.flatpak" --remote
-          if [[ "$LINUX_ONLY" != true ]]; then
-            npx --yes wrangler@4 r2 object put "${R2_BUCKET}/latest/JapStudio-Windows-x64.zip" \
-              --file "release-assets/JapStudio-Windows-x64.zip" \
-              --content-type "application/zip" --remote
-
-            npx --yes wrangler@4 r2 object put "${R2_BUCKET}/latest/JapStudio-macOS-AppleSilicon.zip" \
-              --file "release-assets/JapStudio-macOS-AppleSilicon.zip" --content-type "application/zip" --remote
-          fi
-
-          # If this is a versioned tag vX.Y.Z, also publish under /vX.Y.Z/
-          if [[ "$IS_VERSIONED" == "true" ]]; then
-            npx --yes wrangler@4 r2 object put "${R2_BUCKET}/${TAG_NAME}/jap-studio-${VER}-x86_64.flatpak" \
-              --file "release-assets/jap-studio-${VER}-x86_64.flatpak" \
-              --content-type "application/vnd.flatpak" --remote
-            if [[ "$LINUX_ONLY" != true ]]; then
-              npx --yes wrangler@4 r2 object put "${R2_BUCKET}/${TAG_NAME}/JapStudio-Windows-x64.zip" \
-                --file "release-assets/JapStudio-Windows-x64.zip" \
-                --content-type "application/zip" --remote
-              npx --yes wrangler@4 r2 object put "${R2_BUCKET}/${TAG_NAME}/JapStudio-macOS-AppleSilicon.zip" \
-                --file "release-assets/JapStudio-macOS-AppleSilicon.zip" --content-type "application/zip" --remote
-            fi
-          fi
+          test -n "$CLOUDFLARE_API_TOKEN"
+          python3 scripts/publish-downloads.py
 
       - name: Remove this run's unpublished staging draft
         env:

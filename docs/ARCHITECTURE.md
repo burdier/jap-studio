@@ -1,5 +1,15 @@
 # Prototype Architecture
 
+## Shared output recovery
+
+The playback renderer owns the frame clock, mixer, voices, effects and MIDI consumers. A one-slot queue returns this renderer when CPAL destroys its callback. Only one stream can own it at a time. A worker locates the same device ID and opens a paused stream with the original configuration. Only the current player may start it. Stop cancels the handoff. The first 3 ms of the restored hardware output fade in after the meter tap.
+
+Transient driver notifications leave the stream running. A disconnected output or a stalled callback triggers up to seven retries within a 12-second window. The watchdog allows at least three seconds and eight requested fixed buffers. One second of successful rendering resets the retry budget. Recording and stopped effect tails never auto-resume. The WAV writer replaces known ring-buffer losses with silence at their original positions. Driver xruns have unknown length and are reported separately.
+
+## Hay FX sound revisions
+
+Factory audio descriptors declare the highest supported revision with `sound_version` between 2 and 6. The component applies the V2 through V6 switches in order, including on rollback. Hay Comp V3 allocates its RMS history during preparation. V4 adds per-channel and linked detector state for Opto, Punch and Glue. Automatic gain compares the time-aligned program with the processed return before manual trim. It shares a fixed-size K-weighted stereo window with the rack meters. Hay Comp V5 reuses the window’s per-frame powers in a bounded onset estimator while the long window continues to run. Only internally keyed automatic gain uses the estimator. V6 compares the first stereo frame and up to 200 pairs of slice energies in place. A repeat uses the previous event’s gain and a bounded trend based on the shift in its energy centroid. The repeat history expires for sustained input and clears on reset, bypass of automatic gain or external key changes. The UI collects four seconds of meter readings outside the audio callback. Hay Reverb V4 keeps its diffuser and frequency-dependent loss state in the primitive. V5 blends a second stereo pickup into the wet output. Only two filter states are added. The new projection stays outside the feedback loop, so switching between V4 and V5 retains the room history. Control 63 stores the zero-based revision per instance. Missing values recall V1. The descriptor parser reserves the control only on opt-in components. Sound revision and latency controls are discrete and excluded from modulation. Prepare component latency and bounded V3 time-effect tails outside the audio callback. See [Hay FX V3](HAY_FX_V3.md) and [the earlier V2 checks](HAY_FX_V2.md).
+
 ## Live collaboration and monitoring
 
 Each room owns an Iroh endpoint and two independent sequence counters. Protocol 6 authenticates the invitation and pins the guest identity. A full snapshot is only needed for the initial join. The writer retains unacknowledged changes and audio across connections. The reader advances its counter after queue admission and acknowledges replays without applying them twice. Presence is transient. Retries back off to five seconds. Session state is in memory and assumes both apps stay open.
@@ -19,6 +29,14 @@ In `audio/playback/pool.rs`, a worker must claim an offer before reading the bor
 VST3 project history uses the same cached plugin snapshots as project saving. The plugin owner captures edits and the history worker prepares changed instances before publishing a revision. Save and autosave require successful live capture requests and replies. The offline meter flags outputs with no samples above 1e-7 after channel conversion and mastering, before encoding.
 
 ## Lab 440 and the native synth workspace
+
+Lab Drive is a native rack insert with its own identifier `hay.fx.lab_drive`. Its Lua descriptor binds 31 controls to one stereo primitive. The first 24 control IDs remain stable. ID 24 selects processing quality, IDs 25–27 bypass the three circuits and ID 28 sets Punch. ID 29 selects Classic or Warm and ID 30 controls Body. The existing `hay.fx.lab440_drive` and synth patches keep their original contracts. The three cells share the Lab 440 soft pair and differential pair laws and add reduced triode and opposing diode curves. These approximate the transfer characteristics of the circuits. They have no component-level calibration to a specific piece of hardware.
+
+The audio thread keeps both channels and a short crossfade bank in fixed storage. Complementary first-order splits reconstruct the clean input by subtraction. The six patch permutations assign lanes to circuit IDs so moving plugs preserves automation. Each cell uses a bounded one-sample return before output gain, a DC blocker and independent supply state. A mono CV input adds a signed offset to each drive. Changes to routing, solo or model crossfade over 5 ms. Continuous coefficients use 4 ms smoothing. Punch compares the linked stereo peak with a slower envelope and reduces drive on transients. It leaves the level controls and routing intact.
+
+The Classic transfer is selected when ID 29 is missing. Warm sends the low-frequency and midrange components through independent nonlinear paths. Each circuit subtracts its operating point and compensates its local slope. The bass contribution is an even-order residual. The midrange uses a driven transfer with envelope-dependent gain and local feedback. Only the residual goes through DC rejection and the output pole. Body changes the bass contribution and spectral balance. A rounded rail above nominal level precedes user trim. The processor can still exceed full scale. A voicing change crossfades complete banks. The curves in serial and parallel show the static midrange response, excluding dynamic and frequency-dependent terms.
+
+New Lab Drive inserts run at 4×. They reuse the Lab 440 interpolators and downsample the processed difference through an inner half-band stage and a symmetric 97-tap output filter. A matched dry path restores unity with a delay of 47 host frames. Only the high band receives the dry top octave correction during solo. Live runs at native rate with first-order antiderivative antialiasing and zero reported latency. Old projects missing the quality parameter select Live. The quality switch requires stopped playback and stays fixed on preset recall. The rack reports the delay for cross-track alignment. Offline renders discard compensated startup frames and drain the same number of frames at the end, including master and stem alignment.
 
 The default Cargo package is Jap. The library `lab440-engine` contains the native voice pool, shared synthesis model, patch bank, oscillator and filter kernels, SIMD grouping and bounded chord workers. Jap imports those modules directly and keeps its existing session format, scheduled playback, read-ahead, rack components, GUI and device management. Plugin builds require only the engine and their ABI bindings. The instrument runs without opening an audio device.
 
@@ -363,8 +381,9 @@ parameters by `(node, ParameterId)`, choice/log controls, and an optional
 filter response; `ui/views/lua_component/response` computes and draws that
 response outside RT.
 
-`ui/lua_components` loads bundled templates, reloads candidates on a worker,
-and preserves the registry and instances on error. `[+]`, `fx.parameter`, and
+`ui/lua_components` loads bundled templates and valid user files before project
+restore. Explicit reload validates the full candidate registry on a worker
+and preserves the current registry and instances on error. `[+]`, `fx.parameter`, and
 the Track FX slider use `FxEdit::Parameter`; `FxId` separates two instances of
 the same type. Loro preserves type IDs and numeric parameters, though its
 document still has no persistent UI connection or Lua source transport. Current

@@ -1,4 +1,5 @@
 //! Built-in studio factory presets per native Hay FX device and collapsed-strip primary knob lookup.
+mod drive;
 mod grain;
 mod texture;
 
@@ -201,6 +202,54 @@ const COMP_PRESETS: &[FxDevicePreset] = &[
             (18, 14.0),
         ],
     },
+    FxDevicePreset {
+        name: "Clean RMS",
+        params: &[
+            (7, 1.0),
+            (0, -18.0),
+            (1, 4.0),
+            (2, 2.0),
+            (3, 50.0),
+            (4, 0.0),
+            (5, 0.0),
+            (6, 100.0),
+            (8, 0.0),
+            (9, 20.0),
+            (10, 0.0),
+            (11, 0.0),
+            (12, 60.0),
+            (13, 0.0),
+            (14, 20000.0),
+            (15, 0.0),
+            (16, 100.0),
+            (17, 0.0),
+            (18, 0.0),
+        ],
+    },
+    FxDevicePreset {
+        name: "Bus Glue",
+        params: &[
+            (7, 4.),
+            (0, -15.),
+            (1, 2.),
+            (2, 30.),
+            (3, 150.),
+            (4, 6.),
+            (5, 0.),
+            (6, 100.),
+            (8, 0.),
+            (9, 80.),
+            (10, 0.),
+            (11, 0.),
+            (12, 4.),
+            (13, 1.),
+            (14, 20000.),
+            (15, 0.),
+            (16, 100.),
+            (17, 1.),
+            (18, 0.),
+        ],
+    },
 ];
 
 const LIMITER_PRESETS: &[FxDevicePreset] = &[
@@ -275,6 +324,7 @@ pub(in crate::ui) fn presets_for_device(desc_id: &str) -> &'static [FxDevicePres
         "hay.fx.echo" => ECHO_PRESETS,
         "hay.fx.compressor" => COMP_PRESETS,
         "hay.fx.limiter" => LIMITER_PRESETS,
+        "hay.fx.lab_drive" => drive::PRESETS,
         "hay.fx.saturator" => SATURATOR_PRESETS,
         "hay.fx.ott" => texture::OTT_PRESETS,
         "hay.fx.transient" => texture::TRANSIENT_PRESETS,
@@ -297,6 +347,7 @@ pub(in crate::ui) fn primary_strip_control_id(desc_id: &str) -> Option<u32> {
     match desc_id {
         "hay.fx.reverb" | "hay.fx.echo" | "hay.fx.modulation" => Some(8),
         "hay.fx.compressor" => Some(6),
+        "hay.fx.lab_drive" => Some(2),
         "hay.fx.saturator" | "hay.fx.disperser" | "hay.fx.erosion" => Some(4),
         "hay.fx.grain_cloud"
         | "hay.fx.grain_harmony"
@@ -320,7 +371,16 @@ impl DawApp {
         fx_id: FxId,
         preset: &FxDevicePreset,
     ) {
+        let component = self.lua_components.instances.get(&fx_id).cloned();
+        let running = self.transport_active() || self.is_any_recording();
         for &(param, value) in preset.params {
+            // Keep the live delay plan and avoid applying only part of the preset.
+            if component.as_ref().is_some_and(|fx| {
+                (running || fx.descriptor().id == elevate::primitives::lab_drive::ID)
+                    && fx.latency_control(param)
+            }) {
+                continue;
+            }
             if let Err(err) = self.edit_fx(track, FxEdit::Parameter(fx_id, param, value)) {
                 self.status_message = err;
                 return;

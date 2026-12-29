@@ -83,7 +83,18 @@ impl Explorer {
                         this.update_search(cx);
                     }
                 }
-                InputEvent::PressEnter { .. } => window.focus(&this.focus, cx),
+                InputEvent::PressEnter { .. } => {
+                    window.focus(&this.focus, cx);
+                    if this.actions_visible()
+                        && this.actions.visible.len() == 1
+                        && this
+                            .actions
+                            .selected()
+                            .is_some_and(|item| item.action.journey().is_some())
+                    {
+                        this.choose_action(cx);
+                    }
+                }
                 InputEvent::Focus => cx.emit(ExplorerEvent::Focused),
                 InputEvent::Blur => {}
             },

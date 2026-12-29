@@ -43,20 +43,24 @@ pub(crate) struct SfizzEngine {
     api: Arc<Api>,
     synth: *mut Synth,
     held: [bool; 128],
+    live_hits: Option<Arc<std::sync::atomic::AtomicU64>>,
+    last_hit: Option<u64>,
+    live_attacks: u128,
+    paired_releases: u128,
     mpe_note: Option<(Option<ClipId>, NoteId)>,
     mpe_cents: f32,
     classic_bend_cents: f32,
     mpe_ramp: Option<SamplerPitchRamp>,
     last_wheel: i32,
     // Keeps the temporary WAV alive until after freeing the engine and its readers.
-    _assets: Vec<Arc<SampleAsset>>,
+    assets: Vec<Arc<SampleAsset>>,
     params: SamplerParams,
 }
 // Transferred to a single thread; never shares the synth or allows concurrent calls.
 unsafe impl Send for SfizzEngine {}
 impl SfizzEngine {
     pub fn prepare(snapshot: SamplerSnapshot, rate: u32) -> Result<Self, String> {
-        Self::prepare_layers(
+        let mut engine = Self::prepare_layers(
             vec![(
                 snapshot.asset,
                 (1, 127),
@@ -65,7 +69,9 @@ impl SfizzEngine {
             )],
             snapshot.params,
             rate,
-        )
+        )?;
+        engine.live_hits = snapshot.live_hits;
+        Ok(engine)
     }
 
     pub fn prepare_layers(
@@ -106,7 +112,13 @@ impl SfizzEngine {
             unsafe {
                 (api.block)(synth, 512);
                 (api.rate)(synth, rate as f32);
-                (api.voices)(synth, params.get(VOICES) as i32);
+                // Allow a short transition while the old mono hit is silenced.
+                let budget = if params.chop.is_some_and(|c| !c.is_polyphonic()) {
+                    2
+                } else {
+                    params.get(VOICES) as i32
+                };
+                (api.voices)(synth, budget);
                 if !(api.load)(synth, path.as_ptr(), text.as_ptr()) {
                     (api.free)(synth);
                     return Err("sfizz could not load the sample".into());
@@ -122,19 +134,49 @@ impl SfizzEngine {
             api,
             synth,
             held: [false; 128],
+            live_hits: None,
+            last_hit: None,
+            live_attacks: 0,
+            paired_releases: 0,
             mpe_note: None,
             mpe_cents: 0.0,
             classic_bend_cents: 0.0,
             mpe_ramp: None,
             last_wheel: 0,
-            _assets: layers.into_iter().map(|(asset, _, _, _)| asset).collect(),
+            assets: layers.into_iter().map(|(asset, _, _, _)| asset).collect(),
             params,
         };
         let params = result.params.clone();
         result.parameters(&params);
         Ok(result)
     }
+    /// Offline renders can outrun the sample reader. Allow sfizz to wait for
+    /// the rest of the WAV before rendering. Never enable this on a live voice.
+    pub fn enable_freewheeling(&mut self) {
+        // A bounce or background preview must never choke the live performance.
+        self.live_hits = None;
+        // sfizz has separate interpolation defaults for live and offline.
+        // Keep the same sound when waiting for sample data during export.
+        const LIVE: i32 = 0;
+        const OFFLINE: i32 = 1;
+        unsafe {
+            // sfizz 1.2.3 waits on active jobs, but a queued read can still
+            // miss the end of the default 8192-frame preload during a bounce.
+            // Prime up to 4 MiB of stereo data for a single-file offline voice.
+            if let [asset] = self.assets.as_slice() {
+                let frames = asset.file.frames.len().min(512 * 1024);
+                (self.api.set_preload_size)(self.synth, frames as u32);
+            }
+            let quality = (self.api.sample_quality)(self.synth, LIVE);
+            (self.api.set_sample_quality)(self.synth, OFFLINE, quality);
+            (self.api.enable_freewheeling)(self.synth);
+        }
+    }
     /// Non-RT setup, called before transferring the engine to the audio stream.
+    pub fn attach_live_hits(&mut self, hits: Arc<std::sync::atomic::AtomicU64>) {
+        self.live_hits = Some(hits);
+        self.last_hit = None;
+    }
     pub fn set_sample_rate(&mut self, rate: u32) {
         unsafe {
             (self.api.rate)(self.synth, rate as f32);
@@ -164,6 +206,14 @@ impl SfizzEngine {
             }
         }
         self.params = params.clone();
+    }
+
+    pub fn retriggers_held_key(&self) -> bool {
+        self.params.retriggers_held_key()
+    }
+
+    pub fn ignores_key_release(&self) -> bool {
+        self.params.mode == PlayMode::OneShot
     }
 
     pub fn has_one_shot_tail(&self) -> bool {
@@ -226,7 +276,10 @@ impl SfizzEngine {
 
     pub fn cut(&mut self) {
         unsafe { (self.api.cut)(self.synth) };
+        self.last_hit = None;
         self.held.fill(false);
+        self.live_attacks = 0;
+        self.paired_releases = 0;
         self.mpe_note = None;
         self.mpe_cents = 0.0;
         self.mpe_ramp = None;
@@ -236,6 +289,18 @@ impl SfizzEngine {
     fn trigger_note_on(&mut self, note: u8, velocity: u8) {
         if note > 127 {
             return;
+        }
+        // A scheduled note may be seconds after Play. Only the actual mapped
+        // attack transfers ownership between audition and transport engines.
+        if velocity > 0
+            && self.params.choke
+            && let Some(hits) = &self.live_hits
+            && self.params.maps_note(note)
+        {
+            self.last_hit = Some(
+                hits.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+                    .wrapping_add(1),
+            );
         }
         self.held[note as usize] = true;
         unsafe {
@@ -249,6 +314,14 @@ impl SfizzEngine {
         self.mpe_cents = 0.0;
         self.mpe_ramp = None;
         self.apply_pitch_wheel();
+        if note <= 127 && self.params.chop.is_some() && !self.ignores_key_release() {
+            let bit = 1_u128 << note;
+            if self.paired_releases & bit != 0 {
+                self.paired_releases &= !bit;
+                unsafe { (self.api.off)(self.synth, 0, note as i32, 64) };
+            }
+            self.live_attacks |= bit;
+        }
         self.trigger_note_on(note, velocity);
     }
     pub fn note_off(&mut self, note: u8) {
@@ -259,6 +332,13 @@ impl SfizzEngine {
             return;
         }
         self.held[note as usize] = false;
+        let bit = 1_u128 << note;
+        if self.live_attacks & bit != 0 {
+            // Opening the audio device can batch a short live tap into one
+            // callback. Let the attack render before releasing this key.
+            self.paired_releases |= bit;
+            return;
+        }
         unsafe {
             (self.api.off)(
                 self.synth,
@@ -283,16 +363,27 @@ impl SfizzEngine {
     pub fn panic(&mut self) {
         self.midi(0xb0, 64, 0);
         self.midi(0xb0, 123, 0);
-        self.held.fill(false);
-        self.mpe_note = None;
-        self.mpe_cents = 0.0;
-        self.mpe_ramp = None;
         self.classic_bend_cents = 0.0;
-        self.apply_pitch_wheel();
+        // Panic and seeking are explicit resets, unlike a musical key release.
+        self.cut();
     }
     pub fn midi(&mut self, command: u8, a: u8, b: u8) {
         unsafe {
             match command & 0xf0 {
+                // These are the sampler's internal control buses. A physical
+                // CC (notably reverb send 91) must never rewrite the envelope.
+                0xb0 if matches!(a, 83 | 86..=96 | 101..=106) => {}
+                0xb0 if a == 120 => self.cut(),
+                0xb0 if a == 121 => {
+                    // Reset performance gestures explicitly. sfizz's global
+                    // controller reset would also zero tuning and output gain.
+                    for cc in [1, 64, 66, 67] {
+                        (self.api.cc)(self.synth, 0, cc, 0);
+                    }
+                    (self.api.pressure)(self.synth, 0, 0);
+                    self.classic_bend_cents = 0.;
+                    self.apply_pitch_wheel();
+                }
                 0xb0 => (self.api.cc)(self.synth, 0, a as i32, b as i32),
                 0xd0 => (self.api.pressure)(self.synth, 0, a as i32),
                 0xe0 => {
@@ -306,6 +397,31 @@ impl SfizzEngine {
     }
     pub fn render(&mut self, left: &mut [f32], right: &mut [f32]) {
         debug_assert_eq!(left.len(), right.len());
+        if let (Some(hits), Some(mine)) = (&self.live_hits, self.last_hit)
+            && hits.load(std::sync::atomic::Ordering::Relaxed) != mine
+        {
+            self.cut();
+        }
+        if left.is_empty() {
+            return;
+        }
+        self.live_attacks = 0;
+        let mut releases = std::mem::take(&mut self.paired_releases);
+        if releases != 0 {
+            let n = left.len().min(256);
+            self.render_samples(&mut left[..n], &mut right[..n]);
+            while releases != 0 {
+                let note = releases.trailing_zeros();
+                releases &= releases - 1;
+                unsafe { (self.api.off)(self.synth, 0, note as i32, 64) };
+            }
+            self.render_samples(&mut left[n..], &mut right[n..]);
+        } else {
+            self.render_samples(left, right);
+        }
+    }
+
+    fn render_samples(&mut self, left: &mut [f32], right: &mut [f32]) {
         if self.mpe_ramp.is_none() {
             for (l, r) in left.chunks_mut(512).zip(right.chunks_mut(512)) {
                 let mut channels = [l.as_mut_ptr(), r.as_mut_ptr()];
@@ -351,7 +467,10 @@ impl Drop for SfizzEngine {
 }
 
 #[cfg(test)]
-mod tests {
+mod modes;
+
+#[cfg(test)]
+pub(super) mod tests {
     use super::*;
     use elevate::devices::sampler::ROOT;
     use elevate::musical::{
@@ -362,7 +481,7 @@ mod tests {
     };
     use std::sync::atomic::{AtomicU64, Ordering};
 
-    fn sine_asset(hz: f32, seconds: f32) -> Arc<SampleAsset> {
+    pub(crate) fn sine_asset(hz: f32, seconds: f32) -> Arc<SampleAsset> {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let path = std::env::temp_dir().join(format!(
             "hay-sampler-mpe-test-{}-{}.wav",
@@ -441,7 +560,15 @@ mod tests {
         params.looped = true;
         params.set(ROOT, 60.0);
         params.set(LOOP_XFADE, 0.0);
-        let mut engine = SfizzEngine::prepare(SamplerSnapshot { asset, params }, 48_000).unwrap();
+        let mut engine = SfizzEngine::prepare(
+            SamplerSnapshot {
+                live_hits: None,
+                asset,
+                params,
+            },
+            48_000,
+        )
+        .unwrap();
         let base_event = ScheduledEvent {
             sample_offset: 0,
             note: NoteId(1),
@@ -487,6 +614,107 @@ mod tests {
         );
     }
     #[test]
+    fn chop_one_shot_retrigger_replaces_even_a_louder_tail() {
+        use elevate::devices::sampler::chop::Page;
+
+        let asset = sine_asset(320., 0.16);
+        let render_hit = |previous: Option<u8>, velocity, gate| {
+            let mut params = SamplerParams::new_chop();
+            let chop = params.chop.as_mut().unwrap();
+            chop.page = Page::Shot;
+            chop.gate = gate;
+            params.sync_chop();
+            let mut engine = SfizzEngine::prepare(
+                SamplerSnapshot {
+                    live_hits: None,
+                    asset: asset.clone(),
+                    params,
+                },
+                48000,
+            )
+            .unwrap();
+            let (mut l, mut r) = ([0.; 2400], [0.; 2400]);
+            if let Some(key) = previous {
+                engine.note_on(key, 127);
+            }
+            engine.render(&mut l[..480], &mut r[..480]);
+            if let Some(key) = previous.filter(|_| !gate) {
+                engine.note_off(key);
+            }
+            engine.render(&mut l[480..], &mut r[480..]);
+            if previous.is_some() {
+                assert!(
+                    l[1200..].iter().any(|v| v.abs() > 0.02),
+                    "missing first tail"
+                );
+            }
+            engine.note_on(60, velocity);
+            engine.render(&mut l, &mut r);
+            // Measure both channels after the short de-click transition.
+            [l, r].map(|s| s[1200..].iter().map(|v| v * v).sum::<f32>())
+        };
+        for (velocity, gate) in [(127, false), (40, false), (40, true)] {
+            let reference = render_hit(None, velocity, gate);
+            for key in [60, 61] {
+                let hit = render_hit(Some(key), velocity, gate);
+                for (actual, single) in hit.into_iter().zip(reference) {
+                    assert!(single > 0.001);
+                    assert!(
+                        (actual / single - 1.).abs() < 0.02,
+                        "key={key} velocity={velocity} gate={gate}: {actual} vs {single}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn choked_sampler_and_slice_replace_the_same_key_but_classic_can_layer() {
+        use elevate::devices::sampler::{ATTACK, HOLD};
+        let asset = sine_asset(320., 0.25);
+        let mut slice = SamplerParams::new_chop();
+        slice.chop.as_mut().unwrap().replace([]);
+        let mut sample = SamplerParams::default();
+        sample.set(ATTACK, 1.);
+        sample.set(HOLD, 0.);
+        sample.keytrack = false;
+        sample.filter = false;
+        sample.choke = true;
+        sample.play_full_sample();
+        let energy = |params: &SamplerParams, twice: bool| {
+            let mut eng = SfizzEngine::prepare(
+                SamplerSnapshot {
+                    live_hits: None,
+                    asset: asset.clone(),
+                    params: params.clone(),
+                },
+                48000,
+            )
+            .unwrap();
+            let (mut l, mut r) = ([0.; 2400], [0.; 2400]);
+            let key = params.slices().map_or(48, |c| c.first_key);
+            if twice {
+                eng.note_on(key, 127);
+            }
+            eng.render(&mut l, &mut r);
+            eng.note_on(key, 50);
+            eng.render(&mut l, &mut r);
+            let e = l[1200..].iter().map(|x| x * x).sum::<f32>();
+            assert!(e > 0.001);
+            eng.panic();
+            eng.render(&mut l, &mut r);
+            assert!(l[1200..].iter().all(|x| x.abs() < 1e-4));
+            e
+        };
+        for p in [&slice, &sample] {
+            assert!((energy(p, true) / energy(p, false) - 1.).abs() < 0.02);
+        }
+        sample.choke = false;
+        sample.mode = PlayMode::Classic;
+        assert!(energy(&sample, true) > 1.5 * energy(&sample, false));
+    }
+
+    #[test]
     fn chop_keys_respect_region_end_gate_and_trigger() {
         let asset = sine_asset(320., 0.16);
         let play = |note, gate| {
@@ -498,6 +726,7 @@ mod tests {
             params.sync_chop();
             let mut engine = SfizzEngine::prepare(
                 SamplerSnapshot {
+                    live_hits: None,
                     asset: asset.clone(),
                     params,
                 },
@@ -513,9 +742,10 @@ mod tests {
             left
         };
         let peak = |data: &[f32]| data.iter().fold(0f32, |v, x| v.max(x.abs()));
-        assert_eq!(peak(&play(47, false)), 0.);
-        assert_eq!(peak(&play(50, false)), 0.);
-        for key in [48, 49] {
+        let first = elevate::devices::sampler::chop::FIRST_KEY;
+        assert_eq!(peak(&play(first - 1, false)), 0.);
+        assert_eq!(peak(&play(first + 2, false)), 0.);
+        for key in [first, first + 1] {
             let hit = play(key, false);
             assert!(peak(&hit[1900..2700]) > 0.02, "missing hit on {key}");
             assert!(peak(&hit[4200..]) < 0.001, "slice bleeding");

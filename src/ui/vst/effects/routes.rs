@@ -335,9 +335,34 @@ impl DawApp {
             if let Some(message) = effect.editor.take_message() {
                 self.status_message = message;
             }
-            if effect.failed.load(std::sync::atomic::Ordering::Relaxed) {
-                self.status_message = format!("{}: VST3 processing failure", effect.name);
-            }
+        }
+        let issue = self
+            .vst_effects
+            .instances
+            .iter()
+            .find_map(|(id, fx)| fx.take_failure().then_some((*id, fx.name.as_str())))
+            .or_else(|| {
+                self.lua_components.instances.iter().find_map(|(id, fx)| {
+                    fx.take_failure()
+                        .then_some((*id, fx.descriptor().name.as_str()))
+                })
+            });
+        if let Some((id, name)) = issue {
+            let route = if self.master_chain.find(id).is_some() {
+                "Master".to_owned()
+            } else if let Some((n, t)) = self
+                .tracks
+                .iter()
+                .enumerate()
+                .find(|(_, t)| t.chain.find(id).is_some())
+            {
+                format!("{} · {}", n + 1, t.name)
+            } else {
+                "FX Rack".to_owned()
+            };
+            self.status_message = self
+                .tr_fmt("safety.device_failed", &[("route", &route), ("name", name)])
+                .to_string();
         }
     }
 }

@@ -44,6 +44,9 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: "5cdf8bf2a8971c17014c8573798d4b7e"
         run: python3 scripts/i18n-landing.py build --translate
 
+      - name: Verify stable downloads in every generated site
+        run: python3 scripts/test-downloads.py
+
       - name: Deploy landing to jap.sevenpitch.dev
         if: steps.check.outputs.ok == 'true'
         uses: cloudflare/wrangler-action@v3

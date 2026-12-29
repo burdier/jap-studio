@@ -1,4 +1,4 @@
-//! Render independent pairs of notes alongside the main audio thread.
+//! Render independent notes or pairs alongside the main audio thread.
 //! Each worker has two scratch buffers for an early checkpoint and the tail.
 //! A late result is only recycled, never mixed into a later block.
 use super::super::super::lfo_scope::Probe;
@@ -13,15 +13,16 @@ use std::{
     thread::{self, Thread},
 };
 
-const LIMIT: usize = 256;
+const LIMIT: usize = 512;
 const NOTES: usize = 2;
 const MAX_WORKERS: usize = 4;
 type Frame = [(f32, f32); NOTES];
 struct Job {
     start: usize,
     voices: Vec<Voice>,
+    width: usize,
     patch: LabPatch,
-    plan: QuadPlan,
+    plan: Option<QuadPlan>,
     manager: Member,
     controls: [f32; 5],
     len: usize,
@@ -33,10 +34,11 @@ struct Job {
 impl Job {
     fn run(&mut self, cancelled: &AtomicBool) {
         let [bend, wheel, slew, fade, touch] = self.controls;
+        let voices = &mut self.voices[..self.width];
         let mut render = Render::new(
             &self.patch,
-            Some(self.plan),
-            &self.voices,
+            self.plan,
+            voices,
             self.manager,
             bend,
             wheel,
@@ -50,36 +52,54 @@ impl Job {
             }
             let row = &mut self.out[i];
             *row = [(0., 0.); NOTES];
-            for (j, pair) in self.voices.chunks_exact_mut(2).enumerate() {
-                let [a, b] = pair else { continue };
-                let xy = render.duo(&self.plan, a, b);
-                render.mix(2 * j, a, xy[0], &mut row[2 * j]);
-                render.mix(2 * j + 1, b, xy[1], &mut row[2 * j + 1]);
+            if let Some(plan) = &self.plan
+                && voices.len() == NOTES
+                && matches!(self.patch.unison, 2 | 3)
+                && voices
+                    .iter()
+                    .all(|v| v.active && ready(v, self.patch.unison))
+            {
+                let (a, b) = voices.split_at_mut(1);
+                let xy = if self.patch.unison == 2 {
+                    render.duo(plan, &mut a[0], &mut b[0])
+                } else {
+                    render.pair(plan, &mut a[0], &mut b[0])
+                };
+                render.mix(0, &mut a[0], xy[0], &mut row[0]);
+                render.mix(1, &mut b[0], xy[1], &mut row[1]);
+            } else {
+                for (j, v) in voices.iter_mut().enumerate() {
+                    if v.active {
+                        render.one(j, v, &mut row[j]);
+                    }
+                }
             }
             if let Some(k) = self.tap {
-                self.trace[i] = self.voices[k].circuit.units[0].probe_lfo();
+                self.trace[i] = voices[k].circuit.units[0]
+                    .probe_lfo()
+                    .filter(|_| voices[k].active);
             }
         }
     }
 }
 
-// Only the state advanced by Render::duo returns to the audio thread.
-fn history(to: &mut Voice, from: &Voice) {
-    to.circuit.units[..2].copy_from_slice(&from.circuit.units[..2]);
+// Preserve each detuned circuit and the exact instant a release finishes.
+fn history(to: &mut Voice, from: &Voice, n: usize) {
+    to.circuit.units[..n].copy_from_slice(&from.circuit.units[..n]);
+    to.active = from.active;
+    to.stage = from.stage;
+    to.env = from.env;
     to.circuit.pan = from.circuit.pan;
+    to.circuit.levels = from.circuit.levels;
     to.mpe_ramp = from.mpe_ramp;
     to.mpe_cents = from.mpe_cents;
 }
 
-fn snapshot(to: &mut Voice, v: &Voice) {
-    history(to, v);
-    to.circuit.levels = v.circuit.levels;
+fn snapshot(to: &mut Voice, v: &Voice, n: usize) {
+    history(to, v, n);
     to.channel = v.channel;
     to.note_id = v.note_id;
-    to.active = true;
-    to.stage = v.stage;
     to.velocity = v.velocity;
-    to.env = v.env;
     to.pan = v.pan;
     to.mpe_pressure = v.mpe_pressure;
     to.mpe_slide = v.mpe_slide;
@@ -99,6 +119,7 @@ struct Worker {
     stop: Arc<AtomicBool>,
     cancelled: Arc<AtomicBool>,
     ids: [usize; NOTES],
+    width: usize,
 }
 
 impl Drop for Worker {
@@ -109,7 +130,7 @@ impl Drop for Worker {
 }
 
 impl Worker {
-    fn new() -> Option<Self> {
+    fn new<G: 'static>(enter: fn() -> G) -> Option<Self> {
         let (tx, mut incoming) = RingBuffer::<[Box<Job>; 2]>::new(1);
         let (mut done, rx) = RingBuffer::new(2);
         let stop = Arc::new(AtomicBool::new(false));
@@ -119,9 +140,10 @@ impl Worker {
         let spare = std::array::from_fn(|_| {
             Some(Box::new(Job {
                 start: 0,
+                width: NOTES,
                 voices: (0..NOTES).map(|_| Voice::new(1)).collect(),
                 patch: LabPatch::default(),
-                plan: QuadPlan::default(),
+                plan: None,
                 manager: Member::default(),
                 controls: [0.; 5],
                 len: 0,
@@ -133,22 +155,31 @@ impl Worker {
         let handle = thread::Builder::new()
             .name("lab-chord".into())
             .spawn(move || {
+                let _guard = enter();
                 while !quit.load(Ordering::Acquire) {
                     if let Ok([mut job, mut tail]) = incoming.pop() {
                         // Publish an intermediate state so that a slow core need
                         // not finish the entire slice to contribute useful work.
                         let len = job.len;
-                        job.len = len * 3 / 4;
+                        // An independent four-copy key can be resumed at any
+                        // frame. Publish its first half before a busy core
+                        // risks losing the whole slice to callback fallback.
+                        job.len = if job.patch.unison == COPIES {
+                            len / 2
+                        } else {
+                            len * 3 / 4
+                        };
                         job.run(&cancel);
                         tail.start = job.len;
+                        tail.width = job.width;
                         tail.len = len;
                         tail.patch = job.patch;
                         tail.plan = job.plan;
                         tail.controls = job.controls;
                         tail.manager = job.manager;
                         tail.tap = job.tap;
-                        for (to, v) in tail.voices.iter_mut().zip(&job.voices) {
-                            snapshot(to, v);
+                        for (to, v) in tail.voices.iter_mut().zip(&job.voices[..job.width]) {
+                            snapshot(to, v, job.patch.unison);
                         }
                         if done.push(job).is_err() {
                             break;
@@ -172,15 +203,16 @@ impl Worker {
             stop,
             cancelled,
             ids: [0; NOTES],
+            width: NOTES,
         })
     }
 
     fn submit(
         &mut self,
         render: &Render<'_>,
-        plan: QuadPlan,
+        plan: Option<QuadPlan>,
         voices: &[Voice],
-        ids: [usize; NOTES],
+        ids: &[usize],
         len: usize,
         tap: Option<usize>,
     ) -> bool {
@@ -194,10 +226,13 @@ impl Worker {
             return false;
         };
         job.start = 0;
-        self.ids = ids;
-        for (to, k) in job.voices.iter_mut().zip(ids) {
+        debug_assert!((1..=NOTES).contains(&ids.len()));
+        self.width = ids.len();
+        self.ids[..self.width].copy_from_slice(ids);
+        job.width = self.width;
+        for (to, &k) in job.voices.iter_mut().zip(ids) {
             let v = &voices[k];
-            snapshot(to, v);
+            snapshot(to, v, render.patch.unison);
         }
         job.len = len;
         job.plan = plan;
@@ -230,7 +265,7 @@ impl Worker {
         tap: Option<usize>,
         probe: &mut Probe,
     ) {
-        let ids = self.ids;
+        let ids = &self.ids[..self.width];
         let trailing = tap.is_some_and(|k| ids.contains(&k));
         // At most two polls. The head and tail are published in that order.
         // A miss is recovered immediately from the latest complete state.
@@ -244,7 +279,7 @@ impl Worker {
                 .take(job.len)
                 .skip(job.start)
             {
-                for (x, y) in job.out[i] {
+                for &(x, y) in &job.out[i][..self.width] {
                     *l += x;
                     *r += y;
                 }
@@ -256,17 +291,21 @@ impl Worker {
             *spare = Some(job);
         }
         if let Some(job) = self.spare[1].as_ref().or(self.spare[0].as_ref()) {
-            for (from, k) in job.voices.iter().zip(ids) {
-                history(&mut voices[k], from);
+            for (from, &k) in job.voices.iter().zip(ids) {
+                history(&mut voices[k], from, job.patch.unison);
             }
         }
         if completed < left.len().min(right.len()) {
             self.cancelled.store(true, Ordering::Relaxed);
-            render.active = ids.iter().fold(0u32, |mask, &k| mask | (1 << k));
+            render.active = ids
+                .iter()
+                .filter(|&&k| voices[k].active)
+                .fold(0u32, |mask, &k| mask | (1 << k));
             for (l, r) in left.iter_mut().zip(right).skip(completed) {
                 (*l, *r) = render.accumulate(voices, (*l, *r));
                 if trailing
                     && let Some(i) = tap
+                    && voices[i].active
                     && let Some(x) = voices[i].circuit.units[0].probe_lfo()
                 {
                     probe.push(x);
@@ -292,14 +331,14 @@ impl Helper {
         }
     }
 
-    pub(in crate::audio::synth) fn new() -> Option<Self> {
+    pub(in crate::audio::synth) fn new<G: 'static>(enter: fn() -> G) -> Option<Self> {
         let cpus = thread::available_parallelism().ok()?.get();
         let n = (cpus / 2).saturating_sub(1).min(MAX_WORKERS);
         if n == 0 {
             return None;
         }
         let slot = WorkerSlot::claim(&POOLS)?;
-        let pool: Vec<_> = (0..n).map_while(|_| Worker::new()).collect();
+        let pool: Vec<_> = (0..n).map_while(|_| Worker::new(enter)).collect();
         (!pool.is_empty()).then_some(Self { pool, _slot: slot })
     }
 
@@ -315,47 +354,56 @@ impl Helper {
     ) -> bool {
         let count = render.active.count_ones();
         let len = left.len().min(right.len());
-        if count < 6
-            || !count.is_multiple_of(2)
-            || render.patch.unison != 2
-            || !(64..=LIMIT).contains(&len)
-        {
+        let independent = render.patch.unison == COPIES;
+        let min_keys = if independent { 4 } else { 6 };
+        if count < min_keys || !(64..=LIMIT).contains(&len) {
             return false;
         }
-        let Some(plan) = render.plan else {
-            return false;
-        };
-        // A retiring note would change subsequent SIMD pairs. In that case
-        // keep the original per-sample walk for the entire block.
-        if voices.iter().filter(|v| v.active).any(|v| {
-            v.stage == EnvStage::StealFade
-                || v.env <= 0.
-                || !ready(v, 2)
-                || v.circuit.units[..2]
-                    .iter()
-                    .any(|u| !u.stable_block(v.stage == EnvStage::Release, render.patch, len))
-        }) {
-            return false;
-        }
-        // Keep at least two pairs on the audio thread while helpers work.
-        let mut prefix = render.active;
-        let mut started = 0;
-        for worker in &mut self.pool {
-            if prefix.count_ones() <= 4 {
-                break;
+        let plan = render.plan;
+        // In four-copy mode each key is self-contained. It may end mid-job,
+        // even while the other key holds its envelope or changes pitch.
+        if render.patch.unison != COPIES {
+            let n = render.patch.unison;
+            if !matches!(n, 2 | 3) || plan.is_none() {
+                return false;
             }
+            // For paired notes, a retiring key would regroup subsequent lanes.
+            if voices.iter().filter(|v| v.active).any(|v| {
+                v.stage == EnvStage::StealFade
+                    || v.env <= 0.
+                    || !ready(v, n)
+                    || v.circuit.units[..n]
+                        .iter()
+                        .any(|u| !u.stable_block(v.stage == EnvStage::Release, render.patch, len))
+            }) {
+                return false;
+            }
+        }
+        // Peel keys from the end without changing the order of the mix.
+        // Keep three local keys to cover the wake-up of a two-key helper.
+        // Only four-copy patches can send an isolated key: shorter unisons
+        // must retain their paired SIMD grouping.
+        let mut prefix = render.active;
+        // An outstanding tail only disqualifies its owner. Keep trying the
+        // same pair on other ready helpers, then mix in reverse dispatch order.
+        let mut started = 0u8;
+        for (slot, worker) in self.pool.iter_mut().enumerate() {
+            let width = match prefix.count_ones() {
+                5.. => NOTES,
+                4 if independent => 1,
+                _ => break,
+            };
             let mut next = prefix;
             let mut ids = [0usize; NOTES];
-            for id in ids.iter_mut().rev() {
+            for id in ids[..width].iter_mut().rev() {
                 let index = 31 - next.leading_zeros();
                 next &= !(1 << index);
                 *id = index as usize;
             }
-            if !worker.submit(render, plan, voices, ids, len, tap) {
-                break;
+            if worker.submit(render, plan, voices, &ids[..width], len, tap) {
+                prefix = next;
+                started |= 1 << slot;
             }
-            prefix = next;
-            started += 1;
         }
         if started == 0 {
             return false;
@@ -366,14 +414,17 @@ impl Helper {
             (*l, *r) = render.sample(voices);
             if !trailing
                 && let Some(i) = tap
+                && voices[i].active
                 && let Some(x) = voices[i].circuit.units[0].probe_lfo()
             {
                 probe.push(x);
             }
         }
         // Consume in note order, including fallback on an unavailable worker.
-        for worker in self.pool[..started].iter_mut().rev() {
-            worker.mix(render, voices, left, right, tap, probe);
+        for (slot, worker) in self.pool.iter_mut().enumerate().rev() {
+            if started & (1 << slot) != 0 {
+                worker.mix(render, voices, left, right, tap, probe);
+            }
         }
         true
     }
@@ -386,20 +437,157 @@ mod tests {
     use crate::devices::lab440 as lab;
 
     fn chord() -> NativeSynthEngine {
+        chord_with(12, 2)
+    }
+
+    fn chord_with(keys: u8, copies: u8) -> NativeSynthEngine {
         let mut p = lab::preset(0);
         p.set_param(lab::MPE, 1.);
-        p.set_param(lab::UNISON, 1. / 3.);
+        p.set_param(lab::UNISON, f32::from(copies - 1) / 3.);
         let mut graph = super::super::tests::wired();
         graph.disconnect(lab::graph::Node::Vco3, lab::graph::Input::Mix);
         lab::matrix::store_graph(&mut p.lab, graph);
         let mut engine = NativeSynthEngine::new(p, 48000);
-        for i in 1..=12u8 {
+        for i in 1..=keys {
             engine.midi(0x90 | i, 29 + 5 * i, 60 + 5 * i);
             engine.midi(0xe0 | i, 7 * i, 60 + i);
             engine.midi(0xb0 | i, 74, 8 * i);
             engine.midi(0xd0 | i, 10 * i, 0);
         }
         engine
+    }
+
+    #[test]
+    fn small_four_copy_chords_preserve_voice_order_and_probe() {
+        static TEST_POOL: AtomicUsize = AtomicUsize::new(0);
+        for keys in 4..=6 {
+            let mut live = chord_with(keys, 4);
+            let mut serial = chord_with(keys, 4);
+            serial.overlap = None;
+            live.overlap = Some(Helper {
+                pool: vec![Worker::new(|| ()).unwrap(), Worker::new(|| ()).unwrap()],
+                _slot: WorkerSlot::claim(&TEST_POOL).unwrap(),
+            });
+            for (block, len) in [255, 128, 512, 96, 256, 17].into_iter().enumerate() {
+                for engine in [&mut live, &mut serial] {
+                    match block {
+                        1 => engine.midi(0xe0 | keys, 11, 69),
+                        2 => engine.midi(0x80 | keys, 29 + 5 * keys, 0),
+                        3 => engine.midi(0x97, 71, 100),
+                        _ => {}
+                    }
+                }
+                let (mut l, mut r, mut x, mut y) = ([0.; 512], [0.; 512], [0.; 512], [0.; 512]);
+                live.render(&mut l[..len], &mut r[..len]);
+                serial.render(&mut x[..len], &mut y[..len]);
+                assert_eq!(l.map(f32::to_bits), x.map(f32::to_bits));
+                assert_eq!(r.map(f32::to_bits), y.map(f32::to_bits));
+                assert_eq!(live.lfo_trace().read(1.), serial.lfo_trace().read(1.));
+                if block == 0 {
+                    let pool = &live.overlap.as_ref().unwrap().pool;
+                    match keys {
+                        4 => assert_eq!(&pool[0].ids[..pool[0].width], &[3]),
+                        5 => assert_eq!(&pool[0].ids[..pool[0].width], &[3, 4]),
+                        _ => {
+                            assert_eq!(&pool[0].ids[..pool[0].width], &[4, 5]);
+                            assert_eq!(&pool[1].ids[..pool[1].width], &[3]);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_busy_first_worker_does_not_disable_other_workers_or_change_the_mix() {
+        // Nine keys with three copies used to bypass all helpers entirely.
+        let mut live = chord_with(9, 3);
+        let mut serial = chord_with(9, 3);
+        serial.overlap = None;
+        // Keep the first worker's buffers out of circulation. This simulates
+        // a late OS wake without sleeping or relying on a particular core count.
+        static TEST_POOL: AtomicUsize = AtomicUsize::new(0);
+        let mut workers = vec![Worker::new(|| ()).unwrap(), Worker::new(|| ()).unwrap()];
+        let buffers = std::mem::take(&mut workers[0].spare);
+        live.overlap = Some(Helper {
+            pool: workers,
+            _slot: WorkerSlot::claim(&TEST_POOL).unwrap(),
+        });
+        for block in 0..4 {
+            let mut l = [0.; 128];
+            let mut r = l;
+            let mut x = l;
+            let mut y = l;
+            live.render(&mut l, &mut r);
+            serial.render(&mut x, &mut y);
+            assert_eq!(l.map(f32::to_bits), x.map(f32::to_bits));
+            assert_eq!(r.map(f32::to_bits), y.map(f32::to_bits));
+            if block == 0 {
+                let pool = &live.overlap.as_ref().unwrap().pool;
+                assert_eq!(pool[1].ids, [7, 8]);
+                assert!(pool[0].spare.iter().all(Option::is_none));
+            }
+        }
+        live.overlap.as_mut().unwrap().pool[0].spare = buffers;
+    }
+
+    #[test]
+    fn live_bank_change_with_held_notes_matches_serial_even_when_copies_fade() {
+        let mut a = NativeSynthEngine::new_live(lab::preset(lab::MEDIANOCHE), 48000);
+        let mut b = a.shadow();
+        let mut patch = lab::preset(0);
+        let mut graph = super::super::tests::wired();
+        graph
+            .connect(lab::graph::Node::Lfo, lab::graph::Input::Resonance, 0.17)
+            .unwrap();
+        lab::matrix::store_graph(&mut patch.lab, graph);
+        patch.set_param(lab::UNISON, 1.);
+        for step in 0..40 {
+            let len = [128, 256, 96, 512, 17, 255][step % 6];
+            let mut pair = [[0.; 512]; 4];
+            for (i, engine) in [&mut a, &mut b].into_iter().enumerate() {
+                match step {
+                    0 => {
+                        for note in 52..63 {
+                            engine.midi(0x90, note, 88);
+                        }
+                    }
+                    2 => {
+                        for (id, val) in patch.all_param_pairs() {
+                            engine.control_param(id, val);
+                        }
+                    }
+                    7 => engine.midi(0xe0, 65, 72),
+                    11 => engine.control_param(lab::UNISON, 0.),
+                    13 => engine.control_param(lab::UNISON, 1.),
+                    17 => {
+                        for note in 54..63 {
+                            engine.midi(0x80, note, 0);
+                        }
+                    }
+                    20 => {
+                        for note in 63..82 {
+                            engine.midi(0x90, note, 98);
+                        }
+                    }
+                    24 => engine.midi(0xb0, 123, 0),
+                    _ => {}
+                }
+                let (l, r) = pair.split_at_mut(2);
+                engine.render(&mut l[i][..len], &mut r[i][..len]);
+            }
+            assert_eq!(
+                pair[0].map(f32::to_bits),
+                pair[1].map(f32::to_bits),
+                "left {step}"
+            );
+            assert_eq!(
+                pair[2].map(f32::to_bits),
+                pair[3].map(f32::to_bits),
+                "right {step}"
+            );
+            assert_eq!(a.lfo_trace().read(1.), b.lfo_trace().read(1.));
+        }
     }
 
     #[test]
@@ -483,7 +671,7 @@ mod tests {
         let (mut return_to_main, rx) = RingBuffer::new(2);
         helper.tx = tx;
         helper.rx = rx;
-        assert!(helper.submit(&split, plan, &a.voices, [10, 11], 256, Some(11)));
+        assert!(helper.submit(&split, Some(plan), &a.voices, &[10, 11], 256, Some(11)));
         let [mut head, _tail] = delayed.pop().unwrap();
         head.len = 192;
         head.run(&AtomicBool::new(false));

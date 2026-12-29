@@ -1,14 +1,16 @@
 //! Frame-based pattern execution, shared by live voices and offline export.
 use super::SynthBackend;
 use elevate::musical::{
-    scheduler::{EventKind, PreparedPattern},
+    scheduler::{EventKind, PreparedPattern, ScheduledEvent},
     time::FrameWindow,
 };
+
 pub(super) fn render_plan_segment(
     synthesizer: &mut SynthBackend,
     plan: &PreparedPattern,
     position: &mut u64,
     channel: u8,
+    protected: u128,
     cycle: u64,
     left: &mut [f32],
     right: &mut [f32],
@@ -23,7 +25,11 @@ pub(super) fn render_plan_segment(
         return true;
     };
     let mut cursor = 0;
-    for event in plan.events_in(window) {
+    let available = |event: &ScheduledEvent| {
+        matches!(event.kind, EventKind::Control { .. })
+            || protected & (1u128 << (event.pitch & 127)) == 0
+    };
+    for event in plan.events_in(window).filter(available) {
         let offset = (event.sample_offset as usize).min(planned);
         if offset > cursor {
             synthesizer.render(&mut left[cursor..offset], &mut right[cursor..offset]);
@@ -40,13 +46,22 @@ pub(super) fn render_plan_segment(
         if let Ok(end) = FrameWindow::new(plan.length_frames(), 1) {
             for event in plan
                 .events_in(end)
+                .filter(available)
                 .filter(|event| matches!(event.kind, EventKind::NoteOff))
             {
                 synthesizer.scheduled(channel, event, cycle, 1 << channel);
             }
         }
-        synthesizer.midi(0xb0 | channel, 64, 0);
-        synthesizer.note_off_all();
+        if let SynthBackend::Coopiano(piano) = synthesizer {
+            piano.release_clip_pedals();
+        } else {
+            synthesizer.midi(0xb0 | channel, 64, 0);
+        }
+        // The plan's own NoteOffs have all run, including the right edge.
+        // A channel-wide release here would also damp a performer's chord.
+        if protected == 0 {
+            synthesizer.note_off_all();
+        }
         if planned < total {
             synthesizer.render(&mut left[planned..], &mut right[planned..]);
         }
@@ -63,12 +78,22 @@ pub(super) fn render_plan_block(
     position: &mut u64,
     looped: bool,
     channel: u8,
+    protected: u128,
     cycle: &mut u64,
     left: &mut [f32],
     right: &mut [f32],
 ) -> bool {
     if !looped || plan.length_frames() == 0 {
-        return render_plan_segment(synthesizer, plan, position, channel, *cycle, left, right);
+        return render_plan_segment(
+            synthesizer,
+            plan,
+            position,
+            channel,
+            protected,
+            *cycle,
+            left,
+            right,
+        );
     }
     let mut written = 0;
     while written < left.len() {
@@ -80,6 +105,7 @@ pub(super) fn render_plan_block(
             plan,
             position,
             channel,
+            protected,
             *cycle,
             &mut left[written..end],
             &mut right[written..end],

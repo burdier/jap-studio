@@ -5,7 +5,7 @@ use crate::{
     audio::sampler::SfizzEngine,
     instruments::sampler::{SampleAsset, Sampler},
 };
-use elevate::devices::sampler::{PARAMS, PlayMode, SamplerParams, TUNE, live_control};
+use elevate::devices::sampler::{PARAMS, SamplerParams, live_control};
 use std::{
     path::{Path, PathBuf},
     sync::Arc,
@@ -39,17 +39,8 @@ impl Load {
     }
 }
 
-// The SFZ for a one-shot slice bakes playback speed into the fade timing.
 fn live_edit(current: &SamplerParams, next: &SamplerParams) -> bool {
-    let mut adjusted = current.clone();
-    for i in 0..PARAMS.len() {
-        if live_control(next, i).is_some()
-            && !(i == TUNE && next.chop.is_some() && next.mode == PlayMode::OneShot)
-        {
-            adjusted.set(i, next.get(i));
-        }
-    }
-    adjusted == *next
+    current.region_config() == next.region_config()
 }
 
 fn source_path(source: &str, project: Option<&Path>) -> PathBuf {
@@ -124,6 +115,16 @@ impl DawApp {
             } else {
                 continue;
             };
+            if state.source.is_empty() {
+                sampler.stop();
+                sampler.asset = None;
+                if state.id == self.active_sampler_id {
+                    self.sampler_ui.wave_zoom = None;
+                    self.sampler_ui.wave_hover = None;
+                    self.sampler_ui.drums.clear();
+                }
+                continue;
+            }
             if let Some(player) = &self.player
                 && player.has_instrument(state.id)
             {
@@ -158,7 +159,7 @@ impl DawApp {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use elevate::devices::sampler::{ATTACK, GAIN, PAN};
+    use elevate::devices::sampler::{ATTACK, FADE_IN, FADE_OUT, GAIN, PAN, TUNE};
 
     #[test]
     fn control_edits_reuse_the_engine_but_new_slice_maps_do_not() {
@@ -166,10 +167,11 @@ mod tests {
         let mut next = old.clone();
         next.set(PAN, -30.);
         next.set(GAIN, -4.);
+        next.set(ATTACK, 3.);
         assert!(live_edit(&old, &next));
         next.chop.as_mut().unwrap().replace([8., 56.]);
         assert!(!live_edit(&old, &next));
-        for i in [ATTACK, TUNE] {
+        for i in [FADE_IN, FADE_OUT, TUNE] {
             let mut next = old.clone();
             next.set(i, 3.);
             assert!(!live_edit(&old, &next));

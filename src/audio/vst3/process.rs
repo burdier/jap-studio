@@ -143,10 +143,17 @@ impl VstEngine {
             });
             self.buffers.input(block);
             self.buffers.sidechain_input(sc_slice, block.len());
-            self.buffers.patch_inputs(None, block.len());
+            if !self.buffers.patch_inputs(None, block.len())
+                || !self.buffers.inputs_valid(block.len())
+            {
+                self.failed = true;
+                frames.fill([0.; 2]);
+                return;
+            }
             self.render_effect_slice(block, time.map(|time| time.offset(offset)), params, None);
             if self.failed {
-                block.fill([0.0; 2]);
+                frames.fill([0.0; 2]);
+                return;
             }
         }
     }
@@ -159,13 +166,21 @@ impl VstEngine {
         sidechain: Option<&[[f32; 2]]>,
         aux: &mut super::Aux,
     ) {
-        if self.failed || block.len() > 512 {
+        aux.silence();
+        if self.failed || block.is_empty() || block.len() > 512 {
+            self.failed |= block.len() > 512;
             block.fill([0.; 2]);
             return;
         }
         self.buffers.input(block);
         self.buffers.sidechain_input(sidechain, block.len());
-        self.buffers.patch_inputs(Some(aux), block.len());
+        if !self.buffers.patch_inputs(Some(aux), block.len())
+            || !self.buffers.inputs_valid(block.len())
+        {
+            self.failed = true;
+            block.fill([0.; 2]);
+            return;
+        }
         self.render_effect_slice(block, time, params, Some(aux));
     }
     fn render_effect_slice(
@@ -219,21 +234,23 @@ impl VstEngine {
             outputEvents: ptr::null_mut(),
             processContext: &mut context,
         };
-        if unsafe { self.processor.as_ref().unwrap().process(&mut data) } != kResultOk {
+        if unsafe { self.processor.as_ref().unwrap().process(&mut data) } != kResultOk
+            || !self.buffers.process_layout_intact(&data, len)
+        {
             self.failed = true;
             block.fill([0.0; 2]);
         } else {
-            if let Some(seq) = last_edit {
-                self.applied_edit
-                    .store(seq, std::sync::atomic::Ordering::Release);
-            }
-            self.feedback.send_latest(&mut self.to_controller);
-            if let Some(aux) = aux {
-                self.buffers.patch_outputs(aux, len);
-            }
-            if !self.buffers.copy_output_interleaved(block) {
+            if !self.buffers.copy_output_interleaved(block)
+                || aux.is_some_and(|pins| !self.buffers.patch_outputs(pins, len))
+            {
                 self.failed = true;
                 block.fill([0.0; 2]);
+            } else {
+                if let Some(seq) = last_edit {
+                    self.applied_edit
+                        .store(seq, std::sync::atomic::Ordering::Release);
+                }
+                self.feedback.send_latest(&mut self.to_controller);
             }
         }
         self.feedback.clear();
@@ -260,10 +277,8 @@ impl VstEngine {
         time: Option<TransportContext>,
         params: &[(u32, f64)],
     ) {
-        if left.is_empty() {
-            return;
-        }
         if self.failed || left.len() != right.len() || left.len() > 512 {
+            self.failed = true;
             left.fill(0.);
             right.fill(0.);
             return;
@@ -281,8 +296,8 @@ impl VstEngine {
             );
             start = end;
             if self.failed {
-                left[start..].fill(0.);
-                right[start..].fill(0.);
+                left.fill(0.);
+                right.fill(0.);
                 return;
             }
         }
@@ -339,22 +354,20 @@ impl VstEngine {
             outputEvents: ptr::null_mut(),
             processContext: &mut context,
         };
-        if unsafe { self.processor.as_ref().unwrap().process(&mut data) } != kResultOk {
+        if unsafe { self.processor.as_ref().unwrap().process(&mut data) } != kResultOk
+            || !self.buffers.process_layout_intact(&data, left.len())
+        {
             self.failed = true;
             left.fill(0.);
             right.fill(0.);
         } else {
-            if let Some(seq) = last_edit {
-                self.applied_edit
-                    .store(seq, std::sync::atomic::Ordering::Release);
-            }
-            self.feedback.send_latest(&mut self.to_controller);
-            self.buffers.copy_output(left, right);
-            if left
-                .iter()
-                .chain(right.iter())
-                .any(|sample| !sample.is_finite())
-            {
+            if self.buffers.copy_output(left, right) {
+                if let Some(seq) = last_edit {
+                    self.applied_edit
+                        .store(seq, std::sync::atomic::Ordering::Release);
+                }
+                self.feedback.send_latest(&mut self.to_controller);
+            } else {
                 self.failed = true;
                 left.fill(0.);
                 right.fill(0.);

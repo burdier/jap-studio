@@ -1,6 +1,6 @@
 # Jap Studio — Full Feature Tour
 
-**Settings → Updates.** Jap checks for stable versions at startup. Choose Later to wait until the next launch or uncheck the startup option to disable automatic checks. Check now works independently. View downloads opens the GitHub release in the browser. Save your work and quit Jap before installing a new version.
+**Settings → Updates.** Jap checks for stable versions that include a package for your system at startup. Choose Later to wait until the next launch or uncheck the startup option to disable automatic checks. Check now works independently. View downloads opens the GitHub release in the browser. Save your work and quit Jap before installing a new version.
 
 Detailed catalog of everything Jap Studio includes today, plus the Elevate architecture reference.
 For the project intent and quick start, see the [README](../README.md); for the visual experience,
@@ -18,6 +18,16 @@ visit [jap.sevenpitch.dev](https://jap.sevenpitch.dev).
   based on `Accept-Language` or the language picker's `jap_lang` cookie; bots always see `/`.
 - **Release video:** [`landing/video.html`](../landing/video.html) (animated scenes using the landing artwork);
   `python3 scripts/render_video.py` exports it to `dist/video/jap-studio-release.mp4` (headless Chrome + `ffmpeg`).
+
+## What's new in 0.15
+
+- **Choppin.** Start with **Piano air** in an empty arrangement. Wait for **Choppin · ready**, then play from your controller or a MIDI clip through Hay Filter and Hay Reverb. Grand has a new response across the keyboard. The Original preset remains available. Try sustain (CC64), sostenuto (CC66) and una corda (CC67).
+- **[Hay Chop](SAMPLER.md#play-a-loop-with-hay-chop).** Use **1-Shot → Trigger** for a hit that rings after release. A new trigger cuts the previous hit. Choose Gate to end it when you lift your finger.
+- **Harmony.** [108 progressions](LUA.md#harmonic-journeys) can write editable MIDI into the current clip or run as a virtual effect. Lab 440 adds a searchable bank with filters and favorites.
+- **FX Rack.** Use the page numbers or arrows below a long chain to move between groups of devices. Folding or expanding an effect updates the page boundaries.
+- **Mixing.** Try Lab Drive's Warm circuit, inspect Hay Comp's four-second gain history and match loudness with Auto LUFS. [Hay effect revisions](HAY_FX_V3.md) explain how older projects keep their sound.
+- **Monitoring.** Jap can mute a faulty output and wait for manual rearming. Turn down your monitors and identify the fault before rearming. This safeguard cannot control the volume on an interface.
+- **Language.** Choose Simplified Chinese (简体中文) in Settings → Appearance.
 
 ## Start a session
 
