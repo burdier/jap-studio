@@ -12,6 +12,8 @@
 
 **Shared editing.** See `src/collaboration/live/transport.rs` for authentication, reconnection and replay, `src/ui/project/live.rs` for local changes and conflict recovery, its `apply.rs` and `assets.rs` for publication and media, and `src/musical/edit_ids.rs` for peer ID allocation. Exercise the two Iroh endpoints with `reconnect_two_editors_during_transfers` in `src/ui/project/tests/reconnect.rs`.
 
+**Download links.** Use `https://dl.sevenpitch.dev/latest/<filename>` for the four public packages named in `scripts/publish-downloads.py`. Preserve release-specific URLs for checksum verification and reproducible installs. Publish numeric stable tags through the release workflow. It archives packages and updates each alias only when that tag is newest for the corresponding file. A Linux hotfix leaves the Windows and Mac links intact. Run `python3 scripts/test-downloads.py` before changing this policy. Check links in the README, both manuals, landing page buttons and structured data together.
+
 **Update notifications.** Release discovery and the user-triggered download live in `src/ui/updates.rs`. Check `src/ui/updates/portable.rs` for Linux layout, digest, staging and atomic directory exchange, `src/ui/project/mod.rs` for restart guards, and `src/ui/views/settings_updates.rs` for the banner and Settings → Updates. Release builds embed `JAP_RELEASE_VERSION`. Keep `VERSION` in sync for local builds. Test in a disposable portable tree with a lower build version and verify the public package, launcher alias, prior tree, and dirty/playing session blocks.
 
 **Audio interface list.** The device selectors remain in Audio settings. Only `:list device` and `:audio.devices` request the detailed inventory. Clear the request on close or category change.

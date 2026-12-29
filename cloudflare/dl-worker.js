@@ -5,6 +5,7 @@ const PACKAGE_EXTS = [
   { ext: ".flatpak", platform: "linux", mime: "application/vnd.flatpak" },
   { ext: ".tar.xz", platform: "linux", mime: "application/x-xz" },
   { ext: ".appimage", platform: "linux", mime: "application/octet-stream" },
+  { ext: "japstudio-macos-applesilicon.zip", platform: "macos", mime: "application/zip" },
   { ext: ".zip", platform: "windows", mime: "application/zip" },
   { ext: ".exe", platform: "windows", mime: "application/vnd.microsoft.portable-executable" },
   { ext: ".msi", platform: "windows", mime: "application/x-msi" },
@@ -68,7 +69,7 @@ function parseRangeHeader(header, size) {
 
 function cacheControlFor(key) {
   return key.startsWith("latest/")
-    ? "public, max-age=300, must-revalidate"
+    ? "public, max-age=0, must-revalidate"
     : "public, max-age=86400";
 }
 
