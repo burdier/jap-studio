@@ -1,4 +1,5 @@
 mod articulation;
+mod character;
 
 use super::super::NativeSynthEngine;
 use crate::devices::synth::{SynthEngineKind, choir, param};

@@ -232,6 +232,8 @@ impl DawApp {
                     param::FILTER_RES,
                     param::NOISE_LEVEL,
                     choir::NASAL,
+                    choir::FIRST_VOICE,
+                    choir::CHARACTER,
                 ],
             ),
             (

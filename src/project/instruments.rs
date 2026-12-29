@@ -707,6 +707,8 @@ fn choir_project_restores_vowel_ensemble_and_room() {
     params.set_param(param::OSC_A_LEVEL, 1.);
     params.set_param(choir::PROPAGATION, 0.35);
     params.set_param(choir::NASAL, 0.27);
+    params.set_param(choir::FIRST_VOICE, 3. / 13.);
+    params.set_param(choir::CHARACTER, 0.92);
     params.set_param(choir::LINK, 0.61);
     let state = ProjectSynth {
         id: InstrumentId(4),

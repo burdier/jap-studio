@@ -9,7 +9,7 @@ mod tract;
 mod waveguide;
 
 use super::{EnvStage, MipSelector, SynthParams, Voice};
-use crate::devices::synth::choir::{MAX_SINGERS, formants, singers};
+use crate::devices::synth::choir::{CAST, MAX_SINGERS, first_voice, formants, singers};
 use gesture::{Breaths, Gesture, Targets};
 pub(super) use source::{Pulses, prepare};
 use tract::Tract;
@@ -211,6 +211,8 @@ impl Section {
         let rate = (3.5 + p.voice.lfo1_rate * 4.) * dt;
         let depth = p.motion * 40. + wheel * 32.;
         let spread = p.voice.osc_a_detune * 22.;
+        let first = first_voice(p.voice.osc_b_pos);
+        let amount = p.voice.osc_a_warp;
         for (i, s) in self.people.iter_mut().enumerate() {
             if i >= n && s.level == 0. {
                 continue;
@@ -225,12 +227,24 @@ impl Section {
                 p.voice.osc_a_detune,
                 self.release_seconds,
             );
+            // Seats stay fixed across re-attacks. The note seed only supplies
+            // performance variation when Character is fully engaged.
+            let person = CAST[(first + i) % MAX_SINGERS];
+            let blend = |old: f32, new: f32| old + amount * (new - old);
+            let tract_scale = scale * blend(1., 17. / person.tract_cm);
+            let ring = blend(s.identity, person.ring);
+            let speed = blend(s.rate, 1. + 0.13 * person.speed);
+            let extent = blend(s.identity, person.depth);
+            g.open += amount * 0.063 * person.jaw;
+            g.front += amount * 0.086 * person.tongue;
+            g.effort += amount * 0.17 * person.closure;
+            g.air *= 1. + amount * 0.62 * person.air;
             self.breaths.shape(i, n, self.breath, &mut g);
             // One continuous oscillator drives pitch and the smaller changes in
             // glottal effort and level. Smooth the combined targets at audio rate.
-            s.vib += rate * s.rate * (1. + 0.09 * s.drift);
+            s.vib += rate * speed * (1. + 0.09 * s.drift);
             s.vib -= s.vib.floor();
-            let vibrato = depth * g.vibrato * (1. + 0.26 * s.identity) * sine(s.vib);
+            let vibrato = depth * g.vibrato * (1. + 0.26 * extent) * sine(s.vib);
             g.cents += spread * (s.bias + 0.8 * s.drift + 0.47 * s.flutter) + vibrato;
             g.effort += 0.0012 * vibrato;
             g.gain *= 1. + 0.06 * s.drift + 0.0015 * vibrato;
@@ -252,11 +266,12 @@ impl Section {
             vowel[0] *= 1. + 0.85 * g.open;
             vowel[1] *= 1. + 0.48 * g.front;
             s.tract
-                .tune(vowel, scale, s.identity, pitch, sr, &self.radii);
+                .tune(vowel, tract_scale, ring, pitch, sr, &self.radii);
             if let Some(a) = profile
                 && let Some(w) = self.guides.get_mut(i)
             {
-                w.tune(a, self.nasal, sr, scale, s);
+                let tube_scale = tract_scale * (1. + 0.035 * (1. - amount) * s.identity);
+                w.tune(a, self.nasal, sr, tube_scale, s);
             }
         }
         // Calibrated feed-forward compensation for the LF source slope.

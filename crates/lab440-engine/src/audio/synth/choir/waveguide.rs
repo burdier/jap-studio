@@ -65,7 +65,7 @@ impl Guide {
         let mut a = [0.; 13];
         a[..8].copy_from_slice(&oral);
         a[8..].copy_from_slice(&[1.5 * nasal * nasal, 1.55, 2.45, 2.1, 0.95]);
-        let length = 0.17 / (scale * (1. + 0.035 * s.identity));
+        let length = 0.17 / scale;
         self.target = (2. * length * rate / (343. * 8.)).clamp(1., 31.);
         if self.delay == 0. {
             self.history.fill(Row::default());

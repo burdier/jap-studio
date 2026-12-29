@@ -21,6 +21,16 @@ Hay Choir turns MIDI notes into sustained singing vowels. Each singer has a sepa
 | Graves | 10 | Low supporting voices on O |
 | A solas | 1 | A connected solo melody |
 
+## Choose the singers
+
+Select **A solas**, turn **Character** to 100% and hold a note. In **Voice**, turn **First voice** to compare Bruno’s darker, firm tone, Luz’s brighter resonance and Sira’s softer, airy attack. Play the note again. Each singer keeps the same vocal characteristics while the details of the performance vary.
+
+Raise **Singers** to add the following voices in order. The list wraps around after Paz. With all fourteen singers, **First voice** rotates their positions in the stereo field.
+
+Alba · Bruno · Luz · Sira · Teo · Inés · Nico · Mara · Sol · Joel · Vera · Leo · Gael · Paz
+
+The factory presets use 80% **Character**. Set it to zero for the previous sound. Older choir patches with the original defaults start at zero, so raise it to hear the new profiles. Both controls work during sustained notes.
+
 ## Shape the performance
 
 - **Poly** keeps held chord notes separate. **Solo** connects overlapping melody notes. **Link gaps** can bridge rests up to 180 ms between nearby notes on the same channel and clip. Turn it down for distinct attacks. Notes held by the sustain pedal stay separate.
@@ -37,7 +47,7 @@ The engine can hold 12 notes with up to 14 singers each. Start with **Cámara** 
 
 ### What we measured
 
-The table compares the previous attack and release model (`c87e49c`) with staggered breathing and the revised vibrato renderer. Each number is the percentage of a 5.33 ms audio block used by the isolated engine. Lower is better.
+These measurements predate the named singer profiles. The table compares the previous attack and release model (`c87e49c`) with staggered breathing and the revised vibrato renderer. Each number is the percentage of a 5.33 ms audio block used by the isolated engine. Lower is better.
 
 | Held notes | Preset | Vocal tract | Previous | Revised |
 | ---: | --- | ---: | ---: | ---: |

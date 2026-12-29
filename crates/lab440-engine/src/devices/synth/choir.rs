@@ -3,6 +3,63 @@
 use super::{RoomKind, SynthEngineKind, SynthParamSpec, SynthParams, param};
 
 pub const MAX_SINGERS: usize = 14;
+pub const FIRST_VOICE: u16 = param::OSC_B_POS;
+pub const CHARACTER: u16 = param::OSC_A_WARP;
+
+// These are designed timbres. Length is the effective tract length in cm
+// before register and body-size controls. The other traits are independent
+// offsets around the neutral singer. The order is also the seating order.
+#[derive(Clone, Copy)]
+pub(crate) struct Profile {
+    pub name: &'static str,
+    pub tract_cm: f32,
+    pub jaw: f32,
+    pub tongue: f32,
+    pub closure: f32,
+    pub air: f32,
+    pub ring: f32,
+    pub speed: f32,
+    pub depth: f32,
+}
+
+const fn voice(name: &'static str, tract_cm: f32, traits: [f32; 7]) -> Profile {
+    let [jaw, tongue, closure, air, ring, speed, depth] = traits;
+    Profile {
+        name,
+        tract_cm,
+        jaw,
+        tongue,
+        closure,
+        air,
+        ring,
+        speed,
+        depth,
+    }
+}
+
+#[rustfmt::skip]
+pub(crate) const CAST: [Profile; MAX_SINGERS] = [
+    // Name, length,      jaw, tongue, closure, air, ring, speed, depth
+    voice("Alba",  16.7, [ 0.3,  0.3,  0.2,  0.2,  0.1, -0.2,  0.3]),
+    voice("Bruno", 18.8, [ 0.7, -0.7,  0.7, -0.7, -0.6, -0.8,  0.7]),
+    voice("Luz",   15.3, [-0.3,  0.8,  0.8, -0.4,  0.9,  0.8, -0.5]),
+    voice("Sira",  17.6, [-0.5,  0.4, -0.9,  1.0, -0.4,  0.1, -0.7]),
+    voice("Teo",   16.1, [ 0.8, -0.3, -0.5,  0.6,  0.5, -0.4,  0.9]),
+    voice("Inés",  17.9, [-0.7, -0.4,  0.1, -0.1,  0.7,  0.6, -0.2]),
+    voice("Nico",  16.4, [ 0.1, -0.8,  0.5,  0.3, -0.9,  0.5,  0.4]),
+    voice("Mara",  17.4, [-0.2,  0.9, -0.6,  0.5,  0.4, -0.6,  0.1]),
+    voice("Sol",   15.6, [ 0.5,  0.1, -0.7,  0.9, -0.3,  0.9, -0.3]),
+    voice("Joel",  18.4, [-0.1, -0.2,  0.9, -0.9,  0.8,  0.3, -0.8]),
+    voice("Vera",  17.2, [ 0.9,  0.6, -0.3, -0.2, -0.7, -0.9,  0.6]),
+    voice("Leo",   16.3, [-0.8, -0.1,  0.4, -0.5,  0.3, -0.1, -0.4]),
+    voice("Gael",  18.1, [ 0.4, -0.5, -0.8,  0.7, -0.1,  0.7,  0.2]),
+    voice("Paz",   15.8, [-0.4,  0.5,  0.6, -0.3,  0.6, -0.5,  0.8]),
+];
+
+pub fn first_voice(value: f32) -> usize {
+    singers(value) - 1
+}
+
 pub const LINK: u16 = param::GLIDE;
 pub const PROPAGATION: u16 = param::SUB_LEVEL;
 pub const NASAL: u16 = param::OSC_B_LEVEL;
@@ -57,6 +114,8 @@ pub const LANES: &[SynthParamSpec] = &[
     lane(param::SHAPE, "Vowel · Front"),
     lane(param::TONE, "Vowel · Open"),
     lane(param::OSC_A_LEVEL, "Singers"),
+    lane(FIRST_VOICE, "First voice"),
+    lane(CHARACTER, "Character"),
     lane(param::BODY, "Register blend"),
     lane(param::FILTER_RES, "Body size"),
     lane(param::NOISE_LEVEL, "Breath"),
@@ -101,6 +160,8 @@ pub fn preset(index: usize) -> SynthParams {
     p.distance = hall;
     let voice = &mut p.voice;
     voice.sub_level = 0.;
+    voice.osc_b_pos = 0.;
+    voice.osc_a_warp = 0.8;
     voice.osc_a_level = (n - 1) as f32 / (MAX_SINGERS - 1) as f32;
     voice.osc_a_detune = 0.36;
     voice.osc_a_spread = 0.76;
@@ -123,6 +184,7 @@ pub fn preset(index: usize) -> SynthParams {
 
 pub fn readout(id: u16, v: f32) -> String {
     match id {
+        FIRST_VOICE => CAST[first_voice(v)].name.into(),
         LINK if v <= 0. => "Off".into(),
         LINK => format!("{:.0} ms", MAX_LINK_MS * v),
         SOLO => (if v >= 0.5 { "Solo" } else { "Poly" }).into(),
