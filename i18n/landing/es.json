@@ -2811,6 +2811,10 @@
   "src": "Hover over CPU. XR counts late blocks and IO counts backend xruns. Click to reset both. On Linux, Jap requests higher priority for live audio when RealtimeKit is available.",
   "t": "Pasa el cursor sobre CPU. XR cuenta bloques tardíos e IO los cortes reportados por el sistema de audio. Un clic reinicia ambos. En Linux, Jap solicita mayor prioridad para el audio en vivo si dispone de RealtimeKit."
  },
+ "61539aac5d45": {
+  "src": "In FX Rack, use the arrows or page numbers below a long chain to bring the next devices into view. Shift + wheel scrolls horizontally.",
+  "t": "En FX Rack, usa las flechas o los números de página debajo de la cadena para ver los siguientes efectos. Mayús + rueda desplaza la vista en horizontal."
+ },
  "e2a2db1e7fde": {
   "src": "If Jap mutes the output after a signal fault, turn down your monitors and bypass the suspect effect before you rearm the output.",
   "t": "Si Jap silencia la salida por una señal anómala, baja el volumen de los monitores y desactiva el efecto sospechoso antes de volver a activar la salida."
