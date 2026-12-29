@@ -1,5 +1,13 @@
 //! Stable release discovery and user-initiated updates.
+#[cfg(all(
+    any(target_os = "linux", target_os = "windows"),
+    target_arch = "x86_64"
+))]
+mod package;
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+mod portable;
+#[cfg(all(target_os = "windows", target_arch = "x86_64"))]
+#[path = "updates/windows.rs"]
 mod portable;
 use super::{DawApp, profile};
 use gpui::{AppContext, Context};
@@ -103,8 +111,11 @@ fn fetch() -> Option<(Version, Install)> {
         return None;
     }
     let (version, _row) = newest(&result.stdout, package_name()?)?;
-    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-    if let Some((dir, asset)) = portable::root().zip(portable::Asset::from_feed(&_row)) {
+    #[cfg(all(
+        any(target_os = "linux", target_os = "windows"),
+        target_arch = "x86_64"
+    ))]
+    if let Some((dir, asset)) = portable::root().zip(package::Asset::from_feed(&_row)) {
         return Some((version, Install::Offer(dir, asset)));
     }
     Some((version, Install::Browser))
@@ -124,10 +135,16 @@ pub(super) enum Status {
 enum Install {
     #[default]
     Browser,
-    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-    Offer(std::path::PathBuf, portable::Asset),
+    #[cfg(all(
+        any(target_os = "linux", target_os = "windows"),
+        target_arch = "x86_64"
+    ))]
+    Offer(std::path::PathBuf, package::Asset),
     Downloading,
-    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    #[cfg(all(
+        any(target_os = "linux", target_os = "windows"),
+        target_arch = "x86_64"
+    ))]
     Ready(portable::Prepared),
 }
 
@@ -186,7 +203,10 @@ impl Updates {
         if self.status == Status::Checking || matches!(self.install, Install::Downloading) {
             return false;
         }
-        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        #[cfg(all(
+            any(target_os = "linux", target_os = "windows"),
+            target_arch = "x86_64"
+        ))]
         if matches!(self.install, Install::Ready(_)) {
             return false;
         }
@@ -197,9 +217,15 @@ impl Updates {
         match self.install {
             Install::Browser => "updates.download",
             Install::Downloading => "updates.downloading",
-            #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+            #[cfg(all(
+                any(target_os = "linux", target_os = "windows"),
+                target_arch = "x86_64"
+            ))]
             Install::Offer(..) => "updates.install",
-            #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+            #[cfg(all(
+                any(target_os = "linux", target_os = "windows"),
+                target_arch = "x86_64"
+            ))]
             Install::Ready(_) => "updates.restart",
         }
     }
@@ -257,7 +283,10 @@ impl DawApp {
             self.open_download_page(cx);
             return;
         }
-        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        #[cfg(all(
+            any(target_os = "linux", target_os = "windows"),
+            target_arch = "x86_64"
+        ))]
         self.install_portable(cx);
     }
 
@@ -269,7 +298,10 @@ impl DawApp {
     }
 }
 
-#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+#[cfg(all(
+    any(target_os = "linux", target_os = "windows"),
+    target_arch = "x86_64"
+))]
 impl DawApp {
     fn install_portable(&mut self, cx: &mut Context<Self>) {
         let u = &mut self.settings.updates;
@@ -282,12 +314,24 @@ impl DawApp {
                 self.settings.updates.error = Some(reason);
             } else if let Install::Ready(prepared) = &mut self.settings.updates.install {
                 match prepared.activate() {
+                    #[cfg(target_os = "linux")]
                     Ok(exe) => {
                         cx.set_restart_path(exe);
                         cx.restart();
                         return;
                     }
-                    Err(_) => self.settings.updates.error = Some("updates.disk"),
+                    #[cfg(target_os = "windows")]
+                    Ok(()) => {
+                        cx.quit();
+                        return;
+                    }
+                    Err(_) => {
+                        self.settings.updates.error = Some("updates.disk");
+                        #[cfg(target_os = "windows")]
+                        {
+                            self.settings.updates.install = Install::Browser;
+                        }
+                    }
                 }
             }
         } else if matches!(u.install, Install::Offer(..)) {
@@ -309,9 +353,9 @@ impl DawApp {
                         Ok(prepared) => Install::Ready(prepared),
                         Err(error) => {
                             u.error = Some(match error {
-                                portable::Error::Network => "updates.network",
-                                portable::Error::Integrity => "updates.integrity",
-                                portable::Error::Layout | portable::Error::Disk => "updates.disk",
+                                package::Error::Network => "updates.network",
+                                package::Error::Integrity => "updates.integrity",
+                                package::Error::Layout | package::Error::Disk => "updates.disk",
                             });
                             Install::Offer(dir, asset)
                         }
