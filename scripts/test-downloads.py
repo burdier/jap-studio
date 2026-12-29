@@ -1,6 +1,8 @@
 """Exercise stable publication without credentials or network access."""
 from importlib.util import spec_from_file_location, module_from_spec
+import json
 from pathlib import Path
+import re
 from tempfile import TemporaryDirectory
 import unittest
 
@@ -16,6 +18,27 @@ def release(tag, *files, draft=False, prerelease=False):
 
 
 class StableDownloads(unittest.TestCase):
+    def test_public_links_stay_on_stable_packages(self):
+        root = Path(__file__).resolve().parents[1]
+        links = {"https://dl.sevenpitch.dev/latest/" + name for name in downloads.TYPES}
+        home = root / "landing"
+        pages = [home / "index.html", *(home / lang / "index.html"
+                                        for lang in ("es", "pt", "fr", "ja"))]
+        for path in [root / "README.md", *(root / "docs/manual").glob("manual*.html"), *pages]:
+            with self.subTest(path=path):
+                source = path.read_text(encoding="utf-8")
+                hrefs = re.findall(r'(?:href="|\]\()(https://[^")]+)', source)
+                packages = {url for url in hrefs if url.endswith((".flatpak", ".zip", ".tar.xz"))}
+                self.assertEqual(packages, links)
+                if path in pages:
+                    data = re.search(r'<script type="application/ld\+json">(.*?)</script>',
+                                     source, re.S)
+                    software = next(item for item in json.loads(data[1])["@graph"]
+                                    if "downloadUrl" in item)
+                    self.assertEqual(set(software["downloadUrl"]), links)
+                    self.assertIn("flatpak install --user " + flatpak, source)
+                    self.assertNotRegex(source, r"jap-studio-\d+\.\d+\.\d+-x86_64\.flatpak")
+
     def test_partial_release_and_out_of_order_rebuild(self):
         releases = [
             release("v0.14.9", *downloads.TYPES),

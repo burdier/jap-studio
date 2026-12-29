@@ -1,6 +1,6 @@
-# Score editor and LilyPond import — Jap Studio v0.11.0
+# Score editor and LilyPond import — Jap Studio
 
-[Download Jap Studio v0.11.0](https://github.com/burdier/jap-studio/releases/tag/v0.11.0) for Linux x86_64, Windows x64 or macOS Apple Silicon. The score editor is available from a MIDI clip.
+[Download Jap Studio](https://jap.sevenpitch.dev/#descargar) for Linux x86_64, Windows x64 or macOS Apple Silicon. The score editor is available from a MIDI clip.
 
 ## Install the engraving engine
 
