@@ -1,8 +1,8 @@
 # Embedded in Jap. All paths and the digest travel as data, never as commands.
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
-$root = $env:JAP_ROOT
-$stage = $env:JAP_STAGE
+$root = [IO.Path]::GetFullPath($env:JAP_ROOT)
+$stage = [IO.Path]::GetFullPath($env:JAP_STAGE)
 $archive = [IO.Path]::Combine($stage, 'package.zip')
 $next = [IO.Path]::Combine($stage, 'JapStudio-Windows-x64')
 $old = [IO.Path]::Combine($stage, 'previous')
@@ -60,9 +60,14 @@ function Unpack($zip) {
             }
         }
         $target = [IO.Path]::GetFullPath([IO.Path]::Combine($stage, $relative))
-        if (($target -ne $next -and !$target.StartsWith(($next + '\'), [StringComparison]::OrdinalIgnoreCase)) -or
-            $seen.ContainsKey($target) -or (($entry.ExternalAttributes -band 0xf0000000) -eq 0xa0000000) -or
-            ($entry.ExternalAttributes -band 1024)) { throw 'Duplicate, link or invalid path' }
+        if ($target -ne $next -and !$target.StartsWith(($next + '\'), [StringComparison]::OrdinalIgnoreCase)) {
+            throw ('Outside package: ' + $target + ' vs ' + $next)
+        }
+        if ($seen.ContainsKey($target)) { throw 'Duplicate' }
+        $attr = [int]$entry.ExternalAttributes
+        if ((($attr -shr 16) -band 61440) -eq 40960 -or ($attr -band 1024) -ne 0) {
+            throw ('Link attributes: ' + $attr)
+        }
         $seen[$target] = $true
         if ($name.EndsWith('/')) {
             [void][IO.Directory]::CreateDirectory($target)

@@ -13,7 +13,7 @@ concurrency:
   group: windows-update-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  windows:
+  rehearsal:
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -24,6 +24,14 @@ jobs:
       - name: Rehearse ZIP validation, wait, replace, restart and rollback
         timeout-minutes: 5
         run: python scripts/test-windows-update.py
+  build-windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Compile the Windows DAW with the embedded updater
         env:
