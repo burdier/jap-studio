@@ -69,6 +69,8 @@ impl Gesture {
         slide_t: f32,
         interval_st: f32,
         timing: f32,
+        tuning: f32,
+        release_seconds: f32,
     ) -> Targets {
         let age = self.age.max(0.);
         self.age = (self.age + dt).min(1.);
@@ -94,14 +96,20 @@ impl Gesture {
         let ease = 0.8 * onset + 0.35 * change;
         let vibrato = smooth((age - self.vibrato_delay) / (0.16 + 0.5 * self.attack));
 
+        // Settle into pitch with the jaw. Zero tuning spread keeps a clean attack.
+        let approach = tuning * (14. * self.tongue - 9.) * onset;
+        // Relax the jaw and vocal folds together while the shared envelope
+        // controls the tail duration. No new noise stream or phase reset.
+        let duration = 0.105 + 0.055 * timing * self.timing_bias;
+        let end = smooth(release_seconds / duration);
         Targets {
-            open: 0.025 * support - 0.066 * ease,
+            open: 0.025 * support - 0.066 * ease - 0.055 * end,
             front: 0.018 * self.tongue + 0.012 * self.pressure + 0.022 * ease * self.tongue,
-            effort: 0.084 * support - 0.105 * ease,
-            air: (0.54 + 0.78 * onset + 0.14 * change) * (1. - 0.29 * support),
-            vibrato: vibrato * (1. + 0.15 * self.pressure - 0.30 * change),
-            gain: 1. + 0.095 * support - 0.080 * ease,
-            cents,
+            effort: 0.084 * support - 0.105 * ease - 0.19 * end,
+            air: (0.54 + 0.78 * onset + 0.14 * change + 0.42 * end) * (1. - 0.29 * support),
+            vibrato: vibrato * (1. + 0.15 * self.pressure - 0.30 * change) * (1. - 0.75 * end),
+            gain: 1. + 0.095 * support - 0.080 * ease - 0.22 * end,
+            cents: cents + approach,
         }
     }
 }

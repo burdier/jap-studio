@@ -140,6 +140,8 @@ pub(super) struct Section {
     guides: Vec<waveguide::Guide>,
     propagation: f32,
     interval_st: f32,
+    release_seconds: f32,
+    radii: [f32; 7],
     source_pole: f32,
     balance: f32,
     target_balance: f32,
@@ -184,6 +186,7 @@ impl Section {
             rng = rng.wrapping_mul(1664525).wrapping_add(1013904223);
             *s = Singer::new(rng, (delay * sr) as u32, sr);
         }
+        self.radii = tract::radii(sr);
         self.source_pole = 1. - (-std::f32::consts::TAU * 880. / sr).exp();
         self.velocity_target = velocity;
         self.effort = 0.30;
@@ -213,8 +216,19 @@ impl Section {
             }
             s.flutter = 0.78 * s.flutter + 0.62 * (random(&mut s.rng) * 2. - 1.);
             s.drift = (0.989 * s.drift + 0.145 * (random(&mut s.rng) * 2. - 1.)).clamp(-1.6, 1.6);
-            let g = s.gesture.update(period / sr, t, self.interval_st, p.time);
+            let g = s.gesture.update(
+                period / sr,
+                t,
+                self.interval_st,
+                p.time,
+                p.voice.osc_a_detune,
+                self.release_seconds,
+            );
             s.target = g;
+            // Stop the pitch slew before it reaches subnormal values on long notes.
+            if g.cents == 0. && s.current.cents.abs() < 1e-6 {
+                s.current.cents = 0.;
+            }
             if !s.tract.ready() {
                 s.current = g;
                 s.vowel = freqs;
@@ -227,7 +241,8 @@ impl Section {
             let mut vowel = s.vowel;
             vowel[0] *= 1. + 0.85 * g.open;
             vowel[1] *= 1. + 0.48 * g.front;
-            s.tract.tune(vowel, scale, s.identity, pitch, sr);
+            s.tract
+                .tune(vowel, scale, s.identity, pitch, sr, &self.radii);
             if let Some(a) = profile
                 && let Some(w) = self.guides.get_mut(i)
             {

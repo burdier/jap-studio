@@ -218,8 +218,8 @@ fn held_vowel_gestures_keep_evolving_independently_after_the_attack() {
     let mut low = [f32::INFINITY; 5];
     let mut high = [f32::NEG_INFINITY; 5];
     for tick in 0..750 {
-        let x = a.update(0.004, 1., 0., 0.38);
-        let y = b.update(0.004, 1., 0., 0.38);
+        let x = a.update(0.004, 1., 0., 0.38, 0., 0.);
+        let y = b.update(0.004, 1., 0., 0.38, 0., 0.);
         if tick < 150 {
             continue;
         }
@@ -373,4 +373,55 @@ fn damped_guides_lose_energy_and_the_velum_changes_the_response() {
             .sum::<f32>()
             > 0.1
     );
+}
+
+#[test]
+fn pitch_settles_after_entry_and_only_the_released_singers_relax() {
+    let mut clean = super::gesture::Gesture::new(17, 0.);
+    let mut sung = super::gesture::Gesture::new(17, 0.);
+    for tick in 0..150 {
+        let held = clean.update(0.004, 1., 0., 1., 0., 0.);
+        let voice = sung.update(0.004, 1., 0., 1., 1., 0.);
+        assert_eq!(held.cents, 0.);
+        if tick == 0 {
+            assert!(voice.cents.abs() > 0.1);
+        }
+        if tick > 50 {
+            assert_eq!(voice.cents, held.cents);
+        }
+    }
+    let held = clean.update(0.004, 1., 0., 1., 0., 0.);
+    let tail = sung.update(0.004, 1., 0., 1., 1., 0.18);
+    assert!(tail.air > held.air && tail.open < held.open);
+    assert!(tail.effort < held.effort && tail.gain < held.gain);
+    assert!(tail.vibrato < 0.5 * held.vibrato);
+}
+
+#[test]
+fn pedal_and_link_window_postpone_the_end_of_the_vowel() {
+    let mut p = choir::preset(0);
+    p.glide = 1.;
+    let vibrato = |e: &NativeSynthEngine| {
+        let v = e.voices.iter().find(|v| v.active).unwrap();
+        v.choir.people[0].current.vibrato
+    };
+    for pedal in [false, true] {
+        let mut e = NativeSynthEngine::new(p.clone(), 48000);
+        e.note_on(57, 110, 0.);
+        run(&mut e, 24000);
+        let voice = e.voices.iter().find(|v| v.active).unwrap();
+        assert_eq!(voice.choir.people[0].current.cents, 0.);
+        if pedal {
+            e.midi(0xb0, 64, 127);
+        }
+        e.note_off(57);
+        run(&mut e, if pedal { 12000 } else { 7200 });
+        assert!(vibrato(&e) > 0.8);
+        // Releasing a deferred note bypasses the link window.
+        if pedal {
+            e.midi(0xb0, 64, 0);
+        }
+        run(&mut e, 9600);
+        assert!(vibrato(&e) < 0.4);
+    }
 }

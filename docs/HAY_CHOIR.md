@@ -24,7 +24,8 @@ Hay Choir turns MIDI notes into sustained singing vowels. Each singer has a sepa
 ## Shape the performance
 
 - **Poly** keeps held chord notes separate. **Solo** connects overlapping melody notes. **Link gaps** can bridge rests up to 180 ms between nearby notes on the same channel and clip. Turn it down for distinct attacks. Notes held by the sustain pedal stay separate.
-- **Timing spread** staggers entrances and varies how each singer moves to the next pitch. **Tuning spread** widens the pitch differences. Start with timing if the choir feels too synchronized.
+- **Timing spread** staggers entrances, pitch transitions and the way singers finish a vowel. **Tuning spread** widens pitch differences and lets each singer settle into the note during the attack. Turn it down to zero for a centered attack. Start with timing if the choir feels too synchronized.
+- Once the pedal and **Link gaps** let the note go, vibrato softens, the mouth closes slightly and the tone becomes breathier. Use **Breath** to adjust the air noise.
 - **Nasal** changes how much sound reaches the nose in the propagation model. It also colors the original resonators. **Distance** changes the room sound.
 - Automate **Vowel · Front**, **Vowel · Open** and **Vocal tract** for a changing vowel. The mod wheel adds vibrato. CC74 changes the opening of active voices. CC64 controls sustain.
 

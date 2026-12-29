@@ -19,6 +19,8 @@ impl Voice {
             self.choir.link_left -= 1;
             self.env *= 1. - 2.5 * inv_sr;
         } else {
+            // The pedal and the legato window both preserve breath support.
+            self.choir.release_seconds += inv_sr;
             self.env *= release;
         }
     }

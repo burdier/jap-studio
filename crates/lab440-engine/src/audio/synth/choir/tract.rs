@@ -29,9 +29,13 @@ impl<const N: usize> Default for Bands<N> {
     }
 }
 
+// Bandwidths are fixed for the entire section, including linked notes.
+pub(super) fn radii(sr: f32) -> [f32; 7] {
+    [92., 112., 155., 208., 255., 78., 185.].map(|bw| (-PI * bw / sr).exp())
+}
+
 impl<const N: usize> Bands<N> {
-    fn tune(&mut self, i: usize, hz: f32, bw: f32, sr: f32) {
-        let radius = (-PI * bw / sr).exp();
+    fn tune(&mut self, i: usize, hz: f32, radius: f32, sr: f32) {
         let (sin, cos) = (TAU * (hz / sr).min(0.435)).sin_cos();
         self.target_cos[i] = radius * cos;
         self.target_sin[i] = radius * sin;
@@ -66,7 +70,15 @@ impl Tract {
     pub(super) fn ready(&self) -> bool {
         self.notch.gain[0] > 0.
     }
-    pub(super) fn tune(&mut self, hz: [f32; 5], scale: f32, identity: f32, pitch: f32, sr: f32) {
+    pub(super) fn tune(
+        &mut self,
+        hz: [f32; 5],
+        scale: f32,
+        identity: f32,
+        pitch: f32,
+        sr: f32,
+        radii: &[f32; 7],
+    ) {
         // F1 follows the fundamental when a high voice opens up to sing a
         // closed vowel. Keep the upper formants distinct across singers.
         let first = hz[0] * scale * (1. + identity * 0.019);
@@ -79,12 +91,12 @@ impl Tract {
             hz[3] * scale * (1. + identity * 0.052),
             hz[4] * scale * (1. + identity * 0.048),
         ];
-        for (i, bw) in [92., 112., 155., 208.].into_iter().enumerate() {
-            self.mouth.tune(i, freqs[i], bw, sr);
+        for i in 0..4 {
+            self.mouth.tune(i, freqs[i], radii[i], sr);
         }
-        self.upper_and_nose.tune(0, freqs[4], 255., sr);
-        self.upper_and_nose.tune(1, 265. * scale, 78., sr);
-        self.notch.tune(0, 670. * scale, 185., sr);
+        self.upper_and_nose.tune(0, freqs[4], radii[4], sr);
+        self.upper_and_nose.tune(1, 265. * scale, radii[5], sr);
+        self.notch.tune(0, 670. * scale, radii[6], sr);
     }
 
     #[inline(never)]
