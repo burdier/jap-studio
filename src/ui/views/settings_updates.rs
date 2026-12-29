@@ -53,18 +53,21 @@ impl DawApp {
             .when_some(updates.error, |row, key| {
                 row.child(div().text_color(rgb(self.ds.danger)).child(self.tr(key)))
             })
-            .when(updates.error.is_some(), |row| {
-                row.child(
-                    chip_option(&self.ds, self.tr("updates.download"), false, self.ds.accent)
-                        .on_mouse_down(
-                            MouseButton::Left,
-                            cx.listener(|app, _, _, cx| {
-                                cx.stop_propagation();
-                                app.open_download_page(cx);
-                            }),
-                        ),
-                )
-            })
+            .when(
+                updates.error.is_some() && updates.action() != "updates.download",
+                |row| {
+                    row.child(
+                        chip_option(&self.ds, self.tr("updates.download"), false, self.ds.accent)
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(|app, _, _, cx| {
+                                    cx.stop_propagation();
+                                    app.open_download_page(cx);
+                                }),
+                            ),
+                    )
+                },
+            )
             .child(
                 chip_option(&self.ds, label, true, self.ds.accent).on_mouse_down(
                     MouseButton::Left,

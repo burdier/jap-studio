@@ -1,6 +1,6 @@
 # Jap Studio — Full Feature Tour
 
-**Settings → Updates.** Jap checks for stable versions that include a package for your system at startup. Choose Later to wait until the next launch or uncheck the startup option to disable automatic checks. Check now works independently. View downloads opens the GitHub release in the browser. Save your work and quit Jap before installing a new version.
+**Settings → Updates.** Jap checks for a stable release containing your platform's package. Choose **Later** for a reminder on next launch or disable startup checks. **Check now** works independently. On supported portable Windows x64 and Linux x86_64 installations, choose **Download update**, save your work, stop playback and recording and choose **Install and restart**. Other installations show **View downloads**. See the [portable installation and recovery notes](PROTOTYPE.md#prototype-status-and-next-increment).
 
 Detailed catalog of everything Jap Studio includes today, plus the Elevate architecture reference.
 For the project intent and quick start, see the [README](../README.md); for the visual experience,
