@@ -5,6 +5,7 @@ import hashlib
 import os
 import subprocess
 import tempfile
+import time
 import zipfile
 
 WORKER = Path("src/ui/updates/windows.ps1").read_text(encoding="utf-8")
@@ -63,6 +64,8 @@ fn main() {
         return;
     }
     let tag = std::fs::read_to_string("LICENSE").unwrap();
+    let restored = std::env::var_os("JAP_UPDATE_RESTORED").is_some();
+    assert_eq!(restored, tag == "old");
     std::fs::write(format!("../started-{tag}"), "ok").unwrap();
     if tag == "crash" { std::process::exit(42); }
 }
@@ -103,7 +106,12 @@ fn main() {
             assert helper.wait(timeout=30) == (0 if kind == "new" else 1), kind
             expected = "new" if kind == "new" else "old"
             assert all((root / p).read_text() == expected for p in FILES)
-            assert (stage.parent / ("started-" + expected)).is_file(), kind
+            signal = stage.parent / ("started-" + expected)
+            for _ in range(100):
+                if signal.is_file():
+                    break
+                time.sleep(0.05)
+            assert signal.is_file(), kind
             if kind == "new":
                 assert (stage / "previous/LICENSE").read_text() == "old"
             if kind == "custom":

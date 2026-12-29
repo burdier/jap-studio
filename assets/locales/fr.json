@@ -41,6 +41,7 @@
   "updates.busy": "Arrêtez la lecture ou l’enregistrement et terminez les tâches en cours.",
   "updates.shared": "Quittez la session partagée avant de redémarrer.",
   "updates.unsaved": "Enregistrez le projet avant de redémarrer.",
+  "updates.restored": "La mise à jour a échoué. Jap a rouvert votre version précédente.",
   "updates.disk": "Vérifiez l’espace disque et les autorisations.",
   "updates.network": "Échec du téléchargement. Vérifiez la connexion et réessayez.",
   "updates.integrity": "Échec de la vérification. Votre installation reste intacte.",

@@ -41,6 +41,7 @@
   "updates.busy": "请先停止播放或录音，并完成待处理的任务。",
   "updates.shared": "重启前请退出协作会话。",
   "updates.unsaved": "重启前请保存工程。",
+  "updates.restored": "更新失败，Jap 已重新打开之前的版本。",
   "updates.disk": "无法在此位置安装。请检查可用空间和权限。",
   "updates.network": "下载失败。请检查网络连接后重试。",
   "updates.integrity": "安装包校验失败。当前安装未改动。",

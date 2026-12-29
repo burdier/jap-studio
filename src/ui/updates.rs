@@ -176,6 +176,10 @@ impl Updates {
         }
         self.install = Install::Browser;
         self.error = None;
+        #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
+        if !manual && std::env::var_os("JAP_UPDATE_RESTORED").is_some() {
+            self.error = Some("updates.restored");
+        }
         self.status = Status::Checking;
         self.show_banner = !manual;
         true

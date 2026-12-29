@@ -41,6 +41,7 @@
   "updates.busy": "Detén la reproducción o grabación y termina las tareas pendientes.",
   "updates.shared": "Sal de la sesión compartida antes de reiniciar.",
   "updates.unsaved": "Guarda el proyecto antes de reiniciar.",
+  "updates.restored": "Falló la actualización. Jap volvió a abrir tu versión anterior.",
   "updates.disk": "No se pudo instalar aquí. Comprueba el espacio y los permisos.",
   "updates.network": "Falló la descarga. Revisa la conexión y vuelve a intentarlo.",
   "updates.integrity": "El paquete no pasó la verificación. Tu instalación sigue intacta.",

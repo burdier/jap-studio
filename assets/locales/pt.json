@@ -41,6 +41,7 @@
   "updates.busy": "Pare a reprodução ou gravação e conclua as tarefas pendentes.",
   "updates.shared": "Saia da sessão compartilhada antes de reiniciar.",
   "updates.unsaved": "Salve o projeto antes de reiniciar.",
+  "updates.restored": "A atualização falhou. O Jap reabriu a versão anterior.",
   "updates.disk": "Verifique o espaço e as permissões de instalação.",
   "updates.network": "Falha ao baixar. Verifique a conexão e tente novamente.",
   "updates.integrity": "Falha na verificação. A instalação continua intacta.",

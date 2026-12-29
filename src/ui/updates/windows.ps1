@@ -90,11 +90,13 @@ function Unpack($zip) {
         $hashes[$target] = Digest ([IO.File]::OpenRead($target))
     }
 }
-function Launch {
+function Launch([bool]$restored) {
     $info = [Diagnostics.ProcessStartInfo]::new([IO.Path]::Combine($root, $exe))
     $info.WorkingDirectory = $root
     $info.UseShellExecute = $false
     foreach ($key in @('JAP_ROOT','JAP_STAGE','JAP_SHA256','JAP_OWNER')) { $info.EnvironmentVariables.Remove($key) }
+    $info.EnvironmentVariables.Remove('JAP_UPDATE_RESTORED')
+    if ($restored) { $info.EnvironmentVariables['JAP_UPDATE_RESTORED'] = '1' }
     [Diagnostics.Process]::Start($info)
 }
 
@@ -105,9 +107,14 @@ try {
     Plain $parent
     Plain $stage
     Layout $root
+    $originalDigest = Digest ([IO.File]::OpenRead([IO.Path]::Combine($root, $exe)))
     $lockPath = $root + '.jap-update.lock'
     $lock = [IO.FileStream]::new($lockPath, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write,
         [IO.FileShare]::None, 4096, [IO.FileOptions]::DeleteOnClose)
+    # A parent running PowerShell 7 can export an incompatible module search path.
+    # Resolve both modules from the Windows PowerShell installation itself.
+    Import-Module ([IO.Path]::Combine($PSHOME, 'Modules\Microsoft.PowerShell.Security\Microsoft.PowerShell.Security.psd1'))
+    Import-Module ([IO.Path]::Combine($PSHOME, 'Modules\Microsoft.PowerShell.Utility\Microsoft.PowerShell.Utility.psd1'))
     Add-Type -AssemblyName System.IO.Compression
     $sourceFile = [IO.File]::OpenRead($archive)
     try {
@@ -137,6 +144,9 @@ try {
 [Console]::WriteLine('READY')
 if ([Console]::ReadLine() -cne 'APPLY') { exit 0 }
 if (!$owner.WaitForExit(90000)) { exit 1 }
+$moved = $false
+$switched = $false
+if ((Digest ([IO.File]::OpenRead([IO.Path]::Combine($root, $exe)))) -ne $originalDigest) { exit 1 }
 try {
     Plain $parent
     Plain $stage
@@ -145,18 +155,22 @@ try {
     CheckTree $next
     if ($hashes.Count -ne 0) { throw 'Missing payload' }
     [IO.Directory]::Move($root, $old)
+    $moved = $true
     [IO.Directory]::Move($next, $root)
-    $app = Launch
+    $switched = $true
+    $app = Launch $false
     if ($app.WaitForExit(5000) -and $app.ExitCode -ne 0) { throw 'Startup failed' }
 } catch {
     [Console]::Error.WriteLine($_.Exception.Message)
     # Preserve both copies. Never terminate a process or overwrite another tree.
-    if ([IO.Directory]::Exists($old)) {
-        if ([IO.Directory]::Exists($root)) {
+    if ($moved) {
+        if ($switched) {
             [IO.Directory]::Move($root, [IO.Path]::Combine($stage, 'failed'))
         }
         [IO.Directory]::Move($old, $root)
     }
-    if ([IO.File]::Exists([IO.Path]::Combine($root, $exe))) { [void](Launch) }
+    if ((Digest ([IO.File]::OpenRead([IO.Path]::Combine($root, $exe)))) -eq $originalDigest) {
+        [void](Launch $true)
+    }
     exit 1
 } finally { $lock.Dispose() }
