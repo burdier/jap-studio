@@ -3,7 +3,9 @@ from contextlib import contextmanager
 from pathlib import Path
 import hashlib
 import os
+import shutil
 import subprocess
+import sys
 import tempfile
 import time
 import zipfile
@@ -16,7 +18,7 @@ FILES = ["README.md", "LICENSE", "assets/scripts/demo.lua", "assets/themes/defau
 
 
 @contextmanager
-def rehearsal(base, kind, extra=None):
+def rehearsal(base, kind, extra=None, bundle=None):
     with tempfile.TemporaryDirectory(dir=base, prefix="Jap 'prueba' [音] & ") as scratch:
         parent = Path(scratch)
         root, stage = parent / "Jap Studio", parent / ".jap-backup-0.0.1-test"
@@ -28,11 +30,16 @@ def rehearsal(base, kind, extra=None):
         (root / EXE).write_bytes((base / "fixture.exe").read_bytes())
         archive = stage / "package.zip"
         with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as z:
-            z.write(base / "fixture.exe", PACKAGE + "/" + EXE)
+            if kind == "wrong-image":
+                z.writestr(PACKAGE + "/" + EXE, "not an executable")
+            else:
+                z.write(base / "fixture.exe", PACKAGE + "/" + EXE)
             for name in FILES:
                 z.writestr(PACKAGE + "/" + name, kind)
             if extra:
                 z.writestr(extra, "unexpected")
+        if bundle is not None:
+            shutil.copyfile(bundle, archive)
         digest = hashlib.sha256(archive.read_bytes()).hexdigest()
         if kind == "corrupt":
             archive.write_bytes(archive.read_bytes()[:-1])
@@ -53,6 +60,22 @@ def rehearsal(base, kind, extra=None):
                     p.wait(timeout=15)
 
 
+def check_bundle(base, bundle):
+    assert 0 < bundle.stat().st_size <= 256 * 1024 * 1024
+    with rehearsal(base, "bundle", bundle=bundle) as (owner, helper, root, stage):
+        assert helper.stdout.readline().strip() == "READY"
+        with zipfile.ZipFile(bundle) as z:
+            for info in z.infolist():
+                if not info.is_dir():
+                    file = stage / info.filename.replace(chr(92), "/")
+                    assert file.read_bytes() == z.read(info), info.filename
+        assert (stage / PACKAGE / EXE).read_bytes() == Path("target/release/daw-gpui.exe").read_bytes()
+        helper.stdin.close()
+        assert helper.wait(timeout=10) == 0 and owner.poll() is None
+        assert (root / "LICENSE").read_text() == "old"
+        print("Validated and cancelled the full Windows ZIP", hashlib.sha256(bundle.read_bytes()).hexdigest())
+
+
 def run(base):
     # A real running image holds the old exe. The replacement records what it
     # read from the installed assets. A nonzero early exit must restore both.
@@ -64,6 +87,7 @@ fn main() {
         return;
     }
     let tag = std::fs::read_to_string("LICENSE").unwrap();
+    assert!(std::env::var_os("JAP_UPDATE_START").is_some());
     let restored = std::env::var_os("JAP_UPDATE_RESTORED").is_some();
     assert_eq!(restored, tag == "old");
     std::fs::write(format!("../started-{tag}"), "ok").unwrap();
@@ -71,7 +95,10 @@ fn main() {
 }
 ''')
     subprocess.run(["rustc", "--edition", "2024", str(fixture), "-o", str(base / "fixture.exe")], check=True)
-    for kind, extra in [("corrupt", None), ("escape", PACKAGE + "/../../outside"),
+    if len(sys.argv) == 2:
+        check_bundle(base, Path(sys.argv[1]))
+        return
+    for kind, extra in [("corrupt", None), ("wrong-image", None), ("escape", PACKAGE + "/../../outside"),
                         ("duplicate", PACKAGE + "/license"), ("device", PACKAGE + "/assets/NUL.bin"),
                         ("alternate", PACKAGE + "/assets/file:stream"), ("unrelated", "unrelated/test")]:
         with rehearsal(base, kind, extra) as (owner, helper, root, stage):

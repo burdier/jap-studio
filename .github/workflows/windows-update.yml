@@ -6,6 +6,8 @@ on:
       - 'src/ui/updates/**'
       - 'src/ui/project/mod.rs'
       - 'scripts/test-windows-update.py'
+      - 'scripts/package-windows.ps1'
+      - 'src/ui/views/settings_updates.rs'
       - '.github/workflows/windows-update.yml'
 permissions:
   contents: read
@@ -35,6 +37,19 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Compile the Windows DAW with the embedded updater
         env:
-          CARGO_PROFILE_DEV_DEBUG: '0'
+          CARGO_PROFILE_RELEASE_DEBUG: '0'
           CARGO_INCREMENTAL: '0'
-        run: cargo build --locked --bin daw-gpui
+        run: cargo build --locked --release --features ui,p2p --bin daw-gpui
+      - name: Verify the full DAW ZIP with the same Windows helper
+        timeout-minutes: 6
+        run: |
+          ./scripts/package-windows.ps1
+          python scripts/test-windows-update.py JapStudio-Windows-x64.zip
+      - name: Save the tested Windows preview
+        uses: actions/upload-artifact@v4
+        with:
+          name: JapStudio-Windows-update-preview
+          path: JapStudio-Windows-x64.zip
+          compression-level: 0
+          retention-days: 5
+          if-no-files-found: error

@@ -90,6 +90,17 @@ function Unpack($zip) {
         $hashes[$target] = Digest ([IO.File]::OpenRead($target))
     }
 }
+function CheckProgram($path) {
+    $reader = [IO.BinaryReader]::new([IO.File]::OpenRead($path))
+    try {
+        if ($reader.ReadUInt16() -ne 0x5a4d) { throw 'Missing MZ' }
+        $reader.BaseStream.Position = 60
+        $reader.BaseStream.Position = $reader.ReadUInt32()
+        if ($reader.ReadUInt32() -ne 0x4550 -or $reader.ReadUInt16() -ne 0x8664) {
+            throw 'Expected Windows x64'
+        }
+    } finally { $reader.Dispose() }
+}
 function Launch([bool]$restored) {
     $info = [Diagnostics.ProcessStartInfo]::new([IO.Path]::Combine($root, $exe))
     $info.WorkingDirectory = $root
@@ -97,6 +108,7 @@ function Launch([bool]$restored) {
     foreach ($key in @('JAP_ROOT','JAP_STAGE','JAP_SHA256','JAP_OWNER')) { $info.EnvironmentVariables.Remove($key) }
     $info.EnvironmentVariables.Remove('JAP_UPDATE_RESTORED')
     if ($restored) { $info.EnvironmentVariables['JAP_UPDATE_RESTORED'] = '1' }
+    $info.EnvironmentVariables['JAP_UPDATE_START'] = [string]$true
     [Diagnostics.Process]::Start($info)
 }
 
@@ -125,6 +137,7 @@ try {
         try { Unpack $zip } finally { $zip.Dispose() }
     } finally { $sourceFile.Dispose() }
     Layout $next
+    CheckProgram ([IO.Path]::Combine($next,$exe))
     $current = Get-AuthenticodeSignature -LiteralPath ([IO.Path]::Combine($root,$exe))
     $future = Get-AuthenticodeSignature -LiteralPath ([IO.Path]::Combine($next,$exe))
     if ($future.Status -notin @('Valid','NotSigned') -or

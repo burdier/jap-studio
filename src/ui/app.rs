@@ -49,6 +49,12 @@ pub(crate) fn run() {
                 Ok(pair) => pair,
                 Err(error) => {
                     eprintln!("Could not open window: {error}");
+                    // An updater-launched build must signal a failed first window
+                    // so the Windows helper can bring the previous version back.
+                    #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
+                    if std::env::var_os("JAP_UPDATE_START").is_some() {
+                        std::process::exit(1);
+                    }
                     cx.quit();
                     return;
                 }
