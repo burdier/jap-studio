@@ -91,3 +91,28 @@ fn choir_breaths_and_vibrato_reuse_prepared_storage() {
     }
     assert_eq!(TRACKING.replace(None), Some(0));
 }
+
+#[test]
+fn guitar_performance_uses_only_prepared_memory() {
+    use lab440_engine::{audio::synth::NativeSynthEngine, devices::synth::guitar as g};
+    let mut e = NativeSynthEngine::new(g::preset(), 48000);
+    let mut l = [0.; 256];
+    let mut r = l;
+    TRACKING.with(|n| n.set(Some(0)));
+    e.control_param(g::PLAY, 1.);
+    for i in 0..940 {
+        match i {
+            120 => e.control_param_normalized(g::CAPO, 0.75),
+            240 => e.control_param(g::NYLON, 1.),
+            360 => e.control_param(g::FUNK, 1.),
+            500 => e.midi(0x90, 62, 110),
+            510 => e.midi(0x80, 62, 0),
+            610 => e.control_param(g::STRUM, 2.),
+            _ => {}
+        }
+        e.render(&mut l, &mut r);
+    }
+    e.panic();
+    let count = TRACKING.with(|n| n.take());
+    assert_eq!(count, Some(0));
+}

@@ -1,7 +1,8 @@
 //! Real-time polyphonic DSP engine for Hay Synth (Stage + Vital-style Voice Lab + Mod Matrix).
-//! 0 allocations in render, 0 locks, 0 external dependencies.
+//! 0 allocations in render, 0 locks.
 mod checkpoint;
 mod choir;
+mod guitar;
 pub use checkpoint::Checkpoint;
 pub use performance::WorkerSlot;
 /// Host-independent per-note changes. Dispatch at the sample boundary.
@@ -853,6 +854,7 @@ impl SpaceUnit {
 }
 
 pub struct NativeSynthEngine {
+    guitar: Option<guitar::Guitar>,
     params: SynthParams,
     sample_rate: u32,
     wt: &'static WavetableBank,
@@ -982,7 +984,12 @@ impl NativeSynthEngine {
         let _ = is_x86_feature_detected!("avx");
         params.clamp_all();
         let sr = sample_rate.max(8_000);
-        let voices = (0..MAX_VOICES)
+        let voice_count = if params.engine == SynthEngineKind::Guitar {
+            0
+        } else {
+            MAX_VOICES
+        };
+        let voices = (0..voice_count)
             .map(|i| {
                 let mut voice = Voice::new((i as u32 + 1) * 19937);
                 if !matches!(usage, Preparation::LabPlugin) {
@@ -1005,6 +1012,7 @@ impl NativeSynthEngine {
         };
         let (parallel, wt) = match usage {
             Preparation::LabPlugin => (true, &EMPTY),
+            _ if params.engine == SynthEngineKind::Guitar => (false, &EMPTY),
             Preparation::Native | Preparation::Serial => (
                 params.engine == SynthEngineKind::Lab440
                     && matches!(usage, Preparation::Native)
@@ -1018,6 +1026,7 @@ impl NativeSynthEngine {
             } else {
                 None
             },
+            guitar: (params.engine == SynthEngineKind::Guitar).then(|| guitar::Guitar::new(sr)),
             params,
             sample_rate: sr,
             wt,
@@ -1077,6 +1086,21 @@ impl NativeSynthEngine {
     }
 
     pub fn control_param(&mut self, id: u16, value: f32) {
+        use crate::devices::synth::{guitar as ctl, param};
+        if !value.is_finite() {
+            return;
+        }
+        if (ctl::PLAY..=ctl::MUTE).contains(&id) {
+            if let Some(g) = &mut self.guitar {
+                g.sync(&self.params);
+                g.command(id, value);
+            }
+            return;
+        }
+        // Guitar is a distinct device, constructed off the audio thread.
+        if id == param::ENGINE && (self.guitar.is_some() || value.round() >= 10.) {
+            return;
+        }
         let was_choir = self.params.engine == SynthEngineKind::Choir;
         let was_lab = self.params.engine == SynthEngineKind::Lab440;
         let old_mpe = was_lab && self.params.get_param(crate::devices::lab440::MPE) >= 0.5;
@@ -1133,6 +1157,11 @@ impl NativeSynthEngine {
     }
 
     pub fn note_on(&mut self, note: u8, velocity: u8, pan: f32) {
+        if let Some(g) = &mut self.guitar {
+            g.sync(&self.params);
+            g.midi(0x90, note, velocity);
+            return;
+        }
         if velocity == 0 {
             self.note_off(note);
             return;
@@ -1254,6 +1283,11 @@ impl NativeSynthEngine {
 
     /// Executes a scheduled event with full per-voice MPE expression (pitch, slide Y, pressure Z, pan).
     pub fn scheduled_mpe(&mut self, key: (Option<u64>, u64), pitch: u8, action: NoteAction) {
+        if let Some(g) = &mut self.guitar {
+            g.sync(&self.params);
+            g.scheduled(key, pitch, action);
+            return;
+        }
         match action {
             NoteAction::On {
                 velocity,
@@ -1340,6 +1374,11 @@ impl NativeSynthEngine {
     }
 
     pub fn note_off(&mut self, note: u8) {
+        if let Some(g) = &mut self.guitar {
+            g.sync(&self.params);
+            g.midi(0x80, note, 0);
+            return;
+        }
         if self.params.engine == SynthEngineKind::Choir {
             self.release_choir(|v| v.note == note && v.note_id.is_none());
             return;
@@ -1369,6 +1408,11 @@ impl NativeSynthEngine {
     }
 
     pub fn all_off(&mut self) {
+        if let Some(g) = &mut self.guitar {
+            g.sync(&self.params);
+            g.stop();
+            return;
+        }
         self.sustain_pedal = false;
         self.sustained_notes.fill(false);
         self.reset_members();
@@ -1385,6 +1429,11 @@ impl NativeSynthEngine {
     }
 
     pub fn panic(&mut self) {
+        if let Some(g) = &mut self.guitar {
+            g.sync(&self.params);
+            g.stop();
+            return;
+        }
         self.dc_x_l = 0.;
         self.dc_x_r = 0.;
         self.dc_y_l = 0.;
@@ -1407,6 +1456,11 @@ impl NativeSynthEngine {
     }
 
     pub fn midi(&mut self, command: u8, data1: u8, data2: u8) {
+        if let Some(g) = &mut self.guitar {
+            g.sync(&self.params);
+            g.midi(command, data1, data2);
+            return;
+        }
         if self.params.engine == SynthEngineKind::Lab440 && self.lab_midi(command, data1, data2) {
             return;
         }
@@ -1513,6 +1567,12 @@ impl NativeSynthEngine {
     }
 
     pub fn render(&mut self, left: &mut [f32], right: &mut [f32]) {
+        if let Some(g) = &mut self.guitar {
+            g.sync(&self.params);
+            g.render(left, right, self.params.gain * self.master_volume);
+            self.probe.trace.set_guitar_phase(g.phase());
+            return;
+        }
         if self.params.engine == SynthEngineKind::Lab440 {
             self.render_lab440(left, right);
             return;
@@ -1860,7 +1920,7 @@ impl NativeSynthEngine {
 
                 // ── OSC A (7 original engines + 8th Vital-style Wavetable engine) ──
                 let (mut sl, mut sr_ch) = match params.engine {
-                    SynthEngineKind::Lab440 | SynthEngineKind::Choir => {
+                    SynthEngineKind::Lab440 | SynthEngineKind::Choir | SynthEngineKind::Guitar => {
                         unreachable!("dedicated signal path")
                     }
                     SynthEngineKind::Sub808 => {

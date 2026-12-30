@@ -6,11 +6,20 @@ use std::sync::{
 };
 const N: usize = 4096;
 pub struct Trace {
+    // Reuse the native instrument's existing audio-to-editor channel.
+    guitar_phase: AtomicU32,
     samples: Box<[AtomicU32]>,
     meta: AtomicU64,
     rate: u32,
 }
 impl Trace {
+    pub fn guitar_phase(&self) -> f32 {
+        f32::from_bits(self.guitar_phase.load(Ordering::Relaxed))
+    }
+    pub(super) fn set_guitar_phase(&self, phase: f32) {
+        self.guitar_phase.store(phase.to_bits(), Ordering::Relaxed);
+    }
+
     pub fn read(&self, seconds: f64) -> Option<(Vec<[f32; 2]>, f64)> {
         let meta = self.meta.load(Ordering::Acquire);
         let count = ((meta >> 16) & 65535) as usize;
@@ -46,6 +55,7 @@ impl Probe {
     pub(super) fn new(rate: u32) -> Self {
         Self {
             trace: Arc::new(Trace {
+                guitar_phase: AtomicU32::new(0),
                 samples: (0..N).map(|_| AtomicU32::new(0)).collect(),
                 meta: AtomicU64::new(0),
                 rate,

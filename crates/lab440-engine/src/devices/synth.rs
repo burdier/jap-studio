@@ -1,6 +1,7 @@
 //! Headless model for Hay Synth: Space + Body + Intent/Touch + Vital-style Voice Lab.
 //! No GPUI or CPAL; serializable in `.loro` projects, P2P, and JSON presets.
 pub mod choir;
+pub mod guitar;
 use std::sync::Arc;
 
 pub const CUSTOM_WT_FRAMES: usize = 8;
@@ -136,6 +137,7 @@ pub enum SynthEngineKind {
     Wavetable = 7,
     Lab440 = 8,
     Choir = 9,
+    Guitar = 10,
 }
 
 impl SynthEngineKind {
@@ -162,6 +164,7 @@ impl SynthEngineKind {
             Self::Wavetable => "Wavetable",
             Self::Lab440 => "Lab 440",
             Self::Choir => "Hay Choir",
+            Self::Guitar => "Hay Guitar",
         }
     }
 
@@ -177,6 +180,7 @@ impl SynthEngineKind {
             Self::Wavetable => "WT Frame",
             Self::Lab440 => "Pulse width",
             Self::Choir => "Vowel front",
+            Self::Guitar => "Capo",
         }
     }
 
@@ -192,6 +196,7 @@ impl SynthEngineKind {
             7 => Self::Wavetable,
             8 => Self::Lab440,
             9 => Self::Choir,
+            10 => Self::Guitar,
             _ => Self::Analog,
         }
     }
@@ -1676,7 +1681,7 @@ impl SynthParams {
             param::ENGINE
                 if matches!(
                     self.engine,
-                    SynthEngineKind::Lab440 | SynthEngineKind::Choir
+                    SynthEngineKind::Lab440 | SynthEngineKind::Choir | SynthEngineKind::Guitar
                 ) =>
             {
                 return;
@@ -1709,7 +1714,7 @@ impl SynthParams {
                 self.lab[super::lab440::offset(id)] = value.clamp(0., 1.)
             }
             param::ENGINE => {
-                self.engine = SynthEngineKind::from_u8(value.round().clamp(0.0, 9.0) as u8)
+                self.engine = SynthEngineKind::from_u8(value.round().clamp(0.0, 10.0) as u8)
             }
             param::ROOM => self.room = RoomKind::from_u8(value.round().clamp(0.0, 3.0) as u8),
             param::DISTANCE => self.distance = value.clamp(0.0, 1.0),

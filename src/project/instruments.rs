@@ -721,3 +721,26 @@ fn choir_project_restores_vowel_ensemble_and_room() {
     let reopened = ProjectDoc::import(&doc.snapshot().unwrap()).unwrap();
     assert_eq!(reopened.synths().unwrap(), vec![state]);
 }
+
+#[test]
+fn guitar_project_restores_model_capo_and_style() {
+    use crate::{
+        devices::synth::guitar,
+        musical::track::{Track, TrackKind},
+    };
+    let doc = ProjectDoc::new("Guitar").unwrap();
+    let mut params = guitar::preset();
+    params.set_param(guitar::CAPO, 7. / 12.);
+    params.set_param(guitar::NYLON, 1.);
+    params.set_param(guitar::FUNK, 1.);
+    let state = ProjectSynth {
+        id: InstrumentId(4),
+        params,
+    };
+    let mut track = Track::new("Hay Guitar", TrackKind::Synth);
+    track.instrument = Some(state.id);
+    doc.reconcile_tracks(&[track]).unwrap();
+    doc.set_synths(std::slice::from_ref(&state)).unwrap();
+    let reopened = ProjectDoc::import(&doc.snapshot().unwrap()).unwrap();
+    assert_eq!(reopened.synths().unwrap(), vec![state]);
+}
