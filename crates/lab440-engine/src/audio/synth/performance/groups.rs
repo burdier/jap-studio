@@ -85,7 +85,10 @@ impl<'a> Render<'a> {
             self.active &= !(1 << i);
             return;
         }
-        let trim = v.env * (1. - self.touch * (1. - v.velocity));
+        // Give medium strikes more body without remapping the raw velocity
+        // sent to the modulation matrix or changing either endpoint.
+        let strike = v.velocity + 0.4 * v.velocity * (1. - v.velocity);
+        let trim = v.env * (1. - self.touch * (1. - strike));
         out.0 += x * trim;
         out.1 += y * trim;
     }

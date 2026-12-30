@@ -8,6 +8,64 @@ pub fn category(index: usize) -> &'static str {
         .map_or("Lab 440", |entry| entry.1)
 }
 
+// The Level knob is part of the preset, so a project or host state can
+// override it normally. Balance the loudest 100 ms in each register and
+// leave headroom for full-velocity triads. Never boost a tail in isolation.
+pub(crate) fn factory_gain(index: usize) -> f32 {
+    #[rustfmt::skip]
+    const LEVEL: [f32; super::NAMES.len()] = [
+        0.70, 0.70, 0.84, 0.80, 0.92, 0.84, 0.92, 0.74, 0.98, 0.78, // 00–09
+        0.98, 0.98, 0.78, 0.88, 0.86, 0.94, 0.80, 0.81, 0.88, 0.70, // 10–19
+        0.88, 0.83, 0.92, 0.84, 0.84, 0.91, 0.95, 0.95, 0.98, 0.94, // 20–29
+        0.94, 0.82, 0.78, 0.94, 0.55, 0.80, 0.82, 0.94, 0.50, 0.72, // 30–39
+        0.73, 0.72, 0.82, 0.81, 0.94, 0.70, 0.96, 0.74, 0.92, 0.78, // 40–49
+    ];
+    LEVEL.get(index).copied().unwrap_or(LEVEL[0])
+}
+
+/// Give the offline converter's flat defaults a playing response when the
+/// local bank is auditioned. Project recall and host state never come here.
+pub fn voice_adapted_preset(p: &mut super::SynthParams) {
+    use super::*;
+    // scripts/lab440-bank/patch.py writes these exact normalized constants.
+    // Preserve existing velocity assignments, level and character edits.
+    if p.engine != SynthEngineKind::Lab440
+        || p.touch != 0.
+        || p.gain != 0.76
+        || [
+            (CUSTOM_GRAPH, 1.),
+            (RESISTANCE, 0.684818),
+            (CAPACITANCE, 0.5),
+            (RAIL, 0.5),
+            (FILTER_CAP, 0.5),
+            (TEMPERATURE, 0.4),
+            (B_FILTER_CAP, 0.5),
+            (B_TEMPERATURE, 0.4),
+            (VINTAGE, 0.),
+            (PUSH, 0.),
+            (STRIKE, 0.),
+        ]
+        .into_iter()
+        .any(|(id, x)| p.get_param(id) != x)
+    {
+        return;
+    }
+    let patch = LabPatch::from_params(p);
+    if patch.graph.is_legacy()
+        || patch
+            .graph
+            .iter()
+            .any(|wire| wire.from == graph::Node::Velocity)
+    {
+        return;
+    }
+    p.touch = 0.48;
+    p.gain = 0.88 + 0.07 * (1. - patch.sustain);
+    if patch.graph.connected(graph::Input::Filter) || patch.graph.connected(graph::Input::FilterB) {
+        p.set_param(STRIKE, 0.16);
+    }
+}
+
 const fn osc(interval: f32, level: f32, shape: f32, mix: f32) -> Layer {
     Layer {
         interval,
@@ -116,7 +174,7 @@ pub(super) const NEW: [(&str,&str,Patch);39] = [
         .stack(OFF,osc(-0.07,0.53,0.2,0.62),osc(0.09,0.44,-0.2,0.38)).character([0.58,0.43,0.36,0.45,0.44,0.36])),
     ("Lab 440 · Malecón Lead", "Reggaeton · Lead", Patch::voice([0.21,0.53],[1520.,0.22,1.8,155.,0.61],[8.,148.,0.5,97.],0.09)
         .stack(osc(12.,0.17,0.45,0.16),osc(0.06,0.37,0.33,0.72),OFF).character([0.65,0.35,0.31,0.53,0.35,0.41])),
-    ("Lab 440 · Silbido", "Hip-Hop · Lead", Patch::voice([0.02,0.03],[435.,0.34,0.3,140.,0.98],[25.,250.,0.77,85.],0.03).band().character([0.09,0.29,0.11,0.21,0.4,0.21])),
+    ("Lab 440 · Silbido", "Hip-Hop · Lead", Patch::voice([0.02,0.03],[130.81,0.59,0.25,140.,0.98],[25.,250.,0.77,85.],0.03).band().character([0.09,0.29,0.11,0.21,0.4,0.21])),
     ("Lab 440 · Sirena", "Reggaeton · Lead", Patch::voice([0.59,0.67],[1700.,0.31,1.1,190.,0.45],[4.,280.,0.6,103.],0.22)
         .stack(osc(12.,-0.36,0.06,0.84),osc(0.12,0.28,0.27,0.6),OFF).drop(5.,85.).character([0.36,0.39,0.27,0.3,0.38,0.45])),
     ("Lab 440 · Hielo Bell", "Trap · Bell", Patch::voice([0.1,0.04],[2300.,0.12,1.7,65.,0.71],[2.,360.,0.,320.],0.04)
@@ -127,9 +185,9 @@ pub(super) const NEW: [(&str,&str,Patch);39] = [
         .stack(osc(24.,0.37,0.02,0.04),OFF,OFF).drop(2.,7.).character([0.06,0.19,0.36,0.51,0.19,0.36])),
     ("Lab 440 · Isla Pluck", "Reggaeton · Pluck", Patch::voice([0.39,0.58],[780.,0.34,5.4,55.,0.6],[3.,132.,0.07,60.],0.11)
         .stack(osc(12.,0.3,0.03,0.83),osc(-0.07,0.42,-0.4,0.4),OFF).transient(0.7,18.,0.22).character([0.55,0.26,0.31,0.54,0.24,0.32])),
-    ("Lab 440 · Bambú Pluck", "Hip-Hop · Pluck", Patch::voice([-0.37,0.3],[590.,0.26,2.5,84.,0.73],[5.,190.,0.06,89.],0.09)
+    ("Lab 440 · Bambú Pluck", "Hip-Hop · Pluck", Patch::voice([-0.37,0.3],[118.,0.68,1.6,84.,0.73],[5.,190.,0.06,89.],0.09)
         .stack(osc(19.,0.19,0.28,0.16),OFF,OFF).band().character([0.25,0.34,0.33,0.39,0.34,0.31])),
-    ("Lab 440 · Gota Pluck", "Trap · Pluck", Patch::voice([0.28,0.67],[535.,0.43,6.,44.,0.72],[1.,123.,0.,82.],0.14)
+    ("Lab 440 · Gota Pluck", "Trap · Pluck", Patch::voice([0.28,0.67],[230.,0.43,4.,44.,0.72],[1.,123.,0.,82.],0.14)
         .stack(osc(12.,-0.22,0.,0.38),OFF,OFF).drop(7.,13.).transient(0.6,10.,0.33).character([0.26,0.18,0.32,0.47,0.16,0.34])),
     ("Lab 440 · Dembow Corto", "Reggaeton · Bass", Patch::voice([0.13,0.87],[206.,0.23,4.1,37.,0.65],[2.,99.,0.06,31.],0.36)
         .stack(osc(12.,-0.26,0.18,0.55),OFF,OFF).drop(8.,11.).character([0.28,0.06,0.49,0.27,0.0,0.0])),

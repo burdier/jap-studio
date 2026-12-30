@@ -47,6 +47,9 @@ impl Entry {
         for &(id, x) in &self.values {
             p.set_param(id, x)
         }
+        if std::env::var_os("LAB440_BANK").is_none() {
+            lab::voice_adapted_preset(&mut p);
+        }
         p.preset_name = self.name.clone();
         p
     }
