@@ -1,13 +1,13 @@
 //! Native artwork and controls share the prototype's 1250 × 436 coordinate system.
 use crate::ui::{
-    DawApp,
+    DawApp, DesignSystem,
+    components::button::{choice_control, hardware_lcd},
     guitar::{chord, fret_x, name, spacing},
 };
 use elevate::devices::synth::guitar as g;
 use gpui::{
     Bounds, Context, Div, FontWeight, Image, ImageFormat, IntoElement, MouseButton, MouseDownEvent,
-    MouseMoveEvent, Pixels, canvas, div, img, linear_color_stop, linear_gradient, prelude::*, px,
-    rgb,
+    MouseMoveEvent, Pixels, canvas, div, img, prelude::*, px, rgb,
 };
 use std::{
     cell::Cell,
@@ -27,36 +27,26 @@ static CAPO: LazyLock<Arc<Image>> = LazyLock::new(|| {
         include_bytes!("../../../assets/guitar/capo.png").to_vec(),
     ))
 });
-const GOLD: u32 = 0xf5c177;
-const INK: u32 = 0x0c1112;
-const MUTED: u32 = 0xadc2be;
 fn row() -> Div {
     div().flex().items_center().flex_shrink_0().gap(px(5.))
 }
-fn caption(label: impl IntoElement) -> Div {
+fn caption(ds: &DesignSystem, label: impl IntoElement) -> Div {
     div()
         .font_family("monospace")
         .text_size(px(10.))
-        .text_color(rgb(MUTED))
+        .text_color(rgb(ds.muted))
         .child(label)
 }
 fn button(
+    ds: &DesignSystem,
     label: impl IntoElement,
     selected: bool,
     cx: &mut Context<DawApp>,
     action: impl Fn(&mut DawApp, &mut Context<DawApp>) + 'static,
 ) -> Div {
-    row()
-        .justify_center()
+    choice_control(ds, selected, ds.accent)
         .h(px(26.))
         .px(px(10.))
-        .rounded(px(6.))
-        .cursor_pointer()
-        .bg(rgb(if selected { 0x614327 } else { 0x1a2223 }))
-        .border_1()
-        .border_color(rgb(if selected { GOLD } else { 0x394748 }))
-        .text_color(rgb(if selected { GOLD } else { 0xf7f2e8 }))
-        .hover(|b| b.border_color(rgb(GOLD)))
         .on_mouse_down(
             MouseButton::Left,
             cx.listener(move |this, _, _, cx| {
@@ -69,7 +59,8 @@ fn button(
 }
 
 impl DawApp {
-    fn guitar_art(&self, capo: u8, cx: &mut Context<Self>) -> Div {
+    fn guitar_art(&self, capo: u8, frets: [Option<u8>; 6], cx: &mut Context<Self>) -> Div {
+        let ds = &self.ds;
         let cell = Rc::new(Cell::new(Bounds::<Pixels>::default()));
         let painted = cell.clone();
         let pressed = cell.clone();
@@ -121,24 +112,25 @@ impl DawApp {
                         .h(px(150. * k)),
                 )
             })
-            .when_some(self.synth_ui.guitar.last, |el, (s, f)| {
+            .children(frets.into_iter().enumerate().filter_map(|(s, fret)| {
+                let f = fret?;
                 let mx = if f == 0 {
                     fret_x(capo) - 14.
                 } else {
                     (fret_x(capo + f - 1) + fret_x(capo + f)) * 0.5
                 };
-                el.child(
+                Some(
                     div()
                         .absolute()
                         .rounded_full()
                         .size(px(9.))
                         .border_1()
-                        .border_color(rgb(INK))
-                        .bg(rgb(0xffdb89))
+                        .border_color(rgb(ds.bg))
+                        .bg(rgb(ds.accent))
                         .left(x(mx) - px(4.5))
                         .top(y(218. + (s as f32 - 2.5) * spacing(mx)) - px(4.5)),
                 )
-            })
+            }))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, e: &MouseDownEvent, _, cx| {
@@ -168,10 +160,20 @@ impl DawApp {
         rack: bool,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
+        let ds = &self.ds;
         let p = &self.synth.params;
         let capo = g::capo(p);
         let panel = &self.synth_ui.guitar;
         let playing = panel.playing;
+        let mut positions = self
+            .player
+            .as_ref()
+            .and_then(|p| p.guitar_frets(self.active_synth_id))
+            .unwrap_or_else(|| self.synth.guitar_frets());
+        let midi = positions.iter().any(Option::is_some);
+        if let Some((s, f)) = panel.last {
+            positions[s] = Some(f);
+        }
         let phase = playing.then(|| {
             self.player
                 .as_ref()
@@ -192,32 +194,35 @@ impl DawApp {
             )
             .child(
                 button(
+                    ds,
                     if playing {
                         "■   Detener"
                     } else {
                         "▶   Tocar"
                     },
-                    false,
+                    playing,
                     cx,
                     move |app, _| app.guitar_command(g::PLAY, if playing { 0. } else { 1. }),
                 )
-                .bg(rgb(GOLD))
-                .text_color(rgb(INK))
                 .font_weight(FontWeight::BOLD)
                 .w(px(100.)),
             )
-            .child(button("Afrobeats", p.motion < 0.5, cx, |app, _| {
+            .child(button(ds, "Afrobeats", p.motion < 0.5, cx, |app, _| {
                 app.guitar_param(g::FUNK, 0.)
             }))
-            .child(button("Afrobeat funk", p.motion >= 0.5, cx, |app, _| {
-                app.guitar_param(g::FUNK, 1.)
-            }))
-            .child(caption("100 BPM   ·   4/4   ·   2 COMPASES").text_color(rgb(GOLD)))
+            .child(button(
+                ds,
+                "Afrobeat funk",
+                p.motion >= 0.5,
+                cx,
+                |app, _| app.guitar_param(g::FUNK, 1.),
+            ))
+            .child(caption(ds, "100 BPM   ·   4/4   ·   2 COMPASES").text_color(rgb(ds.accent)))
             .child(div().flex_1())
-            .child(button("Acero", p.body < 0.5, cx, |app, _| {
+            .child(button(ds, "Acero", p.body < 0.5, cx, |app, _| {
                 app.guitar_param(g::NYLON, 0.)
             }))
-            .child(button("Nailon", p.body >= 0.5, cx, |app, _| {
+            .child(button(ds, "Nailon", p.body >= 0.5, cx, |app, _| {
                 app.guitar_param(g::NYLON, 1.)
             }))
             .child(self.render_midi_button(cx))
@@ -236,28 +241,29 @@ impl DawApp {
                     .text_size(px(14.))
                     .child("Capotraste"),
             )
-            .child(div().text_color(rgb(GOLD)).child(if capo == 0 {
+            .child(div().text_color(rgb(ds.accent)).child(if capo == 0 {
                 "Sin cejilla".into()
             } else {
                 format!("Traste {capo}")
             }))
             .child(div().flex_1())
-            .child(caption(tuning).text_size(px(12.)))
+            .child(caption(ds, tuning).text_size(px(12.)))
             .child(div().flex_1())
-            .child(button("Mover cejilla", !panel.pick, cx, |a, _| {
+            .child(button(ds, "Mover cejilla", !panel.pick, cx, |a, _| {
                 a.synth_ui.guitar.pick = false
             }))
-            .child(button("Puntear", panel.pick, cx, |a, _| {
+            .child(button(ds, "Puntear", panel.pick, cx, |a, _| {
                 a.synth_ui.guitar.pick = true
             }));
         let mut frets = row()
             .flex_wrap()
             .justify_center()
-            .child(caption("TRASTE  "));
+            .child(caption(ds, "TRASTE  "));
         for f in 0..=12 {
             let active = capo == f;
             frets = frets.child(
                 button(
+                    ds,
                     if f == 0 {
                         "Sin".to_owned()
                     } else {
@@ -269,41 +275,29 @@ impl DawApp {
                 )
                 .w(px(39.))
                 .font_family("monospace")
-                .when(active, |b| {
-                    b.bg(rgb(GOLD))
-                        .text_color(rgb(INK))
-                        .font_weight(FontWeight::BOLD)
-                }),
+                .when(active, |b| b.font_weight(FontWeight::BOLD)),
             );
         }
-        let stage = div()
+        let stage = hardware_lcd(ds)
             .flex()
             .flex_col()
             .flex_1()
             .min_h(px(231.))
-            .rounded(px(14.))
             .px_3()
             .py_2()
-            .border_1()
-            .border_color(rgb(0x354542))
-            .bg(linear_gradient(
-                135.,
-                linear_color_stop(rgb(0x233332), 0.),
-                linear_color_stop(rgb(0x131c1c), 1.),
-            ))
             .child(modes)
-            .child(self.guitar_art(capo, cx))
+            .child(self.guitar_art(capo, positions, cx))
             .child(frets);
         let mut strings = row().flex_1();
         for i in (0..6).rev() {
-            let label = row().child(caption((i + 1).to_string())).child(
+            let label = row().child(caption(ds, (i + 1).to_string())).child(
                 div()
                     .font_weight(FontWeight::BOLD)
                     .text_size(px(14.))
                     .child(name(g::OPEN[i] + capo)),
             );
             strings = strings.child(
-                button(label, panel.last == Some((i, 0)), cx, move |a, _| {
+                button(ds, label, positions[i].is_some(), cx, move |a, _| {
                     a.guitar_pluck(i, 0)
                 })
                 .flex_1()
@@ -317,9 +311,10 @@ impl DawApp {
                 .flex_col()
                 .items_center()
                 .child(div().font_weight(FontWeight::BOLD).child(chord(i, capo)))
-                .child(caption(chord(i, 0)));
+                .child(caption(ds, chord(i, 0)));
             chords = chords.child(
                 button(
+                    ds,
                     label,
                     phase.is_some_and(|p| (4. * p) as usize == i),
                     cx,
@@ -337,7 +332,7 @@ impl DawApp {
                     .flex()
                     .flex_col()
                     .gap_1()
-                    .child(caption("CUERDAS AL AIRE   ·   6 → 1"))
+                    .child(caption(ds, "CUERDAS AL AIRE   ·   6 → 1"))
                     .child(strings),
             )
             .child(
@@ -346,10 +341,27 @@ impl DawApp {
                     .flex()
                     .flex_col()
                     .gap_1()
-                    .child(caption("ACORDES REALES   ·   POSICIÓN DEBAJO"))
+                    .child(caption(ds, "ACORDES REALES   ·   POSICIÓN DEBAJO"))
                     .child(chords),
             );
-        let hint = if let Some((s, f)) = panel.last {
+        let hint = if midi {
+            let keys = positions
+                .iter()
+                .enumerate()
+                .rev()
+                .filter_map(|(s, f)| {
+                    let fret = capo + (*f)?;
+                    Some(format!(
+                        "{} · {} / {}",
+                        name(g::OPEN[s] + fret),
+                        s + 1,
+                        fret
+                    ))
+                })
+                .collect::<Vec<_>>()
+                .join("    ");
+            format!("MIDI   {keys}")
+        } else if let Some((s, f)) = panel.last {
             format!(
                 "Cuerda {}   ·   Traste {}   ·   {}",
                 s + 1,
@@ -362,13 +374,19 @@ impl DawApp {
             "Arrastra la cejilla en el mástil o rasguea sobre la boca.".into()
         };
         let footer = row()
-            .child(caption("GuitarPhys  ·  DSP EN VIVO").text_color(rgb(GOLD)))
-            .child(div().ml_2().text_color(rgb(MUTED)).truncate().child(hint))
+            .child(caption(ds, "GuitarPhys  ·  DSP EN VIVO").text_color(rgb(ds.accent)))
+            .child(
+                div()
+                    .ml_2()
+                    .text_color(rgb(ds.muted))
+                    .truncate()
+                    .child(hint),
+            )
             .child(div().flex_1())
-            .child(button("Silenciar", false, cx, |a, _| {
+            .child(button(ds, "Silenciar", false, cx, |a, _| {
                 a.guitar_command(g::MUTE, 0.)
             }))
-            .child(button("↓   Guardar bucle WAV", false, cx, |a, cx| {
+            .child(button(ds, "↓   Guardar bucle WAV", false, cx, |a, cx| {
                 a.save_guitar_loop(cx)
             }));
         div()
@@ -379,8 +397,8 @@ impl DawApp {
             .min_h_0()
             .min_w_0()
             .overflow_y_scroll()
-            .bg(rgb(INK))
-            .text_color(rgb(0xfff5e7))
+            .bg(rgb(ds.bg))
+            .text_color(rgb(ds.text))
             .text_size(px(12.))
             .px_4()
             .py_2()
@@ -391,12 +409,12 @@ impl DawApp {
                     .w_full()
                     .h(px(2.))
                     .flex_shrink_0()
-                    .bg(rgb(0x2d403c))
+                    .bg(rgb(ds.border))
                     .child(
                         div()
                             .h_full()
                             .w(gpui::relative(phase.unwrap_or_default()))
-                            .bg(rgb(GOLD)),
+                            .bg(rgb(ds.accent)),
                     ),
             )
             .child(stage)

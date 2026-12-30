@@ -388,6 +388,16 @@ impl Drop for Player {
 }
 
 impl Player {
+    pub fn guitar_frets(&self, id: InstrumentId) -> Option<[Option<u8>; 6]> {
+        Some(
+            self.tracks
+                .iter()
+                .find(|t| t.instrument == Some(id))?
+                .lfo_trace
+                .as_ref()?
+                .guitar_frets(),
+        )
+    }
     pub fn guitar_phase(&self, id: InstrumentId) -> Option<f32> {
         Some(
             self.tracks

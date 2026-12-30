@@ -780,6 +780,7 @@ impl DawApp {
             return;
         };
         let now = std::time::Instant::now();
+        self.synth_ui.guitar.last = None;
         self.synth_ui.note_started_at = Some(now);
         self.synth_ui.note_released_at = None;
         self.start_lfo_preview(now);
@@ -1074,6 +1075,13 @@ impl DawApp {
         self.status_message = format!("Synth · {}", self.synth.params.preset_name);
     }
     pub(in crate::ui) fn apply_synth_preset_index(&mut self, index: usize) {
+        // A hardware program change must not swap Guitar for a Vitalis patch.
+        if self.is_guitar(self.active_synth_id) {
+            if index < 2 {
+                self.guitar_param(guitar::NYLON, index as f32);
+            }
+            return;
+        }
         self.synth_ui.ensure_user_presets_loaded();
         let presets = self
             .synth_ui

@@ -239,7 +239,14 @@ impl Render for DawApp {
             .timeline
             .advance_particles(&self.ds, arrangement_visible);
         let cursor_fx_alive = self.cursor_fx.advance();
-        let moving = self.synth_ui.guitar.playing
+        // Allow the last audio block to clear the fret markers after key-up.
+        let guitar_release = self.is_guitar(self.active_synth_id)
+            && self
+                .synth_ui
+                .note_released_at
+                .is_some_and(|t| t.elapsed().as_millis() < 160);
+        let moving = guitar_release
+            || self.synth_ui.guitar.playing
             || self.player.is_some()
             || self.toy.preview.is_some()
             || self.tail_player.is_some()

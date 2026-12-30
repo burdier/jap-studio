@@ -175,6 +175,12 @@ impl Synth {
         }
     }
 
+    pub fn guitar_frets(&self) -> [Option<u8>; 6] {
+        self.player
+            .as_ref()
+            .and_then(|p| p.lfo_trace.as_ref())
+            .map_or([None; 6], |t| t.guitar_frets())
+    }
     pub fn guitar_phase(&self) -> Option<f32> {
         Some(self.player.as_ref()?.lfo_trace.as_ref()?.guitar_phase())
     }
