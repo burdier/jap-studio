@@ -10,9 +10,10 @@ use elevate::devices::lab440::{
 };
 use gpui::{Context, ElementId, FontWeight, IntoElement, MouseButton, div, prelude::*, px, rgb};
 use std::rc::Rc;
-const ROWS: [Node; 13] = [
+const ROWS: [Node; 14] = [
     Node::Lfo,
     Node::ModEnv,
+    Node::Pulse,
     Node::Env,
     Node::FilterEnv,
     Node::Velocity,

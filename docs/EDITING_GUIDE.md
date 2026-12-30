@@ -46,6 +46,8 @@ Use in-memory or isolated null outputs for fault tests. Run the cases in `src/au
 
 **Lab 440 calibration.** `performance.rs` owns the linked stereo trim after the returns. `performance/groups.rs` maps velocity to amplitude. The calibrated factory levels in `devices/lab440/bank.rs` feed native and plugin programs. `src/ui/views/lab_pages.rs` applies the converter defaults on local bank selection. Leave host state and custom banks alone. Check `crates/lab440-engine/tests/lab_bank.rs` with the engine tests.
 
+**Lab 440 tone and modulation.** Keep the four-copy pan order consistent between scalar and grouped rendering in `performance.rs` and `performance/groups.rs`. Oscillator foldback tests live in `primitives/lab440/oscillator/spectrum.rs`. Check parallel VCF compensation at the summing input in `lab440/routing.rs` and stereo dynamics and room reset in `returns.rs`. Pulse appends source 20 in `devices/lab440/graph.rs` and shares Mod Attack (259). Preserve existing cable IDs. Check both the matrix and the cable board. Run `python3 -B scripts/lab440-bank/test_convert.py` for one-shot routing, static partials and direct-path level conversion.
+
 **Lab 440 local bank.** The native selector in `src/ui/views/synth.rs` and the Linux plugin editor open the shared browser in `src/ui/views/lab_pages/`. The catalog keeps the original program IDs and caches search terms. The browser holds selection, filters, history and focus. The view renders only visible rows. Keep favorites under the user's Lab data directory and instantiate patches only on activation.
 
 

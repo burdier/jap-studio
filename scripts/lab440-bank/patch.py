@@ -4,7 +4,7 @@ import math
 from collections import Counter
 from dataclasses import dataclass
 
-from spectrum import table, unit, sample_body
+from spectrum import table, table_partials, fit, unit, sample_body
 
 
 def norm(value, low, high):
@@ -73,6 +73,7 @@ class Layer:
 
 def sources(s, mods, limits):
     layers = []
+    upper = []
     noise = 0
     get = s.get
     for i in range(1, 4):
@@ -84,10 +85,13 @@ def sources(s, mods, limits):
             level = unit(max([0.] + [abs(a)*.5 for _, d, a, _ in mods if d == k+"level"]))
         if level < .005:
             continue
+        h = None
         try:
-            wave = table(s["wavetables"][i-1], get(k+"wave_frame", 0), limits)
+            h = table_partials(s["wavetables"][i-1], get(k+"wave_frame", 0), limits)
+            wave = fit(h)
         except (ValueError, KeyError, IndexError, TypeError):
             limits.add("unreadable table replaced with saw")
+            h = None
             wave = (0., 1., 0.)
         if get(k+"distortion_type", 0) or get(k+"spectral_morph_type", 0):
             limits.add("spectral warping omitted")
@@ -95,6 +99,14 @@ def sources(s, mods, limits):
             limits.add("fixed oscillator now tracks MIDI")
         pitch = get(k+"transpose", 0) + get(k+"tune", 0)
         layers.append(Layer(k, level, pitch, wave, int(get(k+"destination", 0))))
+        # A basis with a mandatory fundamental can turn an overtone-led
+        # wavetable into a sub. Reserve spare VCOs for its dominant partials.
+        # Only split static layers so the original pitch routes stay intact.
+        if h and h[0] < 0.25 * max(h) and not any(d.startswith(k) for _, d, _, _ in mods):
+            for harmonic in (2, 3, 4):
+                strength = h[harmonic-1] / max(h)
+                if strength >= 0.65:
+                    upper.append((strength*level, len(layers)-1, harmonic))
     if get("sample_on", 0):
         gain = unit(get("sample_level", .25))
         if not layers:
@@ -137,6 +149,20 @@ def sources(s, mods, limits):
     shift = get("voice_transpose", 0) + get("voice_tune", 0)
     for layer in layers:
         layer.pitch += shift
+    # Never spend a spare oscillator at the cost of an existing pitch.
+    for strength, index, harmonic in sorted(upper, reverse=True):
+        if len(layers) >= 4:
+            break
+        original = layers[index]
+        extra = Layer(original.name, strength, original.pitch + 12*math.log2(harmonic),
+                      (0., 0.8, 0.85), original.destination)
+        trial = layers + [extra]
+        check = set()
+        voice(trial, check)
+        if check:
+            continue
+        layers.append(extra)
+        limits.add("upper partials on spare VCOs")
     return layers, noise
 
 
@@ -243,12 +269,37 @@ def effects(s, p, limits):
                             get("reverb_high_shelf_gain", -1)/48),
                   347: unit(get("reverb_size", .5))})
     if get("compressor_on"):
-        limits.add("single-band downward compressor")
+        limits.add("linked two-band downward compressor")
         bands = ("low", "band", "high")
         threshold = sum(get(f"compressor_{b}_upper_threshold", -24) for b in bands)/3
         slope = sum(get(f"compressor_{b}_upper_ratio", .5) for b in bands)/3
         p.update({348: unit(get("compressor_mix", 1)), 349: unit((threshold + 48) / 48),
                   350: norm(1/max(.0625, 1-slope), 1, 16)})
+
+
+def compressor_headroom(s, p, limits):
+    # The source compressor has output trims on each band. Lab's mix has
+    # no separate makeup knob. For direct patches, spend available VCO
+    # headroom and shift the threshold with it. Preserve all layer ratios.
+    # Leave filter drive, noise balance and audio-rate pitch routes alone.
+    if (not s.get("compressor_on") or s.get("filter_1_on") or s.get("filter_2_on")
+            or p[263] or not p.get(348)):
+        return
+    trim = min(s.get(f"compressor_{b}_gain", 0) for b in ("low", "band", "high"))
+    if trim <= 0:
+        return
+    levels = {k: 2*p[k]-1 for k in (187, 191, 195)}
+    levels[256] = p[256]
+    peak = max(abs(x) for x in levels.values())
+    if not 0 < peak < 1:
+        return
+    # Limit pre-drive to 4 dB, even for extreme upward-compression patches.
+    boost = min(4., 0.5 * trim * p[348], -20*math.log10(peak))
+    gain = 10**(boost/20)
+    for k, value in levels.items():
+        p[k] = unit(value*gain if k == 256 else .5 + .5*value*gain)
+    p[349] = unit(p[349] + boost/48)
+    limits.add("bounded compressor makeup at mixer")
 
 
 def audio_path(s, sources, p, wires, limits):
@@ -313,6 +364,24 @@ def audio_path(s, sources, p, wires, limits):
     return targets
 
 
+def pulse_width(s, name):
+    # An envelope-mode LFO with an initial high plateau followed by silence
+    # fires once per key. Its falling edge is a fraction of the whole cycle.
+    if s.get(name+"_sync_type") != 2 or s.get(name+"_delay_time") or s.get(name+"_phase"):
+        return None
+    points = s["lfos"][int(name[4:])-1].get("points", [])
+    pairs = list(zip(points[::2], points[1::2]))
+    if pairs and pairs[0] == (0, 1):
+        pairs.pop(0)
+    if len(pairs) != 4 or pairs[0] != (0, 0) or pairs[-1] != (1, 1):
+        return None
+    (end, high), (fall, low) = pairs[1:3]
+    if high != 0 or low != 1 or abs(fall-end) > 0.01:
+        return None
+    width = period(s, name)[0] * end
+    return width if 0.001 <= width <= 2. else None
+
+
 def modulate(s, mods, targets, p, wires, limits):
     weights = Counter()
     for src, dst, amt, _ in mods:
@@ -320,10 +389,17 @@ def modulate(s, mods, targets, p, wires, limits):
             weights[src] += abs(amt)
     cv = {"env_1": 6, "pressure": 8, "aftertouch": 8, "slide": 9, "velocity": 10, "mod_wheel": 11}
     for name, _ in weights.most_common():
-        if name.startswith("env_") and name != "env_1" and 7 not in cv.values():
+        if name.startswith("env_") and name != "env_1" and 7 not in cv.values() and 20 not in cv.values():
             cv[name] = 7
             envelope(s, name, 259, p, limits)
         if name.startswith("lfo_") and 5 not in cv.values():
+            width = pulse_width(s, name)
+            if width and 7 not in cv.values() and 20 not in cv.values() and not any(
+                    bipolar for src, _, _, bipolar in mods if src == name):
+                cv[name] = 20
+                p[259] = norm(width, .001, 2.)
+                limits.add("single pulse via modulation attack")
+                continue
             cv[name] = 5
             seconds, beats = period(s, name)
             p[257] = norm(1 / seconds, .05, 40)
@@ -390,6 +466,7 @@ def adapt(raw):
     envelope(s, "env_1", 168, p, limits)
     oscillators(s, layers, slots, base, noise, p, limits)
     effects(s, p, limits)
+    compressor_headroom(s, p, limits)
     wires = {}
     inputs = [(j, o.destination) for o, j in zip(layers, slots)]
     if noise:

@@ -102,6 +102,11 @@ impl DawApp {
                     (l::MOD_RELEASE, "Release"),
                 ],
             ),
+            Pulse => (
+                "One-shot pulse",
+                "Each note starts one pulse. Duration shares the Mod ENV attack control.",
+                &[(l::MOD_ATTACK, "Duration")],
+            ),
             FilterEnv => (
                 "Filter envelope",
                 "Sweep controls the cutoff. Snap and Res hit need a physical filter.",

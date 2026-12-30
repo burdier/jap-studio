@@ -63,6 +63,52 @@ class BankTests(unittest.TestCase):
         bits = [round(p[i]*2097152) for i in range(273, 305)]
         self.assertTrue(any(word & 511 == (4 << 5 | 13) for word in bits))
 
+    def test_one_shot_pitch_and_periodic_pitch_use_different_sources(self):
+        raw = fixture()
+        s = raw["settings"]
+        s.update(osc_1_level=.8, osc_1_transpose=0, lfo_1_frequency=3, lfo_1_sync=0,
+                 lfos=[{"points": [0, 1, 0, 0, .5, 0, .5, 1, 1, 1]}],
+                 modulations=[{"source": "lfo_1", "destination": "osc_1_transpose"}],
+                 modulation_1_amount=.125)
+        for mode, bipolar, expected in [(2, 0, 20), (0, 0, 5), (2, 1, 5)]:
+            s.update(lfo_1_sync_type=mode, modulation_1_bipolar=bipolar)
+            p, _ = adapt(raw)
+            pitch = [round(p[i]*2097152) & 31 for i in range(273, 305)
+                     if p[i] and round(p[i]*2097152) & 511 in (5, 20)]
+            self.assertEqual(pitch, [expected])
+            if expected == 20:
+                self.assertAlmostEqual(.001 * 2000**p[259], .0625)
+
+    def test_dominant_partials_only_split_static_oscillators(self):
+        raw = fixture()
+        s = raw["settings"]
+        s.update(osc_1_level=.4, osc_1_transpose=0, modulations=[])
+        wave = [math.sin(2*x) + .8*math.sin(3*x) for x in (i*math.tau/128 for i in range(128))]
+        frame = s["wavetables"][0]["groups"][0]["components"][0]["keyframes"][0]
+        frame["wave_data"] = base64.b64encode(struct.pack("<128f", *wave)).decode()
+        p, info = adapt(raw)
+        self.assertEqual(info["vcos"], 3)
+        intervals = sorted([24*p[188], 48*(p[192]-.5)])
+        self.assertAlmostEqual(intervals[0], 12.)
+        self.assertAlmostEqual(intervals[1], 12*math.log2(3))
+        s.update(modulations=[{"source": "velocity", "destination": "osc_1_transpose"}],
+                 modulation_1_amount=.125)
+        self.assertEqual(adapt(raw)[1]["vcos"], 1)
+
+    def test_direct_compressor_makeup_respects_headroom_and_filter_drive(self):
+        raw = fixture()
+        s = raw["settings"]
+        s.update(osc_1_level=.3, osc_1_transpose=0, osc_2_level=.15, osc_2_on=1,
+                 modulations=[], filter_2_on=0, compressor_on=1,
+                 compressor_low_gain=16, compressor_band_gain=16, compressor_high_gain=16)
+        s["wavetables"] *= 2
+        p, _ = adapt(raw)
+        self.assertAlmostEqual(p[256]/(2*p[187]-1), 2.)
+        self.assertAlmostEqual(20*math.log10(p[256]/.3), 4.)
+        self.assertAlmostEqual(48*p[349]-48, -20.)
+        s["filter_2_on"] = 1
+        self.assertAlmostEqual(adapt(raw)[0][256], .3)
+
     def test_sync(self):
         self.assertEqual(period({"delay_sync": 3, "delay_tempo": 9}, "delay")[1], 1/3)
 

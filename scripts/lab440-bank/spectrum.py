@@ -77,7 +77,7 @@ def fit(h):
     return sine, saw / max(1e-9, sum(gains[1:])), mix
 
 
-def table(wavetable, position, limits):
+def table_partials(wavetable, position, limits):
     spectra = []
     for group in wavetable.get("groups", []):
         components = group.get("components", [])
@@ -96,7 +96,11 @@ def table(wavetable, position, limits):
         spectra.append(h)
     if not spectra:
         raise ValueError("empty table")
-    return fit([sum(band) for band in zip(*spectra)])
+    return [sum(band) for band in zip(*spectra)]
+
+
+def table(wavetable, position, limits):
+    return fit(table_partials(wavetable, position, limits))
 
 
 def sample_body(sample):

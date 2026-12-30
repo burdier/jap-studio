@@ -83,6 +83,7 @@ pub(super) struct LabVoice {
     env_time: f64,
     env: f64,
     level: f64,
+    pulse_duration: f32,
     released: bool,
     done: bool,
     primary: Oscillator,
@@ -114,6 +115,8 @@ impl LabVoice {
         *self = Self {
             rate,
             note: note as f64,
+            // Changing Mod ENV attack cannot retrigger a held one-shot.
+            pulse_duration: patch.mod_attack,
             color: character::Character::new(rate, id, patch),
             vcf_a: filter::Vcf::new(note as f64, rate, patch, false),
             vcf_b: filter::Vcf::new(note as f64, rate, patch, true),

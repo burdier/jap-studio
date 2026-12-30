@@ -26,13 +26,14 @@ pub enum Node {
     Out,
     FilterEnv,
     FilterB,
+    Pulse,
 }
 impl Node {
-    pub const ALL: [Self; 20] = {
+    pub const ALL: [Self; 21] = {
         use Node::*;
         [
             Vco1, Vco2, Vco3, Vco4, Noise, Lfo, Env, ModEnv, Pressure, Slide, Velocity, Wheel, Mix,
-            Filter, Drive, Ring, Vca, Out, FilterEnv, FilterB,
+            Filter, Drive, Ring, Vca, Out, FilterEnv, FilterB, Pulse,
         ]
     };
     pub fn label(self) -> &'static str {
@@ -57,6 +58,7 @@ impl Node {
             "OUT",
             "Filter ENV",
             "VCF B",
+            "Pulse",
         ][self as usize]
     }
     pub fn is_cv(self) -> bool {
@@ -70,6 +72,7 @@ impl Node {
                 | Self::Velocity
                 | Self::Wheel
                 | Self::FilterEnv
+                | Self::Pulse
         )
     }
 }
@@ -385,6 +388,22 @@ impl Graph {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn pulse_appends_a_cv_source_without_renumbering_existing_cables() {
+        assert_eq!(Node::FilterB as u8, 19);
+        let mut graph = Graph::empty();
+        graph.connect(Node::Pulse, Input::Pitch1, -0.25).unwrap();
+        graph.connect(Node::Pulse, Input::CutoffB, 0.5).unwrap();
+        assert!(graph.connect(Node::Pulse, Input::Vca, 1.).is_err());
+        let slots = graph.encoded();
+        assert_eq!((slots[0] * SCALE) as u32, (751 << 9) | 20);
+        assert_eq!(
+            (slots[1] * SCALE) as u32,
+            (1 << 20) | (1501 << 9) | (1 << 5) | 20
+        );
+        assert_eq!(Graph::decode(&slots), graph);
+    }
+
     #[test]
     fn lab440_rejects_cycles_bad_slots_and_invalid_cv_without_changing_live_patch() {
         let mut g = Graph::default();
