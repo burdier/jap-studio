@@ -511,11 +511,7 @@ impl DawApp {
                         .child(div().flex().gap(px(4.)).children(
                             [(0u8, "Classic"), (2, "BJT Ladder"), (1, "OTA Band")].map(
                                 |(pos, label)| {
-                                    let active = match pos {
-                                        2 => p.ladder,
-                                        1 => p.bandpass,
-                                        _ => !physical,
-                                    };
+                                    let active = [!physical, p.bandpass, p.ladder][pos as usize];
                                     pill_button(ds, label, active, ds.orange)
                                         .id(("lab-filter", pos as usize))
                                         .on_click(cx.listener(move |this, _, _, cx| {
@@ -532,18 +528,13 @@ impl DawApp {
                             ),
                         ))
                         .child(
-                            pill_button(
-                                ds,
-                                "VCF B →",
-                                p.graph.connected(lab440::graph::Input::FilterB),
-                                ds.cyan,
-                            )
-                            .id("lab-edit-vcf-b")
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.open_filter_b();
-                                cx.stop_propagation();
-                                cx.notify();
-                            })),
+                            pill_button(ds, "VCF B →", p.graph.filter_connected(true), ds.cyan)
+                                .id("lab-edit-vcf-b")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.open_filter_b();
+                                    cx.stop_propagation();
+                                    cx.notify();
+                                })),
                         ),
                 )
                 .child(
@@ -578,7 +569,7 @@ impl DawApp {
                         }),
                     ),
                 )
-                .child(note(if !p.graph.connected(lab440::graph::Input::Filter) {
+                .child(note(if !p.graph.filter_connected(false) {
                     "Connect the mixer to VCF A to hear this filter."
                 } else if !p.graph.connected(lab440::graph::Input::Cutoff) {
                     "Connect Filter ENV to Cutoff A to hear Snap and Res hit."

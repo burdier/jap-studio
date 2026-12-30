@@ -28,9 +28,10 @@ fn trace((from, to): Link, mut bezier: impl FnMut(XY, XY, XY)) {
     // Let a series patch turn through the gap between the two cards.
     // Both ends stay outside their jacks, even when wired B to A.
     if matches!(
-        (from, to),
-        (Node::Filter, Input::FilterB) | (Node::FilterB, Input::Filter)
-    ) {
+        (from, to.node()),
+        (Node::Filter, Node::FilterB) | (Node::FilterB, Node::Filter)
+    ) && !to.is_cv()
+    {
         let rail = board::filter_gap();
         let right = x + 28.;
         let left = u - 28.;
@@ -48,7 +49,7 @@ fn trace((from, to): Link, mut bezier: impl FnMut(XY, XY, XY)) {
     let rail = if back {
         8. + lane * 3.
     } else {
-        294. + lane * 3.
+        board::HEIGHT - 26. + lane * 3.
     };
     let a = x + 22. + lane * 2.5;
     let b = u - 22. - lane * 2.5;
@@ -254,8 +255,14 @@ mod tests {
             (Node::Mix, Input::Filter),
             (Node::Filter, Input::FilterB),
             (Node::FilterB, Input::Filter),
+            (Node::Filter, Input::FilterBHP12),
+            (Node::FilterB, Input::FilterLP12),
             (Node::Mix, Input::FilterB),
             (Node::FilterB, Input::Vca),
+            (Node::Mix, Input::Body),
+            (Node::Drive, Input::Presence),
+            (Node::Mix, Input::BodyLow),
+            (Node::Filter, Input::PresenceLow),
             (Node::Vco2, Input::Out),
             (Node::Pressure, Input::Pitch1),
         ] {

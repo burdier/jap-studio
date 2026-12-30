@@ -1,6 +1,24 @@
 //! Filter control voltages, topology transitions and the single-voice path.
 use super::{ClassicCoefficients, Filter, LabPatch, halfband, ladder, ota};
-use crate::devices::lab440::FilterParams;
+use crate::devices::lab440::{FilterParams, graph::Input};
+
+#[derive(Clone, Copy, Default, PartialEq)]
+pub(super) enum Response {
+    #[default]
+    Low24,
+    Low12,
+    High12,
+}
+
+impl Response {
+    pub(super) fn for_patch(p: &LabPatch, second: bool) -> Self {
+        match p.graph.filter_input(second) {
+            Input::FilterLP12 | Input::FilterBLP12 => Self::Low12,
+            Input::FilterHP12 | Input::FilterBHP12 => Self::High12,
+            _ => Self::Low24,
+        }
+    }
+}
 
 // The two circuits share the equations, never their capacitor voltages,
 // oversampling histories, smoothed cutoff or topology crossfades.
@@ -17,6 +35,7 @@ pub(super) struct Vcf {
     pub(super) ladder: ladder::Ladder,
     ladder_active: bool,
     filter_active: bool,
+    response: Response,
     pub(super) prev_output: f64,
     transition: f64,
     pub(super) transition_left: f64,
@@ -56,6 +75,7 @@ impl Vcf {
             hq: c.hq,
             ladder_active: c.ladder,
             bandpass_active: c.bandpass,
+            response: Response::for_patch(patch, second),
             filter_active: second || patch.filter_connected || !patch.graph.is_legacy(),
             ladder_cv_rate: 1. - 0.98_f64.powf(44100. / rate),
             ..Self::default()
@@ -95,11 +115,19 @@ impl Vcf {
             self.classic.update(self.cutoff, rate, c.drive);
             let g = self.classic.g;
             let den1 = 1. + g * (g + 2.);
-            let den2 = 1. + g * (g + 1. / (0.5 + 2. * resonance));
+            let k = 1. / (0.5 + 2. * resonance);
+            let den2 = 1. + g * (g + k);
             x = self.pair.process(x, doubled, |mut x| {
                 if connected {
-                    let mid = self.filter[0].lowpass(x, g, den1);
-                    x = self.filter[1].lowpass(mid, g, den2);
+                    if self.response == Response::Low24 {
+                        x = self.filter[0].step(x, g, den1).0;
+                    }
+                    let (low, band) = self.filter[1].step(x, g, den2);
+                    x = if self.response == Response::High12 {
+                        x - low - k * band
+                    } else {
+                        low
+                    };
                 }
                 self.classic.saturate(x)
             });
@@ -148,11 +176,14 @@ impl Vcf {
         } else {
             self.cutoff + cv_rate * (target - self.cutoff)
         };
+        let response = Response::for_patch(patch, self.second);
         let switched = self.hq != c.hq
+            || self.response != response
             || self.bandpass_active != c.bandpass
             || self.ladder_active != c.ladder
             || self.filter_active != connected;
         if switched {
+            self.response = response;
             self.hq = c.hq;
             self.pair = halfband::Pair::default();
             self.filter_active = connected;
@@ -187,5 +218,47 @@ impl Vcf {
         }
         self.prev_output = x;
         x
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::devices::lab440::graph::{Graph, Node};
+    use std::f64::consts::TAU;
+
+    fn gain_db(input: Input, hz: f64, hq: bool) -> f64 {
+        let mut p = LabPatch {
+            graph: Graph::empty(),
+            hq,
+            cutoff: 1_000.,
+            resonance: 0.1,
+            ..LabPatch::default()
+        };
+        p.graph.connect(Node::Vco1, input, 1.).unwrap();
+        let mut vcf = Vcf::new(60., 48_000., &p, false);
+        let mut energy = 0.;
+        for i in 0..9600 {
+            let t = i as f64 / 48_000.;
+            let y = vcf.vcf(&p, (TAU * hz * t).sin(), t, 1., 0., 0.);
+            if i >= 4800 {
+                energy += y * y;
+            }
+        }
+        10. * (energy / 2400.).log10()
+    }
+
+    #[test]
+    fn classic_jacks_preserve_the_passband_and_select_the_stopband_slope() {
+        for hq in [false, true] {
+            let gain = |input, hz| gain_db(input, hz, hq);
+            assert!(gain(Input::FilterLP12, 125.).abs() < 0.2);
+            assert!(gain(Input::FilterHP12, 8000.).abs() < 0.2);
+            let low = gain(Input::FilterLP12, 4000.);
+            let high = gain(Input::FilterHP12, 250.);
+            assert!((-25.5..-23.5).contains(&low));
+            assert!((-25.5..-23.5).contains(&high));
+            assert!(gain(Input::Filter, 4000.) < -48.);
+        }
     }
 }

@@ -151,7 +151,11 @@ impl DawApp {
             ),
             Filter => (
                 "VCF A · Filter",
-                "Strike opens the filter with playing velocity. Patch Filter ENV into Cutoff to use Sweep.",
+                if p.ladder || p.bandpass {
+                    "Strike opens the filter with playing velocity. Patch Filter ENV into Cutoff to use Sweep."
+                } else {
+                    "Classic uses one input per filter. Choose In for LP24, LP12 for a gentler slope or HP12 to cut lows."
+                },
                 &[
                     (l::CUTOFF, "Cutoff"),
                     (l::RESONANCE, "Res"),
@@ -166,8 +170,8 @@ impl DawApp {
             ),
             FilterB => (
                 "VCF B · Filter",
-                if !p.graph.connected(Input::FilterB) {
-                    "Choose Series or Parallel above, or drag an audio cable to In and connect Out."
+                if !p.graph.filter_connected(true) {
+                    "Choose Series or Parallel, or patch audio into In, LP12 or HP12. The slope jacks work in Classic."
                 } else if p.graph.amount(Node::FilterEnv, Input::CutoffB) == 0. {
                     "Patch Filter ENV into Cutoff to use Sweep. Use a separate LFO cable for movement."
                 } else {
@@ -196,7 +200,7 @@ impl DawApp {
             ),
             Vca => (
                 "Amplifier",
-                "Gain sums modulation inputs. With Gain unplugged the gate stays open while the key is down.",
+                "Body shapes 360 Hz and Presence 2.7 kHz. Low sends fade from full at C3 to zero at C4. Keep In connected for full range.",
                 &[
                     (l::RELEASE, "Release"),
                     (l::PRESSURE_DEPTH, "Pressure"),

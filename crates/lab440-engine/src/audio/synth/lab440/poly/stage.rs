@@ -1,6 +1,9 @@
 //! Run one complete VCF across four voices. In series the second stage
 //! consumes the first stage's decimated, saturated, rounded output.
-use super::super::{filter, ladder};
+use super::super::{
+    filter::{self, Response},
+    ladder,
+};
 use super::{LabPatch, LabVoice, Lane};
 
 #[inline]
@@ -90,7 +93,15 @@ where
             );
         }
     } else {
-        cascade(&mut x, &mut u, &mut v, g, resonance, c.hq);
+        cascade(
+            &mut x,
+            &mut u,
+            &mut v,
+            g,
+            resonance,
+            c.hq,
+            Response::for_patch(p, SECOND),
+        );
     }
     std::array::from_fn(|i| {
         let voice = &mut voices[i];
@@ -116,7 +127,7 @@ where
 }
 
 // Pack independent voices, keeping the same division and rounding order
-// as Filter::lowpass. The second HQ step sees the updated capacitors.
+// as Filter::step. The second HQ step sees the updated capacitors.
 #[inline(never)]
 fn cascade<const N: usize>(
     x: &mut [[f64; N]; 2],
@@ -125,6 +136,7 @@ fn cascade<const N: usize>(
     g: [f64; N],
     resonance: [f64; N],
     hq: bool,
+    response: Response,
 ) {
     let k = resonance.map(|r| 1. / (0.5 + 2. * r));
     let denominators = [
@@ -132,14 +144,18 @@ fn cascade<const N: usize>(
         std::array::from_fn(|i| 1. + g[i] * (g[i] + k[i])),
     ];
     for sample in x.iter_mut().take(if hq { 2 } else { 1 }) {
-        for stage in 0..2 {
+        for stage in usize::from(response != Response::Low24)..2 {
             for i in 0..N {
                 let band =
                     (u[stage][i] + g[i] * (sample[i] - v[stage][i])) / denominators[stage][i];
                 let low = v[stage][i] + g[i] * band;
                 u[stage][i] = 2. * band - u[stage][i];
                 v[stage][i] = 2. * low - v[stage][i];
-                sample[i] = low;
+                sample[i] = if response == Response::High12 {
+                    sample[i] - low - k[i] * band
+                } else {
+                    low
+                };
             }
         }
     }

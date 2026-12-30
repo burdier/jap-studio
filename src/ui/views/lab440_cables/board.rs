@@ -8,11 +8,17 @@ use crate::ui::{
 use gpui::{FontWeight, Stateful};
 
 pub(super) const WIDTH: f32 = 1072.;
-pub(super) const HEIGHT: f32 = 320.;
+pub(super) const HEIGHT: f32 = 354.;
 pub(super) const CARD: f32 = 142.;
 const PITCH: f32 = 210.;
 const HEAD: f32 = 21.;
-const ROW: f32 = 21.;
+fn row_height(node: Node) -> f32 {
+    match node {
+        Node::Filter | Node::FilterB => 15.,
+        Node::Vca | Node::Drive | Node::Ring | Node::Noise => 17.,
+        _ => 21.,
+    }
+}
 
 pub(super) fn ink(node: Node) -> u32 {
     use Node::*;
@@ -54,9 +60,9 @@ fn origin(node: Node) -> XY {
         FilterB => (2, 141.),
         Env => (2, 244.),
         Vca => (3, 32.),
-        Drive => (3, 104.),
-        Ring => (3, 176.),
-        Noise => (3, 248.),
+        Drive => (3, 162.),
+        Ring => (3, 224.),
+        Noise => (3, 286.),
         Out => (4, 32.),
         Pressure => (4, 85.),
         Slide => (4, 138.),
@@ -71,7 +77,7 @@ fn inputs(node: Node) -> impl Iterator<Item = Input> {
         .filter(move |input| input.node() == node)
 }
 fn height(node: Node) -> f32 {
-    HEAD + ROW * inputs(node).count().max(1) as f32 + 3.
+    HEAD + row_height(node) * inputs(node).count().max(1) as f32 + 3.
 }
 pub(super) fn filter_gap() -> f32 {
     (origin(Node::Filter).1 + height(Node::Filter) + origin(Node::FilterB).1) * 0.5
@@ -94,7 +100,16 @@ pub(super) fn endpoint(jack: Jack) -> XY {
         Jack::Send(_) => (CARD, 0),
         Jack::Receive(i) => (0., inputs(i.node()).position(|p| p == i).unwrap_or(0)),
     };
-    (x + side, y + HEAD + ROW * (row as f32 + 0.5))
+    (
+        x + side,
+        y + HEAD + row_height(jack.node()) * (row as f32 + 0.5),
+    )
+}
+fn jack_width(jack: Jack) -> f32 {
+    match jack {
+        Jack::Receive(Input::Body | Input::Presence | Input::BodyLow | Input::PresenceLow) => CARD,
+        _ => CARD / 2.,
+    }
 }
 pub(super) fn jack_at((x, y): XY, slack: f32) -> Option<Jack> {
     Node::ALL.into_iter().flat_map(jacks).find(|&jack| {
@@ -104,7 +119,7 @@ pub(super) fn jack_at((x, y): XY, slack: f32) -> Option<Jack> {
         } else {
             x - u
         };
-        (-slack..CARD / 2.).contains(&d) && (y - v).abs() < ROW / 2.
+        (-slack..jack_width(jack)).contains(&d) && (y - v).abs() < row_height(jack.node()) / 2.
     })
 }
 pub(super) fn muted(app: &DawApp, node: Node) -> bool {
@@ -114,7 +129,7 @@ pub(super) fn muted(app: &DawApp, node: Node) -> bool {
         _ => layer_id(node).is_some_and(|id| app.synth.params.get_param(id) == 0.5),
     }
 }
-fn detail(app: &DawApp, node: Node) -> String {
+fn detail(app: &DawApp, graph: &Graph, node: Node) -> String {
     use Node::*;
     let p = &app.synth.params;
     match node {
@@ -126,8 +141,24 @@ fn detail(app: &DawApp, node: Node) -> String {
         ),
         Noise => format!("{:.0}%", 100. * p.get_param(lab440::NOISE_LEVEL)),
         Mix => "Σ".into(),
-        Filter => lab440::filter_name(p.get_param(lab440::FILTER_MODEL)).into(),
-        FilterB => lab440::filter_name(p.get_param(lab440::B_FILTER_MODEL)).into(),
+        Filter | FilterB => {
+            let second = node == FilterB;
+            let model = p.get_param(if second {
+                lab440::B_FILTER_MODEL
+            } else {
+                lab440::FILTER_MODEL
+            });
+            if model < 0.25 {
+                match graph.filter_input(second) {
+                    Input::FilterLP12 | Input::FilterBLP12 => "LP12",
+                    Input::FilterHP12 | Input::FilterBHP12 => "HP12",
+                    _ => "LP24",
+                }
+                .into()
+            } else {
+                lab440::filter_name(model).into()
+            }
+        }
         Env => "ADSR".into(),
         FilterEnv => "Sweep".into(),
         ModEnv => "CV".into(),
@@ -196,7 +227,7 @@ fn card(app: &DawApp, graph: &Graph, node: Node, selected: bool, active: Option<
                     div()
                         .text_size(px(9.5))
                         .text_color(rgb(if on || selected { accent } else { ds.muted }))
-                        .child(detail(app, node)),
+                        .child(detail(app, graph, node)),
                 ),
         );
     for jack in jacks(node) {
@@ -253,13 +284,13 @@ fn card(app: &DawApp, graph: &Graph, node: Node, selected: bool, active: Option<
             .child(label);
         let row = div()
             .absolute()
-            .top(px(endpoint(jack).1 - y - ROW * 0.5 - 1.))
+            .top(px(endpoint(jack).1 - y - row_height(node) * 0.5 - 1.))
             .flex()
             .items_center()
-            .gap(px(5.))
-            .px(px(6.))
-            .w(px(CARD / 2. - 1.))
-            .h(px(ROW))
+            .gap(px(4.))
+            .px(px(4.))
+            .w(px(jack_width(jack) - 1.))
+            .h(px(row_height(node)))
             .rounded(px(5.))
             .when(highlighted, |r| r.bg(rgb(blend_color(ds.panel, color, 25))));
         card = card.child(if out {
@@ -328,6 +359,9 @@ mod tests {
                     13.
                 };
                 assert_eq!(jack_at((x, v), 0.), Some(jack));
+                if jack_width(jack) == CARD {
+                    assert_eq!(jack_at((u + 0.75 * CARD, v), 0.), Some(jack));
+                }
             }
         }
     }

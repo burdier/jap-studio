@@ -130,10 +130,11 @@ fn filter_inputs(
     cutoff: f32,
     depth: f32,
 ) -> (f64, f32, f64) {
-    let (input, cut, res) = if second {
-        (Input::FilterB, Input::CutoffB, Input::ResonanceB)
+    let input = g.filter_input(second);
+    let (cut, res) = if second {
+        (Input::CutoffB, Input::ResonanceB)
     } else {
-        (Input::Filter, Input::Cutoff, Input::Resonance)
+        (Input::Cutoff, Input::Resonance)
     };
     // Each filter already applies its own calibrated sweep.
     let extra = g.sum(cut, values) - values[Node::FilterEnv as usize] * depth;
@@ -179,16 +180,21 @@ impl LabVoice {
     ) {
         let g = &p.graph;
         let sum = |jack| g.sum(jack, values);
-        let mut audio_sum = |input| {
+        // All VCA jacks share this pair. Advance its delay once.
+        if self.routing.align_at == Some(node) {
+            self.align.returns = self.align.process(
+                p,
+                values[Node::Filter as usize],
+                values[Node::FilterB as usize],
+            );
+        }
+        let audio_sum = |input| {
             if self.routing.parallel & bit(node) == 0 {
                 return sum(input);
             }
             let mut aligned = *values;
             let a = Node::Filter as usize;
             let b = Node::FilterB as usize;
-            if self.routing.align_at == Some(node) {
-                self.align.returns = self.align.process(p, values[a], values[b]);
-            }
             [aligned[a], aligned[b]] = self.align.returns;
             g.sum(input, &aligned)
         };
@@ -248,7 +254,7 @@ impl LabVoice {
                 } else {
                     1.
                 };
-                gain * audio_sum(Input::Vca)
+                gain * self.sends.mix(audio_sum)
             }
             Node::Out => audio_sum(Input::Out),
         };

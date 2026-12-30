@@ -542,3 +542,49 @@ fn pulse_gates_once_per_voice_independent_of_rate_and_render_blocks() {
         assert!(y[ms(25)..].iter().all(|&x| x == 0.));
     }
 }
+
+#[test]
+fn signed_audio_sends_share_the_vca_envelope_in_grouped_and_scalar_rendering() {
+    let mut p = LabPatch::from_params(&lab::preset(lab::MEDIANOCHE));
+    p.graph = Graph::empty();
+    p.graph.connect(Node::Vco1, Input::Body, 0.33).unwrap();
+    p.graph.connect(Node::Vco1, Input::Presence, -0.08).unwrap();
+    p.graph.connect(Node::Vco1, Input::BodyLow, -0.08).unwrap();
+    p.graph
+        .connect(Node::Vco1, Input::PresenceLow, 0.13)
+        .unwrap();
+    p.graph.connect(Node::Env, Input::Gain, 0.67).unwrap();
+    p.graph.connect(Node::Vca, Input::Out, 1.).unwrap();
+    assert!(p.graph.audible());
+    assert!(!p.graph.allows(Node::Env, Input::Body));
+    assert!(!p.graph.allows(Node::Vca, Input::Presence));
+    let mut params = lab::preset(0);
+    params.lab = p.normalized();
+    assert_eq!(LabPatch::from_params(&params).graph, p.graph);
+    let mut units = [36, 48, 56, 75].map(|note| {
+        let mut v = LabVoice::default();
+        v.start(note, 48000., &p);
+        v
+    });
+    let mut reference = units;
+    let mut peak = 0_f32;
+    for frame in 0..2400 {
+        if frame == 800 {
+            p.graph.disconnect(Node::Vco1, Input::Body);
+        }
+        if frame == 1600 {
+            p.graph.connect(Node::Vco1, Input::Vca, 0.58).unwrap();
+        }
+        let plan = super::super::QuadPlan::for_render(&p).unwrap();
+        let expr = [Expression::default(); 4];
+        let out = plan.tick(units.each_mut(), &p, [0.; 4], [false; 4], expr);
+        for i in 0..4 {
+            let expected = reference[i].tick_mod(&p, 0., false, expr[i]);
+            assert_eq!(out[i].to_bits(), expected.to_bits());
+            if frame < 800 {
+                peak = peak.max(out[i].abs());
+            }
+        }
+    }
+    assert!(peak > 0.01);
+}

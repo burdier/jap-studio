@@ -10,11 +10,39 @@ pub enum FilterRouting {
 }
 
 impl Graph {
+    pub(super) fn filter_jacks(second: bool) -> [Input; 3] {
+        use Input::*;
+        if second {
+            [FilterB, FilterBLP12, FilterBHP12]
+        } else {
+            [Filter, FilterLP12, FilterHP12]
+        }
+    }
+
+    /// Alternate Classic slopes share a single filter circuit and CV pair.
+    #[inline]
+    pub fn filter_input(&self, second: bool) -> Input {
+        let [normal, lp, hp] = Self::filter_jacks(second);
+        if self.connected(lp) {
+            lp
+        } else if self.connected(hp) {
+            hp
+        } else {
+            normal
+        }
+    }
+
+    pub fn filter_connected(&self, second: bool) -> bool {
+        self.connected(self.filter_input(second))
+    }
+
     pub fn filter_routing(&self) -> Option<FilterRouting> {
         if self.legacy && self.signature == 0 {
             return Some(FilterRouting::Single);
         }
-        if self.sources(Input::Filter).len() != 1 || self.amount(Node::Mix, Input::Filter) == 0. {
+        let input_a = self.filter_input(false);
+        let input_b = self.filter_input(true);
+        if self.sources(input_a).len() != 1 || self.amount(Node::Mix, input_a) == 0. {
             return None;
         }
         // A custom audio send from either filter can change its meaning
@@ -22,19 +50,20 @@ impl Graph {
         if self.iter().any(|w| {
             !w.to.is_cv()
                 && matches!(w.from, Node::Filter | Node::FilterB)
-                && !matches!(w.to, Input::FilterB | Input::Vca)
+                && w.to != input_b
+                && w.to != Input::Vca
         }) {
             return None;
         }
         let a = self.amount(Node::Filter, Input::Vca);
         let b = self.amount(Node::FilterB, Input::Vca);
-        match self.sources(Input::FilterB) {
+        match self.sources(input_b) {
             [] if a == 1. && b == 0. => Some(FilterRouting::Single),
             [w] if w.from == Node::Filter && w.amount == 1. && a == 0. && b == 1. => {
                 Some(FilterRouting::Series)
             }
             [w] if w.from == Node::Mix
-                && w.amount == self.amount(Node::Mix, Input::Filter)
+                && w.amount == self.amount(Node::Mix, input_a)
                 && a == 0.5
                 && b == 0.5 =>
             {
@@ -70,8 +99,9 @@ impl Graph {
         };
         // Remove the old links first, so a full 32-wire graph can still
         // switch to a smaller topology. Failures never modify the caller.
-        g.disconnect(Node::Filter, Input::FilterB);
-        g.disconnect(Node::Mix, Input::FilterB);
+        let input_b = g.filter_input(true);
+        g.disconnect(Node::Filter, input_b);
+        g.disconnect(Node::Mix, input_b);
         g.disconnect(Node::Filter, Input::Vca);
         g.disconnect(Node::FilterB, Input::Vca);
         if current == FilterRouting::Single && !g.connected(Input::CutoffB) {
@@ -97,14 +127,14 @@ impl Graph {
                 }
             }
             FilterRouting::Series => {
-                g.connect(Node::Filter, Input::FilterB, 1.)?;
+                g.connect(Node::Filter, input_b, 1.)?;
                 g.connect(Node::FilterB, Input::Vca, 1.)?;
             }
             FilterRouting::Parallel => {
                 g.connect(
                     Node::Mix,
-                    Input::FilterB,
-                    g.amount(Node::Mix, Input::Filter),
+                    input_b,
+                    g.amount(Node::Mix, g.filter_input(false)),
                 )?;
                 g.connect(Node::Filter, Input::Vca, 0.5)?;
                 g.connect(Node::FilterB, Input::Vca, 0.5)?;
@@ -131,7 +161,7 @@ mod tests {
             assert_eq!(wire.packed(), encoded);
             assert_eq!(Wire::unpack(encoded), Some(wire));
         }
-        for to in [Input::FilterB, Input::CutoffB, Input::ResonanceB] {
+        for to in Input::ALL.into_iter().skip(16) {
             for amount in [-1., -0.001, 0.001, 1.] {
                 let wire = Wire {
                     from: Node::Mix,
@@ -141,9 +171,39 @@ mod tests {
                 assert_eq!(Wire::unpack(wire.packed()), Some(wire));
             }
         }
-        assert!(Wire::unpack((1 << 20) | (2001 << 9) | (3 << 5)).is_none());
+        assert!(Wire::unpack((1 << 20) | (2001 << 9) | (11 << 5)).is_none());
         assert!(Wire::unpack((1 << 20) | (2002 << 9)).is_none());
         assert!(Wire::unpack((1 << 21) | (2001 << 9)).is_none());
+    }
+
+    #[test]
+    fn alternate_filter_jacks_are_exclusive_and_survive_series_and_parallel() {
+        let mut g = Graph::default().series().unwrap();
+        g.disconnect(Node::Mix, Input::Filter);
+        g.disconnect(Node::Filter, Input::FilterB);
+        g.connect(Node::Mix, Input::FilterLP12, 1.).unwrap();
+        g.connect(Node::Filter, Input::FilterBHP12, 1.).unwrap();
+        assert!(g.audible());
+        assert_eq!(g.filter_routing(), Some(FilterRouting::Series));
+        assert_eq!(Graph::decode(&g.encoded()), g);
+        let parallel = g.parallel().unwrap();
+        assert_eq!(parallel.filter_input(false), Input::FilterLP12);
+        assert_eq!(parallel.filter_input(true), Input::FilterBHP12);
+        assert_eq!(parallel.series().unwrap(), g);
+        let mut invalid = g.encoded();
+        let pos = g.iter().count();
+        invalid[pos] = Wire {
+            from: Node::Vco1,
+            to: Input::FilterHP12,
+            amount: 1.,
+        }
+        .packed() as f32
+            / super::super::SCALE;
+        assert_eq!(Graph::decode(&invalid), Graph::empty());
+        assert!(g.connect(Node::Vco1, Input::FilterHP12, 1.).is_err());
+        assert!(g.connect(Node::Lfo, Input::FilterLP12, 1.).is_err());
+        assert!(g.connect(Node::FilterB, Input::FilterLP12, 1.).is_err());
+        assert_eq!(g, parallel.series().unwrap());
     }
 
     #[test]
