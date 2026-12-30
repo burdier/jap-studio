@@ -79,3 +79,53 @@ fn capo_transposes_live_and_scheduled_notes_together() {
         assert!(render(&mut b, 1024, 64).iter().all(|s| *s == 0.));
     }
 }
+
+#[test]
+fn midi_fits_the_neck_and_releases_the_original_key() {
+    for capo in [0, 5, 12] {
+        let mut p = g::preset();
+        p.shape = capo as f32 / 12.;
+        let mut e = NativeSynthEngine::new(p, 48000);
+        let trace = e.lfo_trace();
+        for note in [0, 36, 39, 40, 64, 88, 96, 127] {
+            e.midi(0x93, note, 98);
+            let signal = render(&mut e, 4096, 127);
+            assert!(signal.iter().any(|v| v.abs() > 0.001));
+            let frets = trace.guitar_frets();
+            assert_eq!(frets.iter().flatten().count(), 1);
+            let string = frets.iter().position(Option::is_some).unwrap();
+            let fret = frets[string].unwrap();
+            assert!(fret + capo <= 24);
+            assert_eq!((g::OPEN[string] + fret) % 12, note % 12);
+            e.midi(0x83, note, 0);
+            render(&mut e, 128, 128);
+            assert_eq!(trace.guitar_frets(), [None; 6]);
+        }
+    }
+}
+
+#[test]
+fn repeated_notes_repluck_the_same_string_and_pedal_holds_a_chord() {
+    let mut e = NativeSynthEngine::new(g::preset(), 48000);
+    let trace = e.lfo_trace();
+    e.midi(0x90, 64, 96);
+    let first = render(&mut e, 4096, 128);
+    let frets = trace.guitar_frets();
+    e.midi(0x90, 64, 0);
+    render(&mut e, 128, 128);
+    e.midi(0x90, 64, 96);
+    let second = render(&mut e, 4096, 128);
+    assert_eq!(frets, trace.guitar_frets());
+    assert!(first != second);
+    e.midi(0xb0, 64, 127);
+    e.midi(0x90, 60, 96);
+    e.midi(0x90, 67, 96);
+    for n in [60, 64, 67] {
+        e.midi(0x80, n, 0);
+    }
+    render(&mut e, 256, 128);
+    assert_eq!(trace.guitar_frets().iter().flatten().count(), 3);
+    e.midi(0xb0, 64, 0);
+    render(&mut e, 256, 128);
+    assert_eq!(trace.guitar_frets(), [None; 6]);
+}

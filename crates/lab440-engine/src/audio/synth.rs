@@ -1571,6 +1571,7 @@ impl NativeSynthEngine {
             g.sync(&self.params);
             g.render(left, right, self.params.gain * self.master_volume);
             self.probe.trace.set_guitar_phase(g.phase());
+            self.probe.trace.set_guitar_frets(g.midi_frets());
             return;
         }
         if self.params.engine == SynthEngineKind::Lab440 {

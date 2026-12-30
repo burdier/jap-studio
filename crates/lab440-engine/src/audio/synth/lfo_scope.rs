@@ -8,11 +8,23 @@ const N: usize = 4096;
 pub struct Trace {
     // Reuse the native instrument's existing audio-to-editor channel.
     guitar_phase: AtomicU32,
+    guitar_frets: AtomicU32,
     samples: Box<[AtomicU32]>,
     meta: AtomicU64,
     rate: u32,
 }
 impl Trace {
+    // One coherent six-string snapshot. Five bits per string, zero is idle.
+    pub fn guitar_frets(&self) -> [Option<u8>; 6] {
+        let bits = self.guitar_frets.load(Ordering::Relaxed);
+        std::array::from_fn(|s| (((bits >> (5 * s)) & 31) as u8).checked_sub(1))
+    }
+    pub(super) fn set_guitar_frets(&self, frets: [Option<u8>; 6]) {
+        let bits = frets.iter().enumerate().fold(0u32, |word, (s, f)| {
+            word | (f.map_or(0, |v| u32::from(v) + 1) << (s * 5))
+        });
+        self.guitar_frets.store(bits, Ordering::Relaxed);
+    }
     pub fn guitar_phase(&self) -> f32 {
         f32::from_bits(self.guitar_phase.load(Ordering::Relaxed))
     }
@@ -56,6 +68,7 @@ impl Probe {
         Self {
             trace: Arc::new(Trace {
                 guitar_phase: AtomicU32::new(0),
+                guitar_frets: AtomicU32::new(0),
                 samples: (0..N).map(|_| AtomicU32::new(0)).collect(),
                 meta: AtomicU64::new(0),
                 rate,
