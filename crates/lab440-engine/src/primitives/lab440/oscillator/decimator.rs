@@ -45,6 +45,34 @@ impl Default for Decimator {
     }
 }
 impl Decimator {
+    // Integrating a step over one tick linearly interpolates its edge time.
+    // Replace just that jump with cubic Lagrange interpolation on -2..=1.
+    // Integrating the four weights gives three zero-sum corrections, all at
+    // or before the current tick. No lookahead or extra filter delay.
+    #[inline]
+    pub(super) fn correct_edge(
+        &mut self,
+        frame: &mut [f32; OS],
+        i: usize,
+        u: f64,
+        jump: f64,
+    ) -> f64 {
+        let scale = jump * u * (1. - u) / 6.;
+        for (lag, gain) in [(2, 1. + u), (1, -5. - 2. * u)] {
+            let correction = (scale * gain) as f32;
+            if i >= lag {
+                frame[i - lag] += correction;
+            } else {
+                // The previous frame's last two values are still in the
+                // delay line. Keep both copies of the mirrored ring in sync.
+                let j = (self.index + HISTORY + i - lag) % HISTORY;
+                self.samples[j] += correction;
+                self.samples[j + HISTORY] = self.samples[j];
+            }
+        }
+        scale * (4. + u)
+    }
+
     // Store an entire oversampled frame at once. The mirrored ring is a
     // multiple of the block size so writes never straddle the wrap point.
     pub(super) fn push(&mut self, frame: [f32; OS]) {

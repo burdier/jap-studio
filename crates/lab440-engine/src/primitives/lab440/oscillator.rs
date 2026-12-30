@@ -394,7 +394,8 @@ impl Oscillator {
     fn frame<const CHECK_EDGE: bool>(&mut self, dt: f64) -> [f32; OS] {
         let [a, b, bias] = self.gains;
         let mut frame = [0.0; OS];
-        for sample in &mut frame {
+        for i in 0..OS {
+            let mut correction = 0.;
             let s = self.steps[self.high as usize];
             let sign = if self.high { 1. } else { -1. };
             let top = self.steps[1].end;
@@ -413,6 +414,12 @@ impl Oscillator {
                 self.high = !self.high;
                 let next = self.steps[self.high as usize];
                 let rest = dt - t;
+                // Only the switched output and the folded ramp have a jump.
+                // Measure it at the instantaneous capacitor voltage.
+                let pulse = b * (next.intercept - s.intercept + (next.slope - s.slope) * self.cap);
+                let ramp = -2. * sign * self.ramp_gain * (top - self.cap);
+                let jump = pulse + self.saw * (ramp - pulse);
+                correction = self.fir.correct_edge(&mut frame, i, t / dt, jump);
                 self.left = next.until_edge(self.cap) - rest;
                 let du = (next.eq - self.cap) * -(-rest / next.tau).exp_m1();
                 let second = next.eq * rest - next.tau * du;
@@ -428,7 +435,8 @@ impl Oscillator {
                 )
             };
             let dry = cap * a + out * b + bias;
-            *sample = (dry + self.saw * (self.ramp_gain * ramp - self.ramp_dc - dry)) as f32;
+            frame[i] =
+                (dry + self.saw * (self.ramp_gain * ramp - self.ramp_dc - dry) + correction) as f32;
         }
         frame
     }
@@ -532,3 +540,6 @@ fn sine_probe_tracks_the_circuit_and_reduces_overtones() {
     assert!((octave / sine - 2.).abs() < 0.01);
     assert!(purity > 0.999 && high_purity > 0.999 && original < 0.9);
 }
+
+#[cfg(test)]
+mod spectrum;

@@ -100,7 +100,31 @@ impl Echo {
     }
 }
 
+// Decorrelate the four sparse room taps without adding a new feedback
+// path or changing the damping, decay time or the direct signal. Each
+// Schroeder section has unity magnitude. Use different delays on each side.
+struct Diffuser {
+    stages: [Line<1>; 4],
+}
+impl Diffuser {
+    fn new(rate: f32, ms: [f32; 4]) -> Self {
+        Self {
+            stages: ms.map(|time| Line::new((time * rate * 0.001).round() as usize)),
+        }
+    }
+    fn process(&mut self, mut x: f32) -> f32 {
+        for (delay, gain) in self.stages.iter_mut().zip([0.65, -0.61, 0.57, -0.53]) {
+            let [z] = delay.read(delay.samples.len());
+            let y = z - gain * x;
+            delay.push([clean(x + gain * y)]);
+            x = y;
+        }
+        x
+    }
+}
+
 struct Room {
+    diffusion: [Diffuser; 2],
     lines: [Line<1>; 4],
     taps: [Tap; 4],
     frames: [usize; 4],
@@ -126,6 +150,11 @@ impl Room {
         for line in &mut self.lines {
             line.valid = 0;
         }
+        for diffuser in &mut self.diffusion {
+            for stage in &mut diffuser.stages {
+                stage.valid = 0;
+            }
+        }
         self.history = [0.; 4];
     }
     fn process(&mut self, [l, r]: Stereo, mix: f32, step: f32) -> Stereo {
@@ -143,31 +172,73 @@ impl Room {
                 0.35 * x + (self.history[i] - half) * self.feedback[i],
             )]);
         }
-        blend([l, r], [(a - c) * 0.8, (b - d) * 0.8], mix)
+        let wet = [
+            self.diffusion[0].process((a - c) * 0.8),
+            self.diffusion[1].process((b - d) * 0.8),
+        ];
+        blend([l, r], wet, mix)
     }
 }
 
+// A complementary split keeps a loud fundamental from ducking the edge
+// of the sound. No samples are delayed. Both bands share the panel controls.
+#[derive(Default, Clone, Copy)]
+struct Detector {
+    power: Stereo,
+    envelope: f32,
+}
 struct Compressor {
-    peak: f32,
+    bands: [Detector; 2],
+    split: f32,
+    memory: Stereo,
+    integration: f32,
     attack: f32,
     release: f32,
     threshold: f32,
     slope: f32,
 }
 impl Compressor {
-    fn process(&mut self, input: Stereo, mix: f32) -> Stereo {
-        let target = input[0].abs().max(input[1].abs());
-        let slew = if target > self.peak {
+    fn reset(&mut self) {
+        self.memory = [0.; 2];
+        self.bands = Default::default();
+    }
+    fn reduction(&mut self, band: usize, input: Stereo) -> f32 {
+        let detector = &mut self.bands[band];
+        // Measure RMS separately before linking the two channels. Feeding
+        // the larger instantaneous sample to a peak follower lets a low
+        // note's cycles and stereo beating modulate gain.
+        for (power, x) in detector.power.iter_mut().zip(input) {
+            *power += self.integration * (x * x - *power);
+            if *power < 1e-20 {
+                *power = 0.;
+            }
+        }
+        let target = detector.power[0].max(detector.power[1]).sqrt();
+        let env = &mut detector.envelope;
+        let slew = if target > *env {
             self.attack
         } else {
             self.release
         };
-        self.peak = clean(self.peak + slew * (target - self.peak));
-        if self.peak <= self.threshold {
-            return input;
+        *env = clean(*env + slew * (target - *env));
+        if *env <= self.threshold {
+            return 0.;
         }
-        let gain = (self.threshold / self.peak).powf(self.slope);
-        input.map(|x| x * (1. + mix * (gain - 1.)))
+        (self.threshold / *env).powf(self.slope) - 1.
+    }
+    fn process(&mut self, input: Stereo, mix: f32) -> Stereo {
+        // Trapezoidal one-pole. Sum the gain changes with the dry input
+        // to give bit-exact unity when neither band needs compression.
+        let low = std::array::from_fn(|i| {
+            let delta = (input[i] - self.memory[i]) * self.split;
+            let x = self.memory[i] + delta;
+            self.memory[i] = clean(x + delta);
+            x
+        });
+        let high = std::array::from_fn(|i| input[i] - low[i]);
+        let a = self.reduction(0, low);
+        let b = self.reduction(1, high);
+        std::array::from_fn(|i| input[i] + mix * (a * low[i] + b * high[i]))
     }
 }
 
@@ -187,7 +258,13 @@ impl Returns {
             step: 1. / (0.02 * rate),
             key: None,
             comp: Compressor {
-                peak: 0.,
+                bands: Default::default(),
+                split: {
+                    let g = (std::f32::consts::PI * 2300. / rate).tan();
+                    g / (1. + g)
+                },
+                memory: [0.; 2],
+                integration: 1. - (-1. / (rate * 0.008)).exp(),
                 attack: 1. - (-1. / (rate * 0.004)).exp(),
                 release: 1. - (-1. / (rate * 0.12)).exp(),
                 threshold: 1.,
@@ -200,6 +277,10 @@ impl Returns {
                 frames: 1,
             },
             room: Room {
+                diffusion: [
+                    Diffuser::new(rate, [1.13, 2.77, 4.81, 7.31]),
+                    Diffuser::new(rate, [1.49, 2.29, 4.19, 7.97]),
+                ],
                 lines: [0.0297, 0.0371, 0.0437, 0.0533]
                     .map(|s| Line::new((rate * s).round() as usize)),
                 taps: Default::default(),
@@ -215,7 +296,7 @@ impl Returns {
     }
     pub(super) fn reset(&mut self) {
         self.key = None;
-        self.comp.peak = 0.;
+        self.comp.reset();
         self.echo.line.valid = 0;
         self.room.reset();
     }
@@ -243,7 +324,7 @@ impl Returns {
             self.comp.threshold = 10_f32.powf(fx::threshold(c.get(COMP_THRESHOLD)) / 20.);
             self.comp.slope = 1. - 1. / fx::ratio(c.get(COMP_RATIO));
         } else {
-            self.comp.peak = 0.;
+            self.comp.reset();
         }
         self.key = Some((*c, bpm));
         true

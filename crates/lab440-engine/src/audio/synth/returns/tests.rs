@@ -142,3 +142,57 @@ fn native_arrangement_tail_tracks_bpm_and_preserves_dry_length() {
     s.render(&mut [0.; 256], &mut [0.; 256]);
     assert!(!s.has_lab_tail_fx());
 }
+
+#[test]
+fn room_scattering_preserves_energy_and_fills_early_gaps() {
+    for rate in [44100, 48000, 96000] {
+        let mut rack = Returns::new(rate);
+        let c = controls(&[
+            (REVERB_MIX, 1.),
+            (REVERB_SIZE, 0.55),
+            (REVERB_DAMP, 0.4),
+            (REVERB_DECAY, 0.5),
+        ]);
+        rack.configure(&c, 120., true);
+        let mut energy = [0f64; 2];
+        let mut filled = 0;
+        for i in 0..rate / 2 {
+            let wet = rack.process([if i == 0 { 1. } else { 0. }; 2], &c);
+            let [a, b, c, d] = rack.room.history;
+            let raw = [(a - c) * 0.8, (b - d) * 0.8];
+            energy[0] += raw.map(|x| f64::from(x).powi(2)).iter().sum::<f64>();
+            energy[1] += wet.map(|x| f64::from(x).powi(2)).iter().sum::<f64>();
+            if (rate / 20..rate / 10).contains(&i) && wet.iter().any(|x| x.abs() > 1e-5) {
+                filled += 1;
+            }
+        }
+        assert!((energy[1] / energy[0] - 1.).abs() < 0.015, "{energy:?}");
+        assert!(filled > rate / 25, "{filled} at {rate}");
+    }
+}
+
+#[test]
+fn linked_compression_keeps_sub_cycles_out_of_the_gain_control() {
+    for rate in [44100, 48000, 96000] {
+        let mut rack = Returns::new(rate);
+        let c = controls(&[(COMP_MIX, 1.), (COMP_THRESHOLD, 0.25), (COMP_RATIO, 0.7)]);
+        rack.configure(&c, 120., true);
+        let mut harmonics = [(0., 0.); 2];
+        for i in 0..rate {
+            let phase = std::f64::consts::TAU * 50. * f64::from(i) / f64::from(rate);
+            let [a, b] = rack.process([0.5 * phase.sin() as f32, 0.125 * phase.sin() as f32], &c);
+            assert_eq!(a, 4. * b);
+            if i >= rate / 2 {
+                for (h, acc) in [1., 3.].into_iter().zip(&mut harmonics) {
+                    acc.0 += f64::from(a) * (phase * h).sin();
+                    acc.1 += f64::from(a) * (phase * h).cos();
+                }
+            }
+        }
+        let [fundamental, third] = harmonics.map(|(a, b)| a.hypot(b));
+        assert!(
+            fundamental > 1. && third / fundamental < 0.002,
+            "{fundamental} / {third}"
+        );
+    }
+}

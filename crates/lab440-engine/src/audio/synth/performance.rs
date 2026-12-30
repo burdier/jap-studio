@@ -106,6 +106,18 @@ fn position(i: usize, n: usize) -> f32 {
         2. * i as f32 / (n - 1) as f32 - 1.
     }
 }
+// With equal-power panning, channel power is proportional to 1 ± pan.
+// Separate pitch order from spatial order so both channels have the same
+// pitch centroid. Keep the existing detunes and set of stereo positions.
+#[inline]
+fn stereo_position(i: usize, n: usize) -> f32 {
+    if n == COPIES {
+        [-1. / 3., 1., -1., 1. / 3.][i]
+    } else {
+        position(i, n)
+    }
+}
+
 impl Stack {
     pub(super) fn new() -> Self {
         Self {
@@ -125,7 +137,7 @@ impl Stack {
                 (age as u32).wrapping_mul(4).wrapping_add(i as u32),
             );
             self.levels[i] = 1.;
-            self.pan[i] = position(i, n) * p.spread;
+            self.pan[i] = stereo_position(i, n) * p.spread;
         }
     }
     fn tick(
@@ -162,13 +174,13 @@ impl Stack {
             } else if *gain == 0. {
                 // Join a held note at its current capacitor voltages and envelope.
                 self.units.copy_within(0..1, i);
-                self.pan[i] = position(i, n) * p.spread;
+                self.pan[i] = stereo_position(i, n) * p.spread;
             }
             if i < n {
                 *gain = (*gain + slew).min(1.);
             }
             let pos = position(i.min(n - 1), n);
-            self.pan[i] += (pos * p.spread - self.pan[i]) * slew;
+            self.pan[i] += (stereo_position(i.min(n - 1), n) * p.spread - self.pan[i]) * slew;
             let balance = pan + self.pan[i] * (1. - pan.abs());
             let sample = tick(&mut self.units[i], bend + pos * p.detune * 0.01) * *gain;
             l += sample * (1. - balance).max(0.).sqrt();

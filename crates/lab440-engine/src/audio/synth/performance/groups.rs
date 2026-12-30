@@ -2,7 +2,7 @@
 //! boundary. Walk active slots in their original order for stereo summation.
 pub(in crate::audio::synth) mod overlap;
 use super::super::{MAX_VOICES, lab440::QuadPlan};
-use super::{COPIES, EnvStage, Expression, LabPatch, Member, Voice, position};
+use super::{COPIES, EnvStage, Expression, LabPatch, Member, Voice, position, stereo_position};
 
 pub(super) struct Render<'a> {
     patch: &'a LabPatch,
@@ -112,7 +112,7 @@ impl<'a> Render<'a> {
             );
             let mut xy = (0., 0.);
             for (j, sample) in y.into_iter().enumerate() {
-                self.pan(v, j, position(j, COPIES), sample, &mut xy);
+                self.pan(v, j, stereo_position(j, COPIES), sample, &mut xy);
             }
             self.mix(i, v, (xy.0 * 0.25, xy.1 * 0.25), out);
             return;
@@ -234,8 +234,8 @@ impl<'a> Render<'a> {
                 args.map(|v| v.2),
                 args.map(|v| v.0),
             );
-            self.pan(a, j, pos, samples[0], &mut xy[0]);
-            self.pan(b, j, pos, samples[1], &mut xy[1]);
+            self.pan(a, j, stereo_position(j, n), samples[0], &mut xy[0]);
+            self.pan(b, j, stereo_position(j, n), samples[1], &mut xy[1]);
         }
         xy.map(|(l, r)| (l / n as f32, r / n as f32))
     }
@@ -300,7 +300,13 @@ impl<'a> Render<'a> {
                 controls.map(|c| c.0),
             );
             for i in 0..4 {
-                self.pan(group[i], layer, pos, samples[i], &mut sums[i]);
+                self.pan(
+                    group[i],
+                    layer,
+                    stereo_position(layer, n),
+                    samples[i],
+                    &mut sums[i],
+                );
             }
         }
         sums.map(|(l, r)| (l / n as f32, r / n as f32))
