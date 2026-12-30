@@ -51,6 +51,8 @@ pub(in crate::ui) enum Action {
     FileTiming,
     Swing,
     Detect,
+    PartGrid(u8),
+    ProjectPulse,
     Clef,
     Piano,
     Triple,
@@ -86,7 +88,7 @@ pub(in crate::ui) struct Staff {
     pub hovered: Option<NoteId>,
     pub backdrop: Option<Arc<Page>>,
     pub reading: Reading,
-    analyzed: Option<(ClipId, Option<Reading>, Meter, bool)>,
+    analyzed: Option<(ClipId, Option<Reading>, Meter, bool, usize)>,
     pub accidental: i32,
     pub dotted: bool,
     pub bounds: Rc<Cell<Bounds<Pixels>>>,
@@ -106,10 +108,10 @@ impl Staff {
         self.reading.meter(project)
     }
     pub(in crate::ui) fn written(&self, tick: i64) -> i64 {
-        self.reading.piano.map_or(tick, |p| p.written(tick))
+        self.reading.written(tick)
     }
     fn source(&self, tick: i64) -> i64 {
-        self.reading.piano.map_or(tick, |p| p.source(tick))
+        self.reading.source(tick)
     }
     pub(in crate::ui) fn flats(&self) -> bool {
         self.reading.piano.is_some_and(|p| p.fifths < 0)
@@ -150,14 +152,20 @@ impl DawApp {
                 .get(clip.track)
                 .is_some_and(|track| track.kind == elevate::musical::track::TrackKind::Drum);
         let setup = clip.score_setup;
-        let key = (clip.id, setup.manual, self.timeline.meter, drums);
-        // Freeze the fitted pulse while editing. Reload settings on clip changes and undo.
+        let key = (
+            clip.id,
+            setup.manual,
+            self.timeline.meter,
+            drums,
+            clip.notes().len(),
+        );
+        // Refit as the take grows, but keep the pulse stable during note drags.
         if staff.analyzed != Some(key) {
             staff.reading = setup.manual.unwrap_or_else(|| {
                 if drums {
                     Reading::default()
                 } else {
-                    Reading::detect(&clip.pattern, self.timeline.meter)
+                    Reading::for_clip(&clip.pattern, self.timeline.meter)
                 }
             });
             staff.analyzed = Some(key);
@@ -180,12 +188,12 @@ impl DawApp {
         }
         let meter = staff.meter(self.timeline.meter);
         let length = meter.ticks_per_bar();
-        let last = (staff.written(clip.pattern.length().0) - 1) / length;
+        let last = (staff.reading.length(&clip.pattern, meter) - 1) / length;
         let selected = roll.selected.and_then(|id| {
             clip.notes()
                 .iter()
                 .find(|n| n.id == id)
-                .map(|n| (id, Score::attack(n.start.0, staff.reading.piano) / length))
+                .map(|n| (id, staff.reading.attack(n.start.0) / length))
         });
         let changed_clip = staff.clip != Some(clip.id);
         let follow = roll
@@ -197,7 +205,7 @@ impl DawApp {
         } else if let Some((_, bar)) = selected.filter(|_| staff.selection != selected) {
             bar
         } else if changed_clip {
-            Score::attack(roll.cursor.0, staff.reading.piano) / length
+            staff.reading.attack(roll.cursor.0) / length
         } else {
             staff.bar
         };
@@ -215,13 +223,7 @@ impl DawApp {
             staff.hovered = None;
         }
         let bars = staff.span as i64;
-        let mut score = Score::project(
-            &clip.pattern,
-            meter,
-            staff.reading.bass,
-            Some((bar, bars)),
-            staff.reading.piano,
-        );
+        let mut score = Score::read(&clip.pattern, meter, Some((bar, bars)), staff.reading);
         staff.additions.clear();
         if let Some((_, result)) = staff.cache.iter().find(|(key, _)| *key == score) {
             staff.backdrop = None;
@@ -239,12 +241,11 @@ impl DawApp {
             if staff.pending || follow.is_none() || staff.error.is_some() || bar + bars > last {
                 return;
             }
-            score = Score::project(
+            score = Score::read(
                 &clip.pattern,
                 meter,
-                staff.reading.bass,
                 Some((bar + bars, bars)),
-                staff.reading.piano,
+                staff.reading,
             );
             if staff.cache.iter().any(|(key, _)| key == &score) {
                 return;
@@ -371,7 +372,12 @@ impl DawApp {
                     return;
                 };
                 let span = roll.score.span;
-                let last = (roll.score.written(clip.pattern.length().0) - 1) / length;
+                let last = (roll
+                    .score
+                    .reading
+                    .length(&clip.pattern, roll.score.meter(self.timeline.meter))
+                    - 1)
+                    / length;
                 let bar = span.page((roll.score.bar + delta * span as i64).clamp(0, last));
                 if bar == roll.score.bar {
                     return;
@@ -388,6 +394,8 @@ impl DawApp {
                 }
             }
             Action::Detect
+            | Action::PartGrid(_)
+            | Action::ProjectPulse
             | Action::Span(_)
             | Action::Clef
             | Action::Piano
@@ -426,12 +434,11 @@ impl DawApp {
             return;
         }
         let staff = &self.piano_roll.score;
-        let score = Score::project(
+        let score = Score::read(
             &clip.pattern,
             staff.meter(self.timeline.meter),
-            staff.reading.bass,
             None,
-            staff.reading.piano,
+            staff.reading,
         );
         let result = score.edit(&clip.pattern, &self.piano_roll.selected_notes, edit);
         let pattern = match result {

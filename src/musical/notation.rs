@@ -7,7 +7,9 @@ use super::{
 use std::fmt::Write;
 mod edit;
 pub use edit::{ScoreEdit, ScoreEditError, ScoreMark, Tie};
+mod performance;
 mod piano;
+pub use performance::Performance;
 mod reading;
 pub use reading::{Reading, ScoreSetup, SystemBars};
 mod timing;
@@ -29,6 +31,7 @@ pub struct Score {
     pub meter: Meter,
     pub bass: bool,
     pub piano: Option<Piano>,
+    performance: Option<Performance>,
     pub first: i64,
     pub end: i64,
     layout: SourceLayout,
@@ -133,10 +136,38 @@ impl Score {
         window: Option<(i64, i64)>,
         piano: Option<Piano>,
     ) -> Self {
+        Self::read(
+            pattern,
+            meter,
+            window,
+            Reading {
+                bass,
+                piano,
+                ..Reading::default()
+            },
+        )
+    }
+
+    pub fn read(
+        pattern: &Pattern,
+        meter: Meter,
+        window: Option<(i64, i64)>,
+        reading: Reading,
+    ) -> Self {
+        let Reading {
+            bass,
+            piano,
+            performance,
+            ..
+        } = reading;
         let length = meter.ticks_per_bar();
-        let written = |tick| piano.map_or(tick, |p| p.written(tick));
+        let written = |tick| reading.written(tick);
         let lead = pattern.source_layout.lead;
-        let clip_end = written((pattern.length().0 - lead).max(1)).max(1);
+        let clip_end = if performance.is_some() {
+            reading.length(pattern, meter)
+        } else {
+            written((pattern.length().0 - lead).max(1)).max(1)
+        };
         let last = (clip_end - 1) / length;
         let (start_bar, count) = window.unwrap_or((0, last + 1));
         let start_bar = start_bar.clamp(0, last);
@@ -152,74 +183,11 @@ impl Score {
         } else {
             end
         };
-        let clean = piano.filter(|p| p.simplify);
-        let unit = if clean.is_some() { PPQ / 2 } else { UNIT };
-        let snap = |tick: i64| Self::attack((tick - lead).max(0), piano);
-        let mut notes = Vec::new();
-        let source = pattern.notes();
-        // Include the same accompaniment context on both sides of a page boundary.
-        // Written durations can also sustain across later attacks in the same hand.
-        let context = if clean.is_some_and(|p| p.legato) {
-            (2 * length).min(8 * PPQ)
+        let mut notes = if let Some(p) = performance {
+            p.project(pattern, first, end, clip_end)
         } else {
-            0
+            Self::literal_notes(pattern, piano, first, end, clip_end, length, layout)
         };
-        let horizon = end + context + unit;
-        let earliest = first - context;
-        let preceding = clean.map(|p| {
-            let before = source.partition_point(|n| snap(n.start.0) < earliest);
-            let mut last = [None; 2];
-            for n in source[..before].iter().rev() {
-                last[usize::from(n.pitch < p.split)].get_or_insert(snap(n.start.0));
-                if last.iter().all(Option::is_some) {
-                    break;
-                }
-            }
-            last
-        });
-        for n in source {
-            let start = snap(n.start.0).min((clip_end - 1) / unit * unit);
-            if start > horizon {
-                break;
-            }
-            let mark = pattern.score_mark(n.id);
-            let written_end = start + i64::from(mark.ticks);
-            if let (Some(p), Some(last)) = (clean, preceding)
-                && start < earliest
-                && written_end <= first
-                && last[usize::from(n.pitch < p.split)] != Some(start)
-            {
-                continue;
-            }
-            let written = pattern
-                .source_marks
-                .get(&n.id)
-                .filter(|s| s.gate == n.duration.0 && s.written > 0)
-                .map_or(n.duration.0, |s| s.written);
-            let finish = snap(n.start.0 + written).max(start + unit);
-            if clean.is_none() && (finish.max(written_end) <= first || start >= end) {
-                continue;
-            }
-            let mut note = WrittenNote::from_midi(n, start, finish, mark);
-            if let Some(mark) = pattern.source_marks.get(&n.id) {
-                note.source = mark.clone();
-                note.raw.1 = written;
-                if n.start.0 < lead && mark.grace > 0 {
-                    note.end = 0;
-                }
-            }
-            note.flat |= piano.map_or(layout.fifths, |p| p.fifths) < 0;
-            notes.push(note);
-        }
-        if let Some(p) = clean {
-            p.group(&mut notes, length);
-        }
-        for note in &mut notes {
-            if note.mark.ticks > 0 {
-                note.end = note.start + i64::from(note.mark.ticks);
-            }
-        }
-        notes.retain(|n| (n.end > first || (first == 0 && n.source.grace > 0)) && n.start < end);
         notes.sort_by_key(|n| {
             (
                 n.start,
@@ -233,6 +201,7 @@ impl Score {
             meter,
             bass,
             piano,
+            performance,
             first,
             end,
             layout,
@@ -260,6 +229,7 @@ impl Score {
             || self.meters != previous.meters
             || self.tempos != previous.tempos
             || self.piano != previous.piano
+            || self.performance != previous.performance
             || self.notes.len() <= previous.notes.len()
         {
             return None;

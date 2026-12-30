@@ -249,6 +249,7 @@ impl Output {
                 layout
             });
             let reading = Reading {
+                performance: None,
                 bass: staff.bass && !staff.piano,
                 piano,
                 triple: staff.piano

@@ -212,7 +212,17 @@ impl Score {
             }
         }
         if let Some(link) = check {
-            let score = Score::project(&result, self.meter, self.bass, None, self.piano);
+            let score = Score::read(
+                &result,
+                self.meter,
+                None,
+                super::Reading {
+                    bass: self.bass,
+                    piano: self.piano,
+                    performance: self.performance,
+                    ..Default::default()
+                },
+            );
             let bass = self.piano.map_or(self.bass, |p| first.lower(p));
             let voices = score.voices(bass);
             if !voices

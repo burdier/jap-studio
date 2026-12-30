@@ -12,6 +12,12 @@ Install LilyPond 2.26 from [lilypond.org](https://lilypond.org/download.html). J
 2. Choose **1×**, **2×**, or **4×** bars per system. Use the arrows to navigate and **Follow** to follow playback.
 3. Let automatic detection choose the clef, piano grand staff, and written meter. **Piano**, **Treble/Bass**, hand split, key, pulse fitting and **Legato** let you refine the notation. Use **Detect** to restore automatic interpretation. The project remembers the clip's settings.
 
+## Read a live take
+
+On a single staff, **Detect** treats near-simultaneous keys with similar releases as a chord. It estimates a steady written pulse from up to 384 attacks if at least eight span four project beats. Exact programmed figures and supported tuplets keep the fine grid. Imported LilyPond and clips with tempo or meter changes keep their original reading.
+
+Use **1/8**, **1/16** or **1/32** to choose a written grid. **1/128** returns to the fine reading. When the displayed pulse differs from the project, click the tempo arrow to use the project pulse on the staff. **Detect** analyzes the take again. These choices apply to the editor, print preview and export. They preserve MIDI, the recording and the project tempo. The fidelity comparison still measures differences against the original performance.
+
 ## Edit music and written expression
 
 | Control | Result |
