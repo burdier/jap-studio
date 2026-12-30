@@ -245,6 +245,9 @@ pub struct PhysicalString {
     exc_nail_lp_state: f32,
     comb_flush_samples: u32,
     comb_dirty_samples: u32,
+    contact_rng: Rng,
+    pick_contact: f32,
+    pub(crate) pick_air: f32,
     repluck_damp_samples: u32,
     repluck_damp_total: u32,
     pending_body_tap: f32,
@@ -568,6 +571,9 @@ impl PhysicalString {
         self.exc_nail_lp_state = 0.0;
         self.comb_flush_samples = 0;
         self.comb_dirty_samples = 0;
+        self.contact_rng = Rng::new(0);
+        self.pick_air = 0.0;
+        self.pick_contact = 0.0;
         self.repluck_damp_samples = 0;
         self.repluck_damp_total = 1;
         self.pending_body_tap = 0.0;
@@ -927,6 +933,14 @@ impl PhysicalString {
         self.repluck_damp_samples = 0;
         self.repluck_damp_total = 1;
 
+        let picked = matches!(p.pick_direction, PickDirection::Down | PickDirection::Up)
+            && matches!(
+                p.articulation,
+                Articulation::Normal | Articulation::Accent | Articulation::PalmMute
+                    | Articulation::LetRing | Articulation::Staccato
+            );
+        let same_fret = was_active && abs_f32(sounding_pitch - prev_pitch) <= 0.25;
+        self.pick_contact = 0.0;
         if !was_active {
             // Fresh pluck: guarantee zero leftover ghost waveform from any prior hard-mute or auto-sleep
             self.clear_waveguide();
@@ -939,15 +953,23 @@ impl PhysicalString {
             self.hf_smooth_y = str_prof.hf_loss_y;
             self.hf_smooth_x = str_prof.hf_loss_x;
         } else {
-            // Same-fret re-strum: 2-phase contact-then-release physics:
-            // Phase 1 gently attenuates loop (0.68 + C1 xfade_tail) and applies progressive pick-tip
-            // HF contact damping + winding brush over `repluck_damp_samples`; Phase 2 fires fresh pluck!
-            self.push_xfade_tail(1.0 - 0.68);
-            self.damp_waveguide_uniform(0.68);
-            let damp_ms = clamp(exc_prof.repluck_damp_ms * (1.10 - 0.40 * vel), 0.7, 2.8);
-            let damp_n = ((self.sample_rate * damp_ms * 0.001) as u32).clamp(24, 160);
-            self.repluck_damp_samples = damp_n;
-            self.repluck_damp_total = damp_n;
+            // The tip stops part of the circulating wave. Preserve the bridge
+            // value and slope while the old wave decays into contact.
+            let remaining = if picked { 0.38 + 0.12 * vel } else { 0.68 };
+            self.push_xfade_tail(1.0 - remaining);
+            self.damp_waveguide_uniform(remaining);
+        }
+        if picked || same_fret {
+            // A stationary string also has a loading phase. A fast stroke
+            // clears the tip sooner, and wound strings drag slightly longer.
+            let ms = if picked {
+                exc_prof.repluck_damp_ms * (1.94 - 0.94 * vel + 0.22 * str_prof.wound_factor)
+            } else {
+                exc_prof.repluck_damp_ms * (1.10 - 0.40 * vel)
+            };
+            let samples = (self.sample_rate * 0.001 * clamp(ms, 0.7, 4.5) + 0.5) as u32;
+            self.repluck_damp_samples = samples.max(1);
+            self.repluck_damp_total = self.repluck_damp_samples;
         }
 
         // Accent boost
@@ -1133,6 +1155,15 @@ impl PhysicalString {
             self.exc_amp_x = vel_gain * x_ratio * 0.96;
             self.exc_lpf_a = one_pole_coeff(lpf_hz, self.sample_rate);
 
+            if picked {
+                // Contact length must not change the random sequence of other strings.
+                let mut seed = *rng;
+                self.contact_rng = Rng::new(u64::from(seed.next_u32()) + 1);
+                // Sliding noise depends on pick speed and winding even at rest.
+                self.pick_contact = vel_gain * p.pick_noise * (0.18 + 0.32 * eff_hardness)
+                    * (0.72 + 0.48 * wound) * (if is_classical_nylon { 0.55 } else { 1.0 });
+            }
+
             // Tactile pick-on-winding micro-scrape (balanced clean warmth without harsh HF scrape spikes)
             let wound_boost = if is_classical_nylon {
                 0.78 + 0.65 * str_prof.wound_factor
@@ -1275,6 +1306,14 @@ impl PhysicalString {
         let rvel = clamp(release_vel, 0.05, 1.0);
         self.release_vel = rvel;
         self.note_held = false;
+        if self.repluck_damp_samples > 0 && self.pick_contact > 0.0 {
+            // A key released before slip must not fire a late full-strength note.
+            self.repluck_damp_samples = 0;
+            self.exc_pos = self.exc_total_samples;
+            self.exc_noise_samples = 0;
+            self.exc_nail_delay_samples = 0;
+            self.exc_nail_samples = 0;
+        }
         if cc_let_ring >= 0.5 {
             self.let_ring = true;
         } else if !self.let_ring {
@@ -1481,6 +1520,12 @@ impl PhysicalString {
         gp: &GlobalStringParams,
         rng: &mut Rng,
     ) -> (f32, f32, f32) {
+        // The mic path rings out independently of a new note or a hard mute.
+        if abs_f32(self.pick_air) > 1e-8 {
+            self.pick_air *= self.air_lp_a;
+        } else {
+            self.pick_air = 0.0;
+        }
         // Physically damped/muted strings do not accept sympathetic bridge energy
         let eff_symp = if self.symp_muted || (!self.active && !self.note_held && self.current_fret > 0) {
             0.0
@@ -2250,13 +2295,19 @@ impl PhysicalString {
                 let elapsed = total - (self.repluck_damp_samples as f32);
                 let u = (elapsed + 0.5) / total;
                 let win = sin_f32(PI * u);
-                let n = rng.next_bipolar();
+                let n = if self.pick_contact > 0.0 { self.contact_rng.next_bipolar() } else { rng.next_bipolar() };
                 let hp = n - self.exc_noise_hp_prev;
                 self.exc_noise_hp_prev = n * 0.60;
                 let contact_scale = clamp(self.energy_env * 2.2, 0.05, 0.85);
-                let raw_brush = hp * win * win * 0.032 * self.exc_noise_gain * contact_scale
-                    * (self.exc_amp_y + self.exc_amp_x);
+                let brush = 0.032 * self.exc_noise_gain * contact_scale * (self.exc_amp_y + self.exc_amp_x);
+                // Sliding friction grows with deflection, then vanishes at slip.
+                let drag = hp * win * win * self.pick_contact * u;
+                let raw_brush = hp * win * win * brush + drag;
                 self.exc_air_lp_state = (1.0 - self.air_lp_a) * raw_brush + self.air_lp_a * self.exc_air_lp_state;
+                if self.pick_contact > 0.0 {
+                    let scale = 2.4 - 1.35 * str_prof.wound_factor;
+                    self.pick_air += (1.0 - self.air_lp_a) * self.exc_air_lp_state * scale;
+                }
                 airborne_pick += self.exc_air_lp_state;
                 self.repluck_damp_samples -= 1;
             } else if abs_f32(self.exc_air_lp_state) > 1e-6 {

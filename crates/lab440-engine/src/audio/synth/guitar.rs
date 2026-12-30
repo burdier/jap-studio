@@ -55,7 +55,7 @@ fn model(nylon: bool, rate: u32) -> Box<GuitarEngine> {
         (P::BodyBrightness, if nylon { 0.46 } else { 0.57 }),
         (P::MicBlend, 0.41),
         (P::StereoWidth, 0.42),
-        (P::StringDamping, if nylon { 0.27 } else { 0.31 }),
+        (P::StringDamping, if nylon { 0.27 } else { 0.085 }),
         (P::TuningDrift, 1.35),
         (P::PitchGlide, 0.26),
         (P::RoomMix, 0.21),
@@ -172,7 +172,7 @@ impl Guitar {
                 [0., 0.008, -0.004, 0.003, -0.009, 0.006, -0.002][(stroke as usize + s) % 7];
             let nylon = self.model == 1;
             if *pick_direction == D::Auto {
-                *pick_direction = if s >= 3 && (nylon || velocity < 0.79) {
+                *pick_direction = if s >= 3 && (nylon || velocity < 0.56) {
                     D::Thumb
                 } else if nylon || velocity < 0.56 {
                     D::Finger
@@ -183,11 +183,14 @@ impl Guitar {
                 };
             }
             let finger = matches!(*pick_direction, D::Thumb | D::Finger);
-            let distance = if nylon { 0.183 } else { 0.148 } + 0.026 * (1. - velocity) + offset
-                - 0.003 * s as f32;
+            let distance = if nylon { 0.183 } else { 0.288 } + 0.026 * (1. - velocity) + offset
+                - 0.002 * s as f32;
             let pos = distance * 2f32.powf((f + self.capo as i32) as f32 / 12.);
             let model = &mut self.models[self.model];
-            model.set_plain_parameter(P::PickPosition, pos.min(0.36));
+            model.set_plain_parameter(
+                P::PickPosition,
+                pos.min(if nylon { 0.36 } else { 0.315 + offset }),
+            );
             model.set_plain_parameter(
                 P::PickHardness,
                 if finger { 0.36 } else { 0.5 } + 0.17 * velocity + offset * 2.,

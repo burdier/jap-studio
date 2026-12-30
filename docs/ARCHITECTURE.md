@@ -4,6 +4,8 @@
 
 Native engine ID 10 reserves six physical strings per instrument. The patch stores capo, material and audition style in Shape, Body and Motion. The capo transposes incoming MIDI pitches by one semitone per fret. Input beyond the available frets moves by whole octaves into the playable range, preserving the incoming note identity for release. The editor reads the six MIDI fret positions in one atomic word. Live and scheduled notes share an allocator and releases follow event identity.
 
+A picked stroke loads the string for up to 4.5 ms before slip. Friction uses a separate random stream per string, with a direct microphone path and a bridge contribution. A note released during loading cancels the pending excitation.
+
 Each instance prepares steel and nylon body responses and both audition schedules before rendering. The callback splits buffers at pattern and strum events. The editor sends transient play, pluck, strum and mute messages through the existing native control queue. These messages are excluded from project state. A background export renders a second pass through the same synth to include ringing strings at the loop boundary.
 
 ## Hay Choir

@@ -129,3 +129,23 @@ fn repeated_notes_repluck_the_same_string_and_pedal_holds_a_chord() {
     render(&mut e, 256, 128);
     assert_eq!(trace.guitar_frets(), [None; 6]);
 }
+
+#[test]
+fn steel_pick_contact_precedes_the_note_and_can_be_interrupted() {
+    for rate in [44100, 48000, 96000] {
+        let mut e = NativeSynthEngine::new(g::preset(), rate);
+        let ms = rate as usize / 1000;
+        let power = |x: &[f32]| x.iter().map(|s| s * s).sum::<f32>() / x.len() as f32;
+        e.midi(0x90, 50, 90);
+        let contact = render(&mut e, ms * 2, 37);
+        let attack = render(&mut e, ms * 20, 113);
+        assert!(power(&contact) > 1e-10);
+        assert!(power(&attack) > 10. * power(&contact));
+        let mut short = NativeSynthEngine::new(g::preset(), rate);
+        short.midi(0x90, 50, 90);
+        assert_eq!(render(&mut short, ms * 2, 64), contact);
+        short.midi(0x80, 50, 0);
+        let tail = render(&mut short, ms * 20, 113);
+        assert!(power(&tail) < power(&attack) * 0.01);
+    }
+}

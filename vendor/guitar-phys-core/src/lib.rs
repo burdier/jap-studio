@@ -895,6 +895,7 @@ impl GuitarEngine {
             let mut bridge_x_sum = 0.0f32;
             let mut bridge_tilt = 0.0f32;
             let mut tap_sum = 0.0f32;
+            let mut pick_air = 0.0f32;
             let total_lp = self.last_bridge_bus;
 
             // Bidirectional low-frequency Helmholtz A0, top-plate T(1,1) & back-plate B1 bridge-body resonators:
@@ -984,6 +985,7 @@ impl GuitarEngine {
                 bridge_x_sum += bx;
                 bridge_tilt += bf * STRING_PAN[s];
                 tap_sum += tap;
+                pick_air += self.strings[s].pick_air;
             }
             self.last_bridge_raw = sanitize(bridge_sum);
             // Band-limited (65 Hz HPF .. 1750 Hz LPF) wooden bridge bus for musical harmonic sympathy
@@ -1001,8 +1003,10 @@ impl GuitarEngine {
 
             // DAW-calibrated studio drive (matches standard VSTi loudness with ample linear headroom)
             let drive = self.gain_smooth * 0.84;
-            let dl = sanitize(bl * drive);
-            let dr = sanitize(br * drive);
+            // Direct pick friction reaches the mic before the box rings.
+            // Keep it outside the sympathetic return and inside the limiter.
+            let dl = sanitize((bl + pick_air) * drive);
+            let dr = sanitize((br + pick_air) * drive);
 
             // 130 Hz sidechain HPF (68% HPF + 32% fullband) prevents low E2/A0 boom from pumping treble sparkle
             self.sc_hp_l = sanitize((1.0 - sc_hp_a) * dl + sc_hp_a * self.sc_hp_l);
