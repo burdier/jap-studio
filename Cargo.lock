@@ -3518,6 +3518,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "guitar-phys-core"
+version = "1.0.1"
+
+[[package]]
 name = "h2"
 version = "0.4.20"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4610,6 +4614,7 @@ dependencies = [
 name = "lab440-engine"
 version = "0.1.0"
 dependencies = [
+ "guitar-phys-core",
  "rtrb",
 ]
 

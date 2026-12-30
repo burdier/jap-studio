@@ -1,4 +1,5 @@
 [workspace]
+exclude = ["vendor/guitar-phys-core"]
 members = ["plugins/lab440-editor", "crates/lab440-engine", "plugins/lab440-clap", "plugins/lab440-vst3"]
 default-members = ["."]
 resolver = "3"

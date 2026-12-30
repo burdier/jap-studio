@@ -7,3 +7,4 @@ description = "Sevenpitch Lab 440 synthesizer, voice scheduler and circuit kerne
 
 [dependencies]
 rtrb = "0.3.6"
+guitar-phys-core = { path = "../../vendor/guitar-phys-core" }
