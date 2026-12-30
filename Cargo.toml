@@ -19,6 +19,10 @@ path = "src/main.rs"
 required-features = ["ui"]
 
 [[example]]
+name = "lab440_match"
+required-features = ["ui"]
+
+[[example]]
 name = "vst3_probe"
 required-features = ["ui"]
 

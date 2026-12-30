@@ -9,7 +9,7 @@ import zipfile
 from pathlib import Path
 
 from convert import convert
-from patch import adapt, period
+from patch import adapt, audio_path, period, voice, Layer
 
 
 def fixture():
@@ -37,7 +37,7 @@ class BankTests(unittest.TestCase):
         self.assertEqual(p[342], 4/8)
         word = round(p[277]*2097152)
         self.assertEqual(word & 31, 2)
-        self.assertEqual((word >> 16 & 16) | (word >> 5 & 15), 16)
+        self.assertEqual((word >> 16 & 16) | (word >> 5 & 15), 20)
         self.assertTrue(all(math.isfinite(v) and 0 <= v <= 1 for v in p.values()))
 
     def test_sample_with_no_base_level(self):
@@ -108,6 +108,34 @@ class BankTests(unittest.TestCase):
         self.assertAlmostEqual(48*p[349]-48, -20.)
         s["filter_2_on"] = 1
         self.assertAlmostEqual(adapt(raw)[0][256], .3)
+
+    def test_filter_dry_path_retains_both_stages_in_series(self):
+        settings = dict(filter_1_on=1, filter_2_on=1, filter_2_filter_input=1,
+                        filter_1_mix=.75, filter_2_mix=.4, filter_2_blend=2.,
+                        filter_2_cutoff=36., filter_1_cutoff=72., filter_1_keytrack=1.)
+        p, wires = {}, {}
+        audio_path(settings, [(0, 0)], p, wires, set())
+        self.assertAlmostEqual(wires[0, 19], 1.)
+        self.assertAlmostEqual(wires[13, 22], .75)
+        self.assertAlmostEqual(wires[0, 22], .25)
+        self.assertAlmostEqual(wires[13, 4], .45)
+        self.assertAlmostEqual(wires[0, 4], .15)
+        self.assertAlmostEqual(wires[19, 4], .4)
+        self.assertAlmostEqual(30*(20000/30)**p[330], 440*2**((36-69)/12))
+        self.assertAlmostEqual(30*(20000/30)**p[163]*2, 440*2**((72-69)/12))
+
+    def test_parallel_dry_branches_recombine_without_duplication(self):
+        settings = dict(filter_1_on=1, filter_2_on=1, filter_1_mix=.4, filter_2_mix=.2)
+        wires = {}
+        audio_path(settings, [(0, 2)], {}, wires, set())
+        self.assertAlmostEqual(wires[0, 4], .7)
+        self.assertAlmostEqual(wires[13, 4]*wires[0, 19]+wires[19, 4]*wires[0, 20], .3)
+
+    def test_microtuning_uses_a_continuous_interval(self):
+        layers = [Layer("a", .5, 0, (0, 0, 0), 0), Layer("b", .5, .13, (0, 0, 0), 0)]
+        base, slots = voice(layers, set())
+        self.assertEqual(base, 0.)
+        self.assertNotEqual(slots[1], 1)
 
     def test_sync(self):
         self.assertEqual(period({"delay_sync": 3, "delay_tempo": 9}, "delay")[1], 1/3)

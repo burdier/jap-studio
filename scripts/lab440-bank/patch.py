@@ -179,6 +179,10 @@ def voice(layers, limits):
         loss = sum(o.level * max(0., ranges[j][0] - o.pitch + base,
                                  o.pitch - base - ranges[j][1])**2
                    for o, j in zip(layers, slots))
+        # Slot 2 rounds to semitones. Keep intentional beating on a
+        # continuously tunable oscillator when one is available.
+        loss += sum(o.level * (o.pitch-base-round(o.pitch-base))**2
+                    for o, j in zip(layers, slots) if j == 1)
         return round(loss, 8), sum(slots), abs(base), slots, base
     base, slots = min(itertools.product(sorted(candidates),
                                         itertools.permutations(range(4), len(layers))), key=cost)
@@ -302,21 +306,52 @@ def compressor_headroom(s, p, limits):
     limits.add("bounded compressor makeup at mixer")
 
 
+def filter_returns(wires, inputs, mixes, limits):
+    # Split at the output of the filter, preserving its input drive.
+    # Visit the downstream filter first so its dry share still goes through
+    # the upstream mix. Two dry branches may meet at the same destination.
+    for node in reversed(inputs):
+        mix = mixes[node]
+        if mix >= 1.:
+            continue
+        incoming = [(src, gain) for (src, jack), gain in wires.items() if jack == inputs[node]]
+        outgoing = [(dst, gain) for (src, dst), gain in wires.items() if src == node]
+        for dst, gain in outgoing:
+            wires[node, dst] = gain * mix
+            for src, level in incoming:
+                value = wires.get((src, dst), 0.) + level * gain * (1.-mix)
+                if value > 1.0001:
+                    limits.add("dry filter return limited")
+                wires[src, dst] = unit(value)
+        limits.add("parallel dry filter return")
+
+
 def audio_path(s, sources, p, wires, limits):
     """Preserve destinations per oscillator, including bypass, series and parallel."""
     active = [i for i in (1, 2) if s.get(f"filter_{i}_on")]
     serial = next((i for i in active if s.get(f"filter_{i}_filter_input")), None)
     targets = {}
-    for i in active:
+    inputs, mixes = {}, {}
+    for i in sorted(active, key=lambda i: i == serial):
         k = f"filter_{i}_"
         blend = s.get(k+"blend", 0.)
-        model = .5 if blend > .5 else float(s.get(k+"style", 0) > 0)
+        style = s.get(k+"style", 0)
+        node = 13 if i == 1 else 19
+        model = .5 if blend > .5 else float(style > 0)
+        jack = 5 if i == 1 else 16
         if blend > 1.5:
-            limits.add("high-pass approximated as band-pass")
+            jack, model = 20+i, 0.
+            limits.add("high-pass via two-pole VCF")
+        elif blend < .5 and style == 0 and s.get(k+"model", 0) == 0:
+            jack, model = 18+i, 0.
+        inputs[node] = jack
+        mixes[node] = unit(s.get(k+"mix", 1.))
         hz = 440 * 2**((s.get(k+"cutoff", 96)-69)/12)
+        # Lab uses C3 as the key-tracking pivot and Vital uses C4.
+        hz /= 2**unit(s.get(k+"keytrack", 0))
         # The four-pole ladder can otherwise suppress the whole voice if
         # the original opened via a second LFO or a filter-mix modulation.
-        if hz < 155:
+        if hz < 155 and blend <= 1.5:
             limits.add("audition cutoff floor with key tracking")
             hz = 155.
             s[k+"keytrack"] = max(.75, s.get(k+"keytrack", 0))
@@ -326,18 +361,16 @@ def audio_path(s, sources, p, wires, limits):
         p.update(zip(ids, values))
         targets.update({k+"cutoff": (6 if i == 1 else 17, 128/48),
                         k+"resonance": (7 if i == 1 else 18, 1.)})
-        if s.get(k+"mix", 1.) < .99:
-            limits.add("filter mix fully wet")
     for node, destination in sources:
         selected = [i for i in active if destination in (i-1, 2)]
         if selected:
             for i in selected:
-                wires[node, 5 if i == 1 else 16] = 1 / len(selected)
+                wires[node, inputs[13 if i == 1 else 19]] = 1 / len(selected)
         else:
             wires[node, 4] = 1.
     if serial and len(active) == 2:
         first = 13 if serial == 2 else 19
-        wires[first, 16 if serial == 2 else 5] = 1.
+        wires[first, inputs[19 if serial == 2 else 13]] = 1.
         # Two band-limited stages separated by several octaves have almost
         # no common passband. Retain the first stage on a parallel return.
         if abs(p[163] - p[330]) > .35 and .5 in (p[180], p[329]):
@@ -349,6 +382,7 @@ def audio_path(s, sources, p, wires, limits):
     for i in active:
         if not serial or len(active) == 1 or serial == i:
             wires[13 if i == 1 else 19, 4] = 1.
+    filter_returns(wires, inputs, mixes, limits)
     if s.get("distortion_on") and s.get("distortion_mix", 1) > 0:
         limits.add("drive via native saturator")
         mix = unit(s.get("distortion_mix", 1))
