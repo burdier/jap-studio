@@ -3,7 +3,10 @@ use crate::{
     instruments::synth::{SYNTH_ID, Synth},
     ui::DawApp,
 };
-use elevate::devices::{lab440, synth::choir};
+use elevate::devices::{
+    lab440,
+    synth::{choir, guitar},
+};
 use elevate::{
     devices::{
         serum_import,
@@ -228,6 +231,7 @@ pub(in crate::ui) struct SynthKnobDrag {
 pub(in crate::ui) use super::lab_controls::{LabPreview, LabTab};
 #[derive(Default)]
 pub(super) struct SynthUi {
+    pub guitar: super::guitar::Panel,
     pub lab_tab: LabTab,
     pub lab_browser: crate::ui::views::lab_pages::Browser,
     pub bank_hide_scope: bool,
@@ -407,8 +411,10 @@ impl SynthUi {
             self.user_presets
                 .iter()
                 .filter(|p| {
-                    p.params.engine != SynthEngineKind::Choir
-                        && (p.params.engine == SynthEngineKind::Lab440) == lab
+                    !matches!(
+                        p.params.engine,
+                        SynthEngineKind::Guitar | SynthEngineKind::Choir
+                    ) && (p.params.engine == SynthEngineKind::Lab440) == lab
                 })
                 .cloned(),
         );
@@ -520,6 +526,7 @@ impl DawApp {
         let Some(next) = self.synth_instances.remove(&id) else {
             return;
         };
+        self.stop_guitar_preview();
         self.cancel_lab_preview();
         let previous = std::mem::replace(&mut self.synth, next);
         self.synth_instances.insert(self.active_synth_id, previous);
@@ -550,12 +557,23 @@ impl DawApp {
     }
 
     pub(in crate::ui) fn synth_family(&self, id: InstrumentId) -> &'static str {
-        if self.is_choir(id) {
+        if self.is_guitar(id) {
+            "Hay Guitar"
+        } else if self.is_choir(id) {
             "Hay Choir"
         } else if self.is_lab440(id) {
             "Lab 440"
         } else {
             "Vitalis"
+        }
+    }
+    pub(in crate::ui) fn is_guitar(&self, id: InstrumentId) -> bool {
+        if id == self.active_synth_id {
+            self.synth.params.engine == SynthEngineKind::Guitar
+        } else {
+            self.synth_instances
+                .get(&id)
+                .is_some_and(|s| s.params.engine == SynthEngineKind::Guitar)
         }
     }
     fn is_choir(&self, id: InstrumentId) -> bool {
@@ -617,7 +635,9 @@ impl DawApp {
         let physical = circuit && params.is_some_and(|p| p.get_param(lab440::FILTER_MODEL) >= 0.25);
         let physical_b =
             circuit && params.is_some_and(|p| p.get_param(lab440::B_FILTER_MODEL) >= 0.25);
-        let lanes = if self.is_choir(id) {
+        let lanes = if self.is_guitar(id) {
+            guitar::LANES
+        } else if self.is_choir(id) {
             choir::LANES
         } else {
             elevate::devices::synth::AUTOMATABLE_PARAMS
@@ -665,6 +685,10 @@ impl DawApp {
         self.add_native_synth(track, SynthEngineKind::Analog);
     }
 
+    pub(in crate::ui) fn add_guitar(&mut self, track: usize) {
+        self.add_native_synth(track, SynthEngineKind::Guitar);
+    }
+
     pub(in crate::ui) fn add_choir(&mut self, track: usize) {
         self.add_native_synth(track, SynthEngineKind::Choir);
     }
@@ -672,10 +696,13 @@ impl DawApp {
     fn add_native_synth(&mut self, mut track: usize, engine: SynthEngineKind) {
         let lab = engine == SynthEngineKind::Lab440;
         let choir = engine == SynthEngineKind::Choir;
+        let guitar = engine == SynthEngineKind::Guitar;
         // Opening the other instrument must never overwrite a playing patch.
         if let Some(id) = self.tracks.get(track).and_then(|t| t.instrument)
             && self.is_synth_id(id)
-            && (self.is_lab440(id) != lab || self.is_choir(id) != choir)
+            && (self.is_lab440(id) != lab
+                || self.is_choir(id) != choir
+                || self.is_guitar(id) != guitar)
         {
             let count = self.tracks.len();
             self.insert_audio_track_at_end();
@@ -692,7 +719,7 @@ impl DawApp {
             return;
         }
         self.synth_ui.ensure_user_presets_loaded();
-        if !lab && !choir {
+        if !lab && !choir && !guitar {
             self.synth_ui.ensure_external_bank();
         }
         let existing = self.tracks[track]
@@ -715,12 +742,14 @@ impl DawApp {
         self.activate_synth(id);
         if existing.is_none() {
             self.reset_synth_browser();
-            if choir {
+            if guitar {
+                self.install_synth_patch(guitar::preset());
+            } else if choir {
                 self.install_synth_patch(choir::preset(0));
             } else if lab
                 || matches!(
                     self.synth.params.engine,
-                    SynthEngineKind::Lab440 | SynthEngineKind::Choir
+                    SynthEngineKind::Lab440 | SynthEngineKind::Choir | SynthEngineKind::Guitar
                 )
             {
                 self.install_synth_patch(if lab {
@@ -1035,6 +1064,10 @@ impl DawApp {
             .iter()
             .position(|osc| osc.level != 0.)
             .map_or(0, |i| i + 1);
+        if self.is_guitar(self.active_synth_id) != (next.engine == SynthEngineKind::Guitar) {
+            self.stop_guitar_preview();
+            self.synth.stop();
+        }
         self.synth.params = next;
         self.push_all_synth_live();
         self.track_revision = self.track_revision.wrapping_add(1);
@@ -1072,6 +1105,9 @@ impl DawApp {
     }
 
     pub(in crate::ui) fn step_synth_preset(&mut self, delta: isize) {
+        if self.is_guitar(self.active_synth_id) {
+            return;
+        }
         self.synth_ui.ensure_user_presets_loaded();
         if self.synth.params.engine == SynthEngineKind::Choir {
             let current = choir::NAMES
@@ -1112,7 +1148,9 @@ impl DawApp {
     }
 
     pub(in crate::ui) fn reset_synth_init(&mut self) {
-        self.install_synth_patch(if self.synth.params.engine == SynthEngineKind::Choir {
+        self.install_synth_patch(if self.is_guitar(self.active_synth_id) {
+            guitar::preset()
+        } else if self.synth.params.engine == SynthEngineKind::Choir {
             choir::preset(0)
         } else if self.synth.params.engine == SynthEngineKind::Lab440 {
             lab440::preset(0)

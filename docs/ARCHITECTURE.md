@@ -1,5 +1,11 @@
 # Prototype Architecture
 
+## Hay Guitar
+
+Native engine ID 10 reserves six physical strings per instrument. The patch stores capo, material and audition style in Shape, Body and Motion. The capo transposes incoming MIDI pitches by one semitone per fret. Notes below E2 or above the 24th physical fret of the first string are outside the playable range. Live and scheduled notes share an allocator and releases follow event identity.
+
+Each instance prepares steel and nylon body responses and both audition schedules before rendering. The callback splits buffers at pattern and strum events. The editor sends transient play, pluck, strum and mute messages through the existing native control queue. These messages are excluded from project state. A background export renders a second pass through the same synth to include ringing strings at the loop boundary.
+
 ## Hay Choir
 
 Native engine ID 9 uses the same scheduling, voice allocation, envelopes, MIDI, room and project storage as the other native synths. The normalized engine selector keeps its original eight choices. The catalog selects Choir directly. The dedicated control map reuses normalized patch lanes, with front and opening in Shape and Tone. Keep those IDs stable for automation and project recall.

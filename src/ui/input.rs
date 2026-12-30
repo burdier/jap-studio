@@ -133,6 +133,19 @@ impl DawApp {
             && self.clip_menu.is_none()
             && !self.toolbar_icons.picker_open
         {
+            if self.workspace_focus.active == Panel::Instrument
+                && self.panel_showing(Panel::Instrument)
+                && self.is_guitar(self.active_synth_id)
+                && self.synth_selected()
+                && !self.controller.enabled()
+                && event.keystroke.modifiers == Default::default()
+                && let Ok(n @ 1..=6) = key.parse::<usize>()
+            {
+                self.guitar_pluck(n - 1, 0);
+                cx.stop_propagation();
+                cx.notify();
+                return;
+            }
             if let Some(action) = self.event_shortcut(event) {
                 self.execute_shortcut_action(action, window, cx);
                 cx.stop_propagation();
@@ -749,6 +762,10 @@ impl DawApp {
                 if self.track_accepts_clips(self.cursor_row) { self.add_sampler(self.cursor_row); }
             }
             "sy" | "track.insert_synth" => self.insert_synth_track(),
+            "guitar" | "guitarra" => {
+                if self.tracks.is_empty() { self.edit_track_structure(elevate::musical::track::TrackEdit::Insert); }
+                if self.track_accepts_clips(self.cursor_row) { self.add_guitar(self.cursor_row); }
+            }
             "choir" | "coro" => {
                 if self.tracks.is_empty() { self.edit_track_structure(elevate::musical::track::TrackEdit::Insert); }
                 if self.track_accepts_clips(self.cursor_row) { self.add_choir(self.cursor_row); }

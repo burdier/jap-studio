@@ -175,6 +175,9 @@ impl Synth {
         }
     }
 
+    pub fn guitar_phase(&self) -> Option<f32> {
+        Some(self.player.as_ref()?.lfo_trace.as_ref()?.guitar_phase())
+    }
     pub fn lfo_wave(&self, seconds: f64) -> Option<(Vec<[f32; 2]>, f64)> {
         self.player.as_ref()?.lfo_trace.as_ref()?.read(seconds)
     }

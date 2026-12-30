@@ -18,6 +18,7 @@ mod export_dialog;
 mod fx_analyzers;
 mod fx_rack;
 mod general_note;
+mod guitar;
 mod icon_picker;
 mod icon_picker_browser;
 mod instrument;

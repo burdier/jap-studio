@@ -579,6 +579,22 @@ pub const CATALOG: &[CatalogEntry] = &[
         action: CatalogAction::Invoke("sampler"),
     },
     CatalogEntry {
+        id: "instrument.guitar",
+        kind: EntryKind::Instrument,
+        name: "Hay Guitar",
+        summary: "Physical acoustic guitar · six strings, movable capo and Afrobeat",
+        keywords: &[
+            "guitar",
+            "guitarra",
+            "acoustic",
+            "steel",
+            "nylon",
+            "afrobeat",
+            "capotraste",
+        ],
+        action: CatalogAction::Invoke("guitar"),
+    },
+    CatalogEntry {
         id: "instrument.choir",
         kind: EntryKind::Instrument,
         name: "Hay Choir",

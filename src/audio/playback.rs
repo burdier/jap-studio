@@ -388,6 +388,16 @@ impl Drop for Player {
 }
 
 impl Player {
+    pub fn guitar_phase(&self, id: InstrumentId) -> Option<f32> {
+        Some(
+            self.tracks
+                .iter()
+                .find(|t| t.instrument == Some(id))?
+                .lfo_trace
+                .as_ref()?
+                .guitar_phase(),
+        )
+    }
     pub fn lfo_wave(&self, id: InstrumentId, seconds: f64) -> Option<(Vec<[f32; 2]>, f64)> {
         self.tracks
             .iter()

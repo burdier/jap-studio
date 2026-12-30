@@ -118,6 +118,10 @@ impl Render for DawApp {
                 || (self.fx.ports.as_ref().is_some_and(|ports| {
                     ports.lab && Some(ports.track) == self.active_fx_track_id()
                 }) && self.panel_showing(Panel::Fx));
+        if self.synth_ui.guitar.playing && (!synth_editor || self.synth.failed()) {
+            self.stop_guitar_preview();
+        }
+        let synth_editor = synth_editor && !self.is_guitar(self.active_synth_id);
         self.synth.set_spectrum_enabled(synth_editor);
         if synth_editor {
             let mut scratch = std::mem::take(&mut self.synth_ui.scope_scratch);
@@ -235,7 +239,8 @@ impl Render for DawApp {
             .timeline
             .advance_particles(&self.ds, arrangement_visible);
         let cursor_fx_alive = self.cursor_fx.advance();
-        let moving = self.player.is_some()
+        let moving = self.synth_ui.guitar.playing
+            || self.player.is_some()
             || self.toy.preview.is_some()
             || self.tail_player.is_some()
             || self.is_audio_recording()

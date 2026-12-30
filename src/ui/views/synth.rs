@@ -427,6 +427,9 @@ impl DawApp {
     ) -> impl IntoElement + use<> {
         let ds = &self.ds;
         let params = &self.synth.params;
+        if params.engine == elevate::devices::synth::SynthEngineKind::Guitar {
+            return self.guitar_panel(rack, cx).into_any_element();
+        }
         let active_notes = self.synth.active_note_count();
         let last_vel = self.synth.last_velocity;
         let tab = self.synth_ui.tab;
@@ -603,7 +606,7 @@ impl DawApp {
                     .child(self.status_message.clone()),
             )
             .when_some(mod_menu_overlay, |root, overlay| root.child(overlay))
-            .when_some(preset_overlay, |root, overlay| root.child(overlay))
+            .when_some(preset_overlay, |root, overlay| root.child(overlay)).into_any_element()
     }
 
     // ──────────────────────────────────────────────────────────────────────────
