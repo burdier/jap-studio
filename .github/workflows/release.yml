@@ -49,10 +49,10 @@ jobs:
           LINUX_ONLY: ${{ inputs.linux_only }}
         run: |
           set -euo pipefail
-          source="d30168005777a89177d74cc04325861ba77b09e9"
+          source="24dd3dc7b2068513e96d61dacc830db98ce5d661"
           test "$INPUT_TAG" = v0.16.0
           test "$LINUX_ONLY" = false
-          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/53161569032" --jq '.head_sha')" = "$source"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/53162215393" --jq '.head_sha')" = "$source"
           if [[ "$LINUX_ONLY" == true ]]; then
             [[ "$INPUT_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
             test "$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$INPUT_TAG" --jq length)" = 0
@@ -346,10 +346,10 @@ jobs:
           STAGING: ${{ needs.meta.outputs.staging }}
         run: |
           set -euo pipefail
-          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/53161569032" --jq '.conclusion')" = success
-          test "$(git rev-parse HEAD)" = "d30168005777a89177d74cc04325861ba77b09e9"
-          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/53161568997" --jq '.head_sha')" = "$(git rev-parse HEAD)"
-          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/53161568997" --jq '.conclusion')" = success
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/53162215393" --jq '.conclusion')" = success
+          test "$(git rev-parse HEAD)" = "24dd3dc7b2068513e96d61dacc830db98ce5d661"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/53162215397" --jq '.head_sha')" = "$(git rev-parse HEAD)"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/53162215397" --jq '.conclusion')" = success
           test "$(cat VERSION)" = "0.16.0"
           gh release download "$STAGING" --dir release-assets
           cd release-assets
