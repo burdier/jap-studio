@@ -8,7 +8,7 @@
 
 Write a LilyPond score, play it with Choppin, record several takes and mix the best phrases in one session.
 
-[**New in 0.15**](docs/FEATURES.md#whats-new-in-015) · [Taller en español](https://jap.sevenpitch.dev/es/docs/#studio-workshop)
+[**New in 0.16**](docs/FEATURES.md#whats-new-in-016) · [Taller en español](https://jap.sevenpitch.dev/es/docs/#studio-workshop)
 
 [**Download**](https://jap.sevenpitch.dev/#descargar)　·　[Website](https://jap.sevenpitch.dev)　·　[Manual](https://jap.sevenpitch.dev/manual-jap-studio.pdf)　·　[Español](https://jap.sevenpitch.dev/es/)
 
@@ -27,6 +27,8 @@ Drag [this trio](examples/trio.ly) into Arrangement. You'll get separate tracks 
 ## Get Jap Studio
 
 [Windows x64](https://dl.sevenpitch.dev/latest/JapStudio-Windows-x64.zip)　·　[macOS Apple Silicon](https://dl.sevenpitch.dev/latest/JapStudio-macOS-AppleSilicon.zip)　·　[Linux Flatpak](https://dl.sevenpitch.dev/latest/jap-studio-x86_64.flatpak)　·　[Linux portable](https://dl.sevenpitch.dev/latest/JapStudio-Linux-x86_64.tar.xz)
+
+**Windows upgrade from 0.15 or earlier.** Download the ZIP once, extract the whole folder to a new writable location and launch the new `jap-studio.exe`. Update any pinned shortcut. Keep projects outside the application folder. Future portable updates are available in **Settings → Updates**.
 
 Each link follows the newest stable package for that platform. [Release notes and checksums](https://github.com/burdier/jap-studio/releases)
 

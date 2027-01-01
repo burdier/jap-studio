@@ -58,6 +58,7 @@ elif [[ -d "$ROOT_DIR/.local/sfizz/lib64" ]]; then
   cp -a "$ROOT_DIR/.local/sfizz/lib64/"libsfizz.so* "$FILES/lib/"
 fi
 
+cp "$ROOT_DIR/vendor/guitar-phys-core/LICENSE" "$APP_SHARE/assets/GuitarPhys-LICENSE.txt"
 cp -a "$ROOT_DIR/assets/icons" "$APP_SHARE/assets/"
 cp -a "$ROOT_DIR/assets/scripts" "$APP_SHARE/assets/"
 cp -a "$ROOT_DIR/assets/textures" "$APP_SHARE/assets/"

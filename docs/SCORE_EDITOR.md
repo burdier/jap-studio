@@ -46,7 +46,10 @@ lilypond.import "/path/to/score.ly"
 
 Each staff becomes an editable clip on its own Hay Piano track. PianoStaff and GrandStaff group both hands together. Parts align at the cursor or drop point and retain leading rests. If the project is empty, the imported tempo and time signature are adopted. An existing project retains its tempo and meter. One undo removes the entire import, and redo restores it.
 
-The importer accepts self-contained UTF-8 files up to 4 MiB, including named music, relative or absolute pitches, chords, polyphonic voices, ties, slurs, tuplets, pickups, transposition, simple lyrics, grace notes and repeats. Explicit unfold repeats are expanded; volta repeats and their endings follow their written sequence once. External includes, executable Scheme, unknown music commands and changing tempos or meters are unsupported. Invalid imports leave the project untouched.
+- **Tempo** (`\tempo`) changes playback while preserving written note values. With `\tempo 4 = 120 c'4 \tempo 4 = 60 e'4 g'4 c''4`, the first quarter note lasts half a second and each of the next three lasts one second.
+- **Meter** (`\time`) changes the signature shown in **Score** and **Print preview**. With `\time 3/4 c'4 d' e' | \time 2/4 f'4 g' |`, the second bar starts in 2/4. Check the ending before printing. Jap can show an extra quarter rest after the last bar in this example, although the clip ends after five beats.
+
+The importer accepts self-contained UTF-8 files up to 4 MiB, including named music, relative or absolute pitches, chords, polyphonic voices, ties, slurs, tuplets, pickups, transposition, simple lyrics, grace notes and repeats. Explicit unfold repeats are expanded; volta repeats and their endings follow their written sequence once. External includes, executable Scheme and unknown music commands are unsupported. Invalid imports leave the project untouched.
 
 For example, a vocal score with two separate voice staves and a PianoStaff imports as three Hay Piano tracks. The written information is reconstructed for each clip. Its spelling, voice assignment and page layout may differ from the original engraved score.
 

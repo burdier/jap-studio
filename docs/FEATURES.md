@@ -19,6 +19,15 @@ visit [jap.sevenpitch.dev](https://jap.sevenpitch.dev).
 - **Release video:** [`landing/video.html`](../landing/video.html) (animated scenes using the landing artwork);
   `python3 scripts/render_video.py` exports it to `dist/video/jap-studio-release.mp4` (headless Chrome + `ffmpeg`).
 
+## What's new in 0.16
+
+- **Windows portable updates.** Upgrade from 0.15 or earlier by extracting the Windows x64 ZIP into a new folder. Launch that copy and repin the shortcut. From 0.16 onward, use **Settings → Updates → Check now**. Save your session before restarting. If the folder contains extra files or cannot be replaced safely, use the download link.
+- **[Hay Choir](HAY_CHOIR.md).** Type `:choir` and hold a chord. Move between vowels, adjust vocal tract propagation and change the cast to hear individual singers.
+- **Hay Guitar.** Type `:guitar` and choose steel or nylon. Drag across the strings to strum, move the capo or play a MIDI clip. The model includes pick contact and body resonance.
+- **Lab 440.** Two-pole filters, revised factory sounds and velocity response, plus changes to oscillator aliasing, unison and effects sends.
+- **[Audio settings](#audio-settings-under-load).** Check the actual output block size silently and open the hardware or system sound panel.
+- **[Score](SCORE_EDITOR.md#read-a-live-take).** Detect a written pulse and group performed chords on one staff while keeping the original MIDI timing.
+
 ## What's new in 0.15
 
 - **Choppin.** Start with **Piano air** in an empty arrangement. Wait for **Choppin · ready**, then play from your controller or a MIDI clip through Hay Filter and Hay Reverb. Grand has a new response across the keyboard. The Original preset remains available. Try sustain (CC64), sostenuto (CC66) and una corda (CC67).
