@@ -270,14 +270,7 @@ impl BodyConvolver {
         self.fdn_len = [769, 953, 1153, 1367, 1597, 1847, 2111, 2383];
         self.fdn_gain = [0.72, 0.68, 0.63, 0.58, 0.53, 0.48, 0.44, 0.39];
         self.fdn_mod_phase = [
-            0.0,
-            0.7853982,
-            1.5707964,
-            2.3561945,
-            3.1415927,
-            3.9269908,
-            4.712389,
-            5.497787,
+            0.0, 0.7853982, 1.5707964, 2.3561945, 3.1415927, 3.9269908, 4.712389, 5.497787,
         ];
         self.fdn_mod_inc = [
             0.000025, 0.000030, 0.000036, 0.000042, 0.000048, 0.000054, 0.000060, 0.000068,
@@ -353,14 +346,7 @@ impl BodyConvolver {
         self.fdn_idx = [0; FDN_CH];
         self.fdn_lp = [0.0; FDN_CH];
         self.fdn_mod_phase = [
-            0.0,
-            0.7853982,
-            1.5707964,
-            2.3561945,
-            3.1415927,
-            3.9269908,
-            4.712389,
-            5.497787,
+            0.0, 0.7853982, 1.5707964, 2.3561945, 3.1415927, 3.9269908, 4.712389, 5.497787,
         ];
         self.fdn_in_lp_l = 0.0;
         self.fdn_in_lp_r = 0.0;
@@ -477,7 +463,8 @@ impl BodyConvolver {
                         // SAFETY: idx1+3 < idx2+3 < FFT_LEN and tw_off+3 < FFT_LEN
                         unsafe {
                             let wr = v128_load(tw_c_ptr.add(tw_off) as *const v128);
-                            let wi = f32x4_mul(v128_load(tw_s_ptr.add(tw_off) as *const v128), wi_sign);
+                            let wi =
+                                f32x4_mul(v128_load(tw_s_ptr.add(tw_off) as *const v128), wi_sign);
                             let r1 = v128_load(re_ptr.add(idx1) as *const v128);
                             let i1 = v128_load(im_ptr.add(idx1) as *const v128);
                             let r2 = v128_load(re_ptr.add(idx2) as *const v128);
@@ -722,7 +709,11 @@ impl BodyConvolver {
     /// Update the Helmholtz A0 air-resonance trim biquad without touching IR or FDN delays.
     /// Uses the exact unified `size_warp` scale `(0.56 - body_size) * 0.16` and per-model A0 frequency!
     pub fn update_air_filter(&mut self, body_size: f32, air_resonance: f32) {
-        let wood_freq_mul = if self.body_wood == BodyWood::Mahogany { 1.032 } else { 1.0 };
+        let wood_freq_mul = if self.body_wood == BodyWood::Mahogany {
+            1.032
+        } else {
+            1.0
+        };
         let size_warp = 1.0 + (0.56 - clamp(body_size, 0.0, 1.0)) * 0.16;
         let air_freq = clamp(self.base_a0_hz * wood_freq_mul * size_warp, 60.0, 170.0);
         let air_db = (clamp(air_resonance, 0.0, 1.0) - 0.52) * 8.4;
@@ -785,13 +776,29 @@ impl BodyConvolver {
 
         let is_mh = self.body_wood == BodyWood::Mahogany;
         let size_warp = 1.0 + (0.56 - clamp(body_size, 0.0, 1.0)) * 0.16;
-        let eff_a0 = clamp(self.base_a0_hz * size_warp * if is_mh { 1.032 } else { 1.0 }, 58.0, 180.0);
-        let eff_t1 = clamp(self.base_t1_hz * size_warp * if is_mh { 1.020 } else { 1.0 }, 115.0, 340.0);
-        let eff_dip = clamp(self.base_dip_hz * size_warp * if is_mh { 1.025 } else { 1.0 }, 220.0, 680.0);
+        let eff_a0 = clamp(
+            self.base_a0_hz * size_warp * if is_mh { 1.032 } else { 1.0 },
+            58.0,
+            180.0,
+        );
+        let eff_t1 = clamp(
+            self.base_t1_hz * size_warp * if is_mh { 1.020 } else { 1.0 },
+            115.0,
+            340.0,
+        );
+        let eff_dip = clamp(
+            self.base_dip_hz * size_warp * if is_mh { 1.025 } else { 1.0 },
+            220.0,
+            680.0,
+        );
 
         // Bridge-rocking horizontal (x-polarization) cross-dipole resonator (T(2,1) band, Q = 4.2)
         {
-            let r = clamp(exp_f32(-core::f32::consts::PI * eff_dip / (4.2 * self.sample_rate)), 0.0, 0.998);
+            let r = clamp(
+                exp_f32(-core::f32::consts::PI * eff_dip / (4.2 * self.sample_rate)),
+                0.0,
+                0.998,
+            );
             self.rock_g = 0.5 * (1.0 - r * r);
             self.rock_a1 = -2.0 * r * cos_f32(TWO_PI * eff_dip / self.sample_rate);
             self.rock_a2 = r * r;
@@ -818,7 +825,11 @@ impl BodyConvolver {
         if self.sample_rate > 52_000.0 {
             self.sr_ext_gain = clamp((self.sample_rate - 48_000.0) / 48_000.0, 0.0, 1.0) * 0.14;
             let e_freqs = [eff_a0, eff_t1];
-            let e_qs = if is_mh { [11.5f32, 14.5f32] } else { [14.5f32, 17.5f32] };
+            let e_qs = if is_mh {
+                [11.5f32, 14.5f32]
+            } else {
+                [14.5f32, 17.5f32]
+            };
             for m in 0..2 {
                 let r = clamp(
                     exp_f32(-core::f32::consts::PI * e_freqs[m] / (e_qs[m] * self.sample_rate)),
@@ -850,20 +861,31 @@ impl BodyConvolver {
         let rt60_sec = 0.19 + 0.24 * rsz + 0.52 * rsz * rsz;
         let fdn_damp_hz = 1150.0 + 1150.0 * rsz;
 
-        self.diff1_len = ((0.00311 * delay_scale * self.sample_rate) as usize).clamp(16, DIFF1_LEN - 2);
-        self.diff2_len = ((0.00537 * delay_scale * self.sample_rate) as usize).clamp(24, DIFF2_LEN - 2);
-        self.diff3_len = ((0.00789 * delay_scale * self.sample_rate) as usize).clamp(32, DIFF3_LEN - 2);
-        if self.diff1_idx >= self.diff1_len { self.diff1_idx = 0; }
-        if self.diff2_idx >= self.diff2_len { self.diff2_idx = 0; }
-        if self.diff3_idx >= self.diff3_len { self.diff3_idx = 0; }
+        self.diff1_len =
+            ((0.00311 * delay_scale * self.sample_rate) as usize).clamp(16, DIFF1_LEN - 2);
+        self.diff2_len =
+            ((0.00537 * delay_scale * self.sample_rate) as usize).clamp(24, DIFF2_LEN - 2);
+        self.diff3_len =
+            ((0.00789 * delay_scale * self.sample_rate) as usize).clamp(32, DIFF3_LEN - 2);
+        if self.diff1_idx >= self.diff1_len {
+            self.diff1_idx = 0;
+        }
+        if self.diff2_idx >= self.diff2_len {
+            self.diff2_idx = 0;
+        }
+        if self.diff3_idx >= self.diff3_len {
+            self.diff3_idx = 0;
+        }
 
         // Post-diffuser asymmetric wooden booth Early Reflections (6.8..22.8 ms, softened via ~2.2 kHz LPF)
         self.er_lp_a = one_pole_coeff(2200.0, self.sample_rate);
         let er_l_sec: [f32; 4] = [0.00681, 0.01129, 0.01573, 0.02141];
         let er_r_sec: [f32; 4] = [0.00793, 0.01261, 0.01723, 0.02297];
         for t in 0..4 {
-            self.er_taps_l[t] = ((er_l_sec[t] * delay_scale * self.sample_rate) as usize).clamp(8, ER_BUF_LEN - 4);
-            self.er_taps_r[t] = ((er_r_sec[t] * delay_scale * self.sample_rate) as usize).clamp(8, ER_BUF_LEN - 4);
+            self.er_taps_l[t] =
+                ((er_l_sec[t] * delay_scale * self.sample_rate) as usize).clamp(8, ER_BUF_LEN - 4);
+            self.er_taps_r[t] =
+                ((er_r_sec[t] * delay_scale * self.sample_rate) as usize).clamp(8, ER_BUF_LEN - 4);
         }
 
         let base_delays: [f32; FDN_CH] = [
@@ -874,12 +896,17 @@ impl BodyConvolver {
         // and 1-pole high-frequency absorption pole b_k matching RT60_high(d_k) = (0.28 + 0.14*rsz) * RT60_low!
         let rt60_high = rt60_sec * (0.28 + 0.14 * rsz);
         for k in 0..FDN_CH {
-            let d = ((base_delays[k] * delay_scale * self.sample_rate) as usize).clamp(64, FDN_BUF_LEN - 16);
+            let d = ((base_delays[k] * delay_scale * self.sample_rate) as usize)
+                .clamp(64, FDN_BUF_LEN - 16);
             self.fdn_len[k] = d;
             if self.fdn_idx[k] >= d {
                 self.fdn_idx[k] = 0;
             }
-            let g_dc = clamp(exp_f32(-6.907755 * (d as f32) / (rt60_sec * self.sample_rate)), 0.15, 0.90);
+            let g_dc = clamp(
+                exp_f32(-6.907755 * (d as f32) / (rt60_sec * self.sample_rate)),
+                0.15,
+                0.90,
+            );
             let g_nyq = clamp(
                 exp_f32(-6.907755 * (d as f32) / (rt60_high * self.sample_rate)),
                 0.015,
@@ -1164,10 +1191,12 @@ impl BodyConvolver {
         self.room_mix += (self.room_mix_target - self.room_mix) * ps;
         self.shelf_gain += (self.shelf_gain_target - self.shelf_gain) * ps;
 
-        self.tap_lpf_state =
-            sanitize((1.0 - self.tap_lpf_a) * sanitize(body_tap) + self.tap_lpf_a * self.tap_lpf_state);
-        self.tap_lpf_state2 =
-            sanitize((1.0 - self.tap_lpf_a) * self.tap_lpf_state + self.tap_lpf_a * self.tap_lpf_state2);
+        self.tap_lpf_state = sanitize(
+            (1.0 - self.tap_lpf_a) * sanitize(body_tap) + self.tap_lpf_a * self.tap_lpf_state,
+        );
+        self.tap_lpf_state2 = sanitize(
+            (1.0 - self.tap_lpf_a) * self.tap_lpf_state + self.tap_lpf_a * self.tap_lpf_state2,
+        );
         let tap_in = self.tap_lpf_state2;
         let drive = bf * self.body_drive_gain + tap_in * 1.15;
 
@@ -1242,11 +1271,14 @@ impl BodyConvolver {
         let raw_mic_l = ir_l * hole_w;
         let raw_mic_r = ir_r * neck_w;
 
-        self.prox_lp_l = sanitize((1.0 - self.prox_lp_a) * raw_mic_l + self.prox_lp_a * self.prox_lp_l);
+        self.prox_lp_l =
+            sanitize((1.0 - self.prox_lp_a) * raw_mic_l + self.prox_lp_a * self.prox_lp_l);
         let mic_l_prox = raw_mic_l + self.prox_lp_l * ((1.0 - mb) * 0.22);
 
-        self.itd_lp_l = sanitize((1.0 - self.itd_xover_a) * mic_l_prox + self.itd_xover_a * self.itd_lp_l);
-        self.itd_lp_r = sanitize((1.0 - self.itd_xover_a) * raw_mic_r + self.itd_xover_a * self.itd_lp_r);
+        self.itd_lp_l =
+            sanitize((1.0 - self.itd_xover_a) * mic_l_prox + self.itd_xover_a * self.itd_lp_l);
+        self.itd_lp_r =
+            sanitize((1.0 - self.itd_xover_a) * raw_mic_r + self.itd_xover_a * self.itd_lp_r);
         let hf_l = mic_l_prox - self.itd_lp_l;
         let hf_r = raw_mic_r - self.itd_lp_r;
         let iw = self.itd_write;
@@ -1274,9 +1306,11 @@ impl BodyConvolver {
         let mic_r = self.itd_lp_r + hf_r_del;
 
         // Wooden-shaped per-string spatial tilt (240 Hz HPF .. 3.4 kHz LPF -> zero raw piezo grit & zero low-end side cancel)
-        self.tilt_hp_st = sanitize((1.0 - self.tilt_hp_a) * tilt + self.tilt_hp_a * self.tilt_hp_st);
+        self.tilt_hp_st =
+            sanitize((1.0 - self.tilt_hp_a) * tilt + self.tilt_hp_a * self.tilt_hp_st);
         let tilt_hp = tilt - self.tilt_hp_st;
-        self.tilt_lp_st = sanitize((1.0 - self.tilt_lp_a) * tilt_hp + self.tilt_lp_a * self.tilt_lp_st);
+        self.tilt_lp_st =
+            sanitize((1.0 - self.tilt_lp_a) * tilt_hp + self.tilt_lp_a * self.tilt_lp_st);
         let wood_tilt = self.tilt_lp_st;
 
         // Stereo width via M/S processing + wooden-shaped per-string separation + x-rocking dipole bloom
@@ -1365,7 +1399,11 @@ impl BodyConvolver {
             self.diff1_l[d1i] = f32x4_extract_lane::<0>(d1_v);
             self.diff1_r[d1i] = f32x4_extract_lane::<1>(d1_v);
             let d1_out = f32x4_add(d1_rd, f32x4_mul(g1, d1_v));
-            self.diff1_idx = if d1i + 1 >= self.diff1_len { 0 } else { d1i + 1 };
+            self.diff1_idx = if d1i + 1 >= self.diff1_len {
+                0
+            } else {
+                d1i + 1
+            };
 
             let d2i = self.diff2_idx;
             let d2_rd = f32x4(self.diff2_l[d2i], self.diff2_r[d2i], 0.0, 0.0);
@@ -1374,7 +1412,11 @@ impl BodyConvolver {
             self.diff2_l[d2i] = f32x4_extract_lane::<0>(d2_v);
             self.diff2_r[d2i] = f32x4_extract_lane::<1>(d2_v);
             let d2_out = f32x4_add(d2_rd, f32x4_mul(g2, d2_v));
-            self.diff2_idx = if d2i + 1 >= self.diff2_len { 0 } else { d2i + 1 };
+            self.diff2_idx = if d2i + 1 >= self.diff2_len {
+                0
+            } else {
+                d2i + 1
+            };
 
             let d3i = self.diff3_idx;
             let d3_rd = f32x4(self.diff3_l[d3i], self.diff3_r[d3i], 0.0, 0.0);
@@ -1383,7 +1425,11 @@ impl BodyConvolver {
             self.diff3_l[d3i] = f32x4_extract_lane::<0>(d3_v);
             self.diff3_r[d3i] = f32x4_extract_lane::<1>(d3_v);
             let d3_out = f32x4_add(d3_rd, f32x4_mul(g3, d3_v));
-            self.diff3_idx = if d3i + 1 >= self.diff3_len { 0 } else { d3i + 1 };
+            self.diff3_idx = if d3i + 1 >= self.diff3_len {
+                0
+            } else {
+                d3i + 1
+            };
 
             (
                 f32x4_extract_lane::<0>(v_out),
@@ -1398,18 +1444,20 @@ impl BodyConvolver {
             let mut out_l = out_l;
             let mut out_r = out_r;
             // Parametric Helmholtz A0 peaking trim (L/R)
-            let al = self.air_b0 * out_l + self.air_b1 * self.air_x1_l + self.air_b2 * self.air_x2_l
-                - self.air_a1 * self.air_y1_l
-                - self.air_a2 * self.air_y2_l;
+            let al =
+                self.air_b0 * out_l + self.air_b1 * self.air_x1_l + self.air_b2 * self.air_x2_l
+                    - self.air_a1 * self.air_y1_l
+                    - self.air_a2 * self.air_y2_l;
             self.air_x2_l = self.air_x1_l;
             self.air_x1_l = out_l;
             self.air_y2_l = self.air_y1_l;
             self.air_y1_l = sanitize(al);
             out_l = self.air_y1_l;
 
-            let ar = self.air_b0 * out_r + self.air_b1 * self.air_x1_r + self.air_b2 * self.air_x2_r
-                - self.air_a1 * self.air_y1_r
-                - self.air_a2 * self.air_y2_r;
+            let ar =
+                self.air_b0 * out_r + self.air_b1 * self.air_x1_r + self.air_b2 * self.air_x2_r
+                    - self.air_a1 * self.air_y1_r
+                    - self.air_a2 * self.air_y2_r;
             self.air_x2_r = self.air_x1_r;
             self.air_x1_r = out_r;
             self.air_y2_r = self.air_y1_r;
@@ -1427,8 +1475,10 @@ impl BodyConvolver {
             self.fdn_hp_r = (1.0 - self.fdn_hp_a) * out_r + self.fdn_hp_a * self.fdn_hp_r;
             let hp_l = out_l - self.fdn_hp_l;
             let hp_r = out_r - self.fdn_hp_r;
-            self.fdn_in_lp_l = (1.0 - self.fdn_in_lp_a) * hp_l + self.fdn_in_lp_a * self.fdn_in_lp_l;
-            self.fdn_in_lp_r = (1.0 - self.fdn_in_lp_a) * hp_r + self.fdn_in_lp_a * self.fdn_in_lp_r;
+            self.fdn_in_lp_l =
+                (1.0 - self.fdn_in_lp_a) * hp_l + self.fdn_in_lp_a * self.fdn_in_lp_l;
+            self.fdn_in_lp_r =
+                (1.0 - self.fdn_in_lp_a) * hp_r + self.fdn_in_lp_a * self.fdn_in_lp_r;
 
             // Diffuser stage 1 (3.1 ms, g = 0.56)
             let d1i = self.diff1_idx;
@@ -1441,7 +1491,11 @@ impl BodyConvolver {
             let d1r_v = self.fdn_in_lp_r - 0.56 * d1r_rd;
             self.diff1_r[d1i] = sanitize(d1r_v);
             let d1r_out = d1r_rd + 0.56 * d1r_v;
-            self.diff1_idx = if d1i + 1 >= self.diff1_len { 0 } else { d1i + 1 };
+            self.diff1_idx = if d1i + 1 >= self.diff1_len {
+                0
+            } else {
+                d1i + 1
+            };
 
             // Diffuser stage 2 (5.4 ms, g = 0.52)
             let d2i = self.diff2_idx;
@@ -1454,7 +1508,11 @@ impl BodyConvolver {
             let d2r_v = d1r_out - 0.52 * d2r_rd;
             self.diff2_r[d2i] = sanitize(d2r_v);
             let d2r_out = d2r_rd + 0.52 * d2r_v;
-            self.diff2_idx = if d2i + 1 >= self.diff2_len { 0 } else { d2i + 1 };
+            self.diff2_idx = if d2i + 1 >= self.diff2_len {
+                0
+            } else {
+                d2i + 1
+            };
 
             // Diffuser stage 3 (7.9 ms, g = 0.48)
             let d3i = self.diff3_idx;
@@ -1467,7 +1525,11 @@ impl BodyConvolver {
             let d3r_v = d2r_out - 0.48 * d3r_rd;
             self.diff3_r[d3i] = sanitize(d3r_v);
             let ir = d3r_rd + 0.48 * d3r_v;
-            self.diff3_idx = if d3i + 1 >= self.diff3_len { 0 } else { d3i + 1 };
+            self.diff3_idx = if d3i + 1 >= self.diff3_len {
+                0
+            } else {
+                d3i + 1
+            };
 
             (out_l, out_r, il, ir)
         };
@@ -1502,7 +1564,12 @@ impl BodyConvolver {
                 let one = f32x4_splat(1.0);
 
                 #[inline]
-                fn fdn_read_pair(buf: &[f32; FDN_BUF_LEN], w_idx: usize, len: usize, m: usize) -> (f32, f32) {
+                fn fdn_read_pair(
+                    buf: &[f32; FDN_BUF_LEN],
+                    w_idx: usize,
+                    len: usize,
+                    m: usize,
+                ) -> (f32, f32) {
                     let sum = w_idx + m;
                     let r0 = if sum >= len { sum - len } else { sum };
                     let r1 = if r0 + 1 >= len { 0 } else { r0 + 1 };
@@ -1527,23 +1594,52 @@ impl BodyConvolver {
                     )
                 };
                 let ph0 = f32x4_sub(ph0_raw, v128_and(two_pi, f32x4_ge(ph0_raw, two_pi)));
-                unsafe { v128_store(self.fdn_mod_phase.as_mut_ptr() as *mut v128, ph0); }
+                unsafe {
+                    v128_store(self.fdn_mod_phase.as_mut_ptr() as *mut v128, ph0);
+                }
                 let mod0 = f32x4_add(five, f32x4_mul(four, sin_f32x4(ph0)));
                 let mi0 = i32x4_trunc_sat_f32x4(mod0);
                 let mf0 = f32x4_sub(mod0, f32x4_convert_i32x4(mi0));
 
-                let (a0, b0) = fdn_read_pair(&self.fdn_buf[0], self.fdn_idx[0], self.fdn_len[0], i32x4_extract_lane::<0>(mi0) as usize);
-                let (a1, b1) = fdn_read_pair(&self.fdn_buf[1], self.fdn_idx[1], self.fdn_len[1], i32x4_extract_lane::<1>(mi0) as usize);
-                let (a2, b2) = fdn_read_pair(&self.fdn_buf[2], self.fdn_idx[2], self.fdn_len[2], i32x4_extract_lane::<2>(mi0) as usize);
-                let (a3, b3) = fdn_read_pair(&self.fdn_buf[3], self.fdn_idx[3], self.fdn_len[3], i32x4_extract_lane::<3>(mi0) as usize);
+                let (a0, b0) = fdn_read_pair(
+                    &self.fdn_buf[0],
+                    self.fdn_idx[0],
+                    self.fdn_len[0],
+                    i32x4_extract_lane::<0>(mi0) as usize,
+                );
+                let (a1, b1) = fdn_read_pair(
+                    &self.fdn_buf[1],
+                    self.fdn_idx[1],
+                    self.fdn_len[1],
+                    i32x4_extract_lane::<1>(mi0) as usize,
+                );
+                let (a2, b2) = fdn_read_pair(
+                    &self.fdn_buf[2],
+                    self.fdn_idx[2],
+                    self.fdn_len[2],
+                    i32x4_extract_lane::<2>(mi0) as usize,
+                );
+                let (a3, b3) = fdn_read_pair(
+                    &self.fdn_buf[3],
+                    self.fdn_idx[3],
+                    self.fdn_len[3],
+                    i32x4_extract_lane::<3>(mi0) as usize,
+                );
                 let vs0 = f32x4(a0, a1, a2, a3);
                 let raw0 = f32x4_add(vs0, f32x4_mul(f32x4_sub(f32x4(b0, b1, b2, b3), vs0), mf0));
                 let lp_a0 = unsafe { v128_load(self.fdn_lp_a.as_ptr() as *const v128) };
                 let lp_b0 = f32x4_sub(one, lp_a0);
                 let prev_lp0 = unsafe { v128_load(self.fdn_lp.as_ptr() as *const v128) };
-                let lp0 = sanitize_f32x4(f32x4_add(f32x4_mul(lp_b0, raw0), f32x4_mul(lp_a0, prev_lp0)));
-                unsafe { v128_store(self.fdn_lp.as_mut_ptr() as *mut v128, lp0); }
-                let vy0 = f32x4_mul(lp0, unsafe { v128_load(self.fdn_gain.as_ptr() as *const v128) });
+                let lp0 = sanitize_f32x4(f32x4_add(
+                    f32x4_mul(lp_b0, raw0),
+                    f32x4_mul(lp_a0, prev_lp0),
+                ));
+                unsafe {
+                    v128_store(self.fdn_lp.as_mut_ptr() as *mut v128, lp0);
+                }
+                let vy0 = f32x4_mul(lp0, unsafe {
+                    v128_load(self.fdn_gain.as_ptr() as *const v128)
+                });
 
                 // Group 1 (channels 4..8)
                 let ph1_raw = unsafe {
@@ -1553,23 +1649,52 @@ impl BodyConvolver {
                     )
                 };
                 let ph1 = f32x4_sub(ph1_raw, v128_and(two_pi, f32x4_ge(ph1_raw, two_pi)));
-                unsafe { v128_store(self.fdn_mod_phase.as_mut_ptr().add(4) as *mut v128, ph1); }
+                unsafe {
+                    v128_store(self.fdn_mod_phase.as_mut_ptr().add(4) as *mut v128, ph1);
+                }
                 let mod1 = f32x4_add(five, f32x4_mul(four, sin_f32x4(ph1)));
                 let mi1 = i32x4_trunc_sat_f32x4(mod1);
                 let mf1 = f32x4_sub(mod1, f32x4_convert_i32x4(mi1));
 
-                let (a4, b4) = fdn_read_pair(&self.fdn_buf[4], self.fdn_idx[4], self.fdn_len[4], i32x4_extract_lane::<0>(mi1) as usize);
-                let (a5, b5) = fdn_read_pair(&self.fdn_buf[5], self.fdn_idx[5], self.fdn_len[5], i32x4_extract_lane::<1>(mi1) as usize);
-                let (a6, b6) = fdn_read_pair(&self.fdn_buf[6], self.fdn_idx[6], self.fdn_len[6], i32x4_extract_lane::<2>(mi1) as usize);
-                let (a7, b7) = fdn_read_pair(&self.fdn_buf[7], self.fdn_idx[7], self.fdn_len[7], i32x4_extract_lane::<3>(mi1) as usize);
+                let (a4, b4) = fdn_read_pair(
+                    &self.fdn_buf[4],
+                    self.fdn_idx[4],
+                    self.fdn_len[4],
+                    i32x4_extract_lane::<0>(mi1) as usize,
+                );
+                let (a5, b5) = fdn_read_pair(
+                    &self.fdn_buf[5],
+                    self.fdn_idx[5],
+                    self.fdn_len[5],
+                    i32x4_extract_lane::<1>(mi1) as usize,
+                );
+                let (a6, b6) = fdn_read_pair(
+                    &self.fdn_buf[6],
+                    self.fdn_idx[6],
+                    self.fdn_len[6],
+                    i32x4_extract_lane::<2>(mi1) as usize,
+                );
+                let (a7, b7) = fdn_read_pair(
+                    &self.fdn_buf[7],
+                    self.fdn_idx[7],
+                    self.fdn_len[7],
+                    i32x4_extract_lane::<3>(mi1) as usize,
+                );
                 let vs1 = f32x4(a4, a5, a6, a7);
                 let raw1 = f32x4_add(vs1, f32x4_mul(f32x4_sub(f32x4(b4, b5, b6, b7), vs1), mf1));
                 let lp_a1 = unsafe { v128_load(self.fdn_lp_a.as_ptr().add(4) as *const v128) };
                 let lp_b1 = f32x4_sub(one, lp_a1);
                 let prev_lp1 = unsafe { v128_load(self.fdn_lp.as_ptr().add(4) as *const v128) };
-                let lp1 = sanitize_f32x4(f32x4_add(f32x4_mul(lp_b1, raw1), f32x4_mul(lp_a1, prev_lp1)));
-                unsafe { v128_store(self.fdn_lp.as_mut_ptr().add(4) as *mut v128, lp1); }
-                let vy1 = f32x4_mul(lp1, unsafe { v128_load(self.fdn_gain.as_ptr().add(4) as *const v128) });
+                let lp1 = sanitize_f32x4(f32x4_add(
+                    f32x4_mul(lp_b1, raw1),
+                    f32x4_mul(lp_a1, prev_lp1),
+                ));
+                unsafe {
+                    v128_store(self.fdn_lp.as_mut_ptr().add(4) as *mut v128, lp1);
+                }
+                let vy1 = f32x4_mul(lp1, unsafe {
+                    v128_load(self.fdn_gain.as_ptr().add(4) as *const v128)
+                });
 
                 // Exact unitary 8x8 Walsh-Hadamard transform via 2x 4x4 + final butterfly
                 let h0 = hadamard4_unnorm(vy0);
@@ -1596,7 +1721,11 @@ impl BodyConvolver {
                 for k in 0..FDN_CH {
                     let idx = self.fdn_idx[k];
                     self.fdn_buf[k][idx] = feeds[k];
-                    self.fdn_idx[k] = if idx + 1 >= self.fdn_len[k] { 0 } else { idx + 1 };
+                    self.fdn_idx[k] = if idx + 1 >= self.fdn_len[k] {
+                        0
+                    } else {
+                        idx + 1
+                    };
                 }
 
                 // Orthogonal full-8ch stereo output tap: pulls equally from all 8 delay lines (2x echo density!)
@@ -1661,10 +1790,17 @@ impl BodyConvolver {
                 for k in 0..FDN_CH {
                     let idx = self.fdn_idx[k];
                     self.fdn_buf[k][idx] = sanitize(feeds[k]);
-                    self.fdn_idx[k] = if idx + 1 >= self.fdn_len[k] { 0 } else { idx + 1 };
+                    self.fdn_idx[k] = if idx + 1 >= self.fdn_len[k] {
+                        0
+                    } else {
+                        idx + 1
+                    };
                 }
                 // Orthogonal full-8ch stereo output tap: pulls equally from all 8 delay lines (2x echo density!)
-                (0.5 * (m[1] + m[2] + m[5] - m[6]), 0.5 * (m[1] - m[2] - m[5] - m[6]))
+                (
+                    0.5 * (m[1] + m[2] + m[5] - m[6]),
+                    0.5 * (m[1] - m[2] - m[5] - m[6]),
+                )
             }
         };
         // Independent studio room ambience wet gain (diffused booth ER + 8ch Hadamard FDN)
@@ -1700,8 +1836,8 @@ impl BodyConvolver {
         }
 
         let ea = self.energy_a;
-        self.out_energy =
-            self.out_energy * ea + (1.0 - ea) * (self.dc_y1_l * self.dc_y1_l + self.dc_y1_r * self.dc_y1_r);
+        self.out_energy = self.out_energy * ea
+            + (1.0 - ea) * (self.dc_y1_l * self.dc_y1_l + self.dc_y1_r * self.dc_y1_r);
 
         (self.dc_y1_l, self.dc_y1_r)
     }

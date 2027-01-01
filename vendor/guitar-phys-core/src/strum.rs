@@ -122,9 +122,17 @@ pub fn chord_change_lift_sec(
     }
     let eff_bpm = clamp(bpm, 45.0, 220.0);
     let tempo_scale = clamp(110.0 / eff_bpm, 0.55, 1.55);
-    let barre_mult = if is_barre_like(target_voicing) { 1.30 } else { 1.0 };
+    let barre_mult = if is_barre_like(target_voicing) {
+        1.30
+    } else {
+        1.0
+    };
     // ~14 ms at low gap -> ~34 ms at high gap (slightly longer on barre chords, tighter at fast BPM)
-    clamp((0.010 + 0.024 * gap) * tempo_scale * barre_mult, 0.008, 0.048)
+    clamp(
+        (0.010 + 0.024 * gap) * tempo_scale * barre_mult,
+        0.008,
+        0.048,
+    )
 }
 
 /// Plan human-simulated per-string strum timings, velocities, and pick-position modulation.
@@ -248,9 +256,11 @@ pub fn plan_strum(params: &StrumParams, stroke: &StrumStroke, rng: &mut Rng) -> 
 
     // Subtle stroke-to-stroke human sweep-duration variation (+/- 10% at humanize=1.0)
     let sweep_human = 1.0 + rng.next_bipolar() * 0.10 * humanize;
-    let total_sweep_sec =
-        clamp(base_total_ms * tempo_mult * vel_mult * style_mult * dir_mult * span_scale * sweep_human, 0.0, 260.0)
-            * 0.001;
+    let total_sweep_sec = clamp(
+        base_total_ms * tempo_mult * vel_mult * style_mult * dir_mult * span_scale * sweep_human,
+        0.0,
+        260.0,
+    ) * 0.001;
 
     // Stroke-level micro-groove timing offset (+/- 3.8 ms at humanize=1.0)
     let groove_jitter_sec = rng.next_bipolar() * 0.0038 * humanize;

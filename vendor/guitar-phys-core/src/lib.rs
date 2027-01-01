@@ -11,6 +11,8 @@ pub mod strum;
 
 use allocator::StringAllocator;
 use body_convolver::BodyConvolver;
+#[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+use core::arch::wasm32::{f32x4, f32x4_extract_lane, f32x4_mul, f32x4_splat};
 use generated_body_irs::body_ir_by_profile_and_wood;
 #[cfg(test)]
 use generated_body_irs::body_ir_by_profile_id;
@@ -18,8 +20,6 @@ use generated_profiles::{profile_by_id, PROFILE_STEEL_DREADNOUGHT};
 use math::{abs_f32, clamp, exp_f32, sanitize, tanh_f32, Rng};
 #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
 use math::{simd::sin_f32x4, TWO_PI};
-#[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
-use core::arch::wasm32::{f32x4, f32x4_extract_lane, f32x4_mul, f32x4_splat};
 pub use profile::{BodyWood, GuitarProfile, StringMaterial, STRING_COUNT};
 use string_wg::{Articulation, GlobalStringParams, PhysicalString, PickDirection, PluckParams};
 use strum::StrumParams;
@@ -436,7 +436,11 @@ impl GuitarEngine {
         self.sync_open_pitches();
         self.body.reset();
         self.allocator.reset();
-        self.rng = Rng::new(if seed == 0 { 0x51a7_9b3c_2026_1219 } else { seed });
+        self.rng = Rng::new(if seed == 0 {
+            0x51a7_9b3c_2026_1219
+        } else {
+            seed
+        });
         self.cc_palm_mute = 0.0;
         self.cc_let_ring = 0.0;
         self.cc_damper_prev = 0.0;
@@ -527,14 +531,18 @@ impl GuitarEngine {
             GuitarParamId::VibratoRate => self.params.vibrato_rate = clamp(v, 1.0, 10.0),
             GuitarParamId::VibratoDepth => self.params.vibrato_depth = clamp(v, 0.0, 80.0),
             GuitarParamId::StrumSpeed => self.params.strum.strum_speed = clamp(v, 0.0, 1.0),
-            GuitarParamId::StrumTempoSync => self.params.strum.strum_tempo_sync = clamp(v, 0.0, 1.0),
+            GuitarParamId::StrumTempoSync => {
+                self.params.strum.strum_tempo_sync = clamp(v, 0.0, 1.0)
+            }
             GuitarParamId::StrumVelSpeed => self.params.strum.strum_vel_speed = clamp(v, 0.0, 1.0),
             GuitarParamId::StrumCurve => self.params.strum.strum_curve = clamp(v, -1.0, 1.0),
             GuitarParamId::StrumUpStrings => {
                 self.params.strum.strum_up_strings = ((v + 0.5) as i32).clamp(2, 6) as u8;
             }
             GuitarParamId::StrumHumanize => self.params.strum.strum_humanize = clamp(v, 0.0, 1.0),
-            GuitarParamId::ChordChangeGap => self.params.strum.chord_change_gap = clamp(v, 0.0, 1.0),
+            GuitarParamId::ChordChangeGap => {
+                self.params.strum.chord_change_gap = clamp(v, 0.0, 1.0)
+            }
             GuitarParamId::RoomMix => {
                 self.params.room_mix = clamp(v, 0.0, 1.0);
                 self.body_fast_dirty = true;
@@ -593,17 +601,23 @@ impl GuitarEngine {
         let is_mahogany = self.params.body_wood == BodyWood::Mahogany;
         [
             clamp(
-                self.profile.body.mode_freq_hz[0] * size_freq_scale * if is_mahogany { 1.032 } else { 1.0 },
+                self.profile.body.mode_freq_hz[0]
+                    * size_freq_scale
+                    * if is_mahogany { 1.032 } else { 1.0 },
                 55.0,
                 220.0,
             ),
             clamp(
-                self.profile.body.mode_freq_hz[1] * size_freq_scale * if is_mahogany { 1.020 } else { 1.0 },
+                self.profile.body.mode_freq_hz[1]
+                    * size_freq_scale
+                    * if is_mahogany { 1.020 } else { 1.0 },
                 110.0,
                 380.0,
             ),
             clamp(
-                self.profile.body.mode_freq_hz[2] * size_freq_scale * if is_mahogany { 1.055 } else { 1.0 },
+                self.profile.body.mode_freq_hz[2]
+                    * size_freq_scale
+                    * if is_mahogany { 1.055 } else { 1.0 },
                 140.0,
                 460.0,
             ),
@@ -679,9 +693,8 @@ impl GuitarEngine {
                 let (s_idx, resolved_fret) = if let Some(s_num) = string {
                     if (1..=6).contains(&s_num) {
                         let idx = (s_num - 1) as usize;
-                        let f = fret.unwrap_or_else(|| {
-                            ((pitch_semitones - open[idx]) + 0.5) as i32
-                        });
+                        let f =
+                            fret.unwrap_or_else(|| ((pitch_semitones - open[idx]) + 0.5) as i32);
                         let clamped_f = f.clamp(0, max_fret);
                         self.allocator.record_fret(idx, clamped_f);
                         (idx, clamped_f)
@@ -716,7 +729,9 @@ impl GuitarEngine {
                     )
                 };
 
-                let pick_pos = self.cc_pick_pos_override.unwrap_or(self.params.pick_position);
+                let pick_pos = self
+                    .cc_pick_pos_override
+                    .unwrap_or(self.params.pick_position);
                 let pluck = PluckParams {
                     event_id,
                     pitch_semitones,
@@ -803,7 +818,8 @@ impl GuitarEngine {
             self.reconfigure_body();
         } else {
             if self.body_air_dirty {
-                self.body.update_air_filter(self.params.body_size, self.params.body_air_resonance);
+                self.body
+                    .update_air_filter(self.params.body_size, self.params.body_air_resonance);
                 self.update_body_mode_resonators();
                 self.body_air_dirty = false;
             }
@@ -838,7 +854,8 @@ impl GuitarEngine {
         };
         let wood_symp_mul = if is_mahogany { 0.84 } else { 1.0 };
         let wood_fb_mul = if is_mahogany { 0.88 } else { 1.0 };
-        let symp_gain = self.profile.bridge.sympathetic_return * self.params.sympathetic_level * wood_symp_mul;
+        let symp_gain =
+            self.profile.bridge.sympathetic_return * self.params.sympathetic_level * wood_symp_mul;
         let body_fb_gain = self.profile.bridge.sympathetic_return
             * (0.45 + 0.55 * self.params.body_air_resonance)
             * 0.90
@@ -872,8 +889,13 @@ impl GuitarEngine {
                 x
             } else {
                 // C1-continuous emergency safety ceiling (never engages under normal acoustic playing)
-                let mag = SOFT_KNEE_T + SOFT_KNEE_SPAN * tanh_f32((ax - SOFT_KNEE_T) / SOFT_KNEE_SPAN);
-                if x < 0.0 { -mag } else { mag }
+                let mag =
+                    SOFT_KNEE_T + SOFT_KNEE_SPAN * tanh_f32((ax - SOFT_KNEE_T) / SOFT_KNEE_SPAN);
+                if x < 0.0 {
+                    -mag
+                } else {
+                    mag
+                }
             }
         }
 
@@ -995,10 +1017,13 @@ impl GuitarEngine {
                 + self.last_string_lp[3]
                 + self.last_string_lp[4]
                 + self.last_string_lp[5];
-            self.symp_hp_state = sanitize((1.0 - symp_hp_a) * raw_symp_bus + symp_hp_a * self.symp_hp_state);
+            self.symp_hp_state =
+                sanitize((1.0 - symp_hp_a) * raw_symp_bus + symp_hp_a * self.symp_hp_state);
             self.last_bridge_bus = sanitize(raw_symp_bus - self.symp_hp_state);
 
-            let (bl, br) = self.body.process_sample_full(bridge_sum, bridge_x_sum, bridge_tilt, tap_sum);
+            let (bl, br) =
+                self.body
+                    .process_sample_full(bridge_sum, bridge_x_sum, bridge_tilt, tap_sum);
             self.gain_smooth += (target_gain - self.gain_smooth) * gain_alpha;
 
             // DAW-calibrated studio drive (matches standard VSTi loudness with ample linear headroom)
@@ -1050,7 +1075,11 @@ impl GuitarEngine {
             } else {
                 1.0
             };
-            let pg_rate = if target_pk_g < self.peak_gain_smooth { peak_att } else { peak_rel };
+            let pg_rate = if target_pk_g < self.peak_gain_smooth {
+                peak_att
+            } else {
+                peak_rel
+            };
             self.peak_gain_smooth += (target_pk_g - self.peak_gain_smooth) * pg_rate;
 
             out_l[i] = soft_ceil(sanitize(ml * self.peak_gain_smooth));
@@ -1105,8 +1134,22 @@ mod tests {
 
     #[test]
     fn test_determinism_bit_exact() {
-        let (l1, r1) = render_single_note(&PROFILE_STEEL_DREADNOUGHT, 40.0, 6, 0.85, Articulation::Normal, 8192);
-        let (l2, r2) = render_single_note(&PROFILE_STEEL_DREADNOUGHT, 40.0, 6, 0.85, Articulation::Normal, 8192);
+        let (l1, r1) = render_single_note(
+            &PROFILE_STEEL_DREADNOUGHT,
+            40.0,
+            6,
+            0.85,
+            Articulation::Normal,
+            8192,
+        );
+        let (l2, r2) = render_single_note(
+            &PROFILE_STEEL_DREADNOUGHT,
+            40.0,
+            6,
+            0.85,
+            Articulation::Normal,
+            8192,
+        );
         assert_eq!(l1, l2);
         assert_eq!(r1, r2);
     }
@@ -1126,14 +1169,32 @@ mod tests {
         ];
         for (i, &p) in open.iter().enumerate() {
             for &art in &arts {
-                let (l, r) = render_single_note(&PROFILE_STEEL_DREADNOUGHT, p, (i + 1) as u8, 0.95, art, 4800);
+                let (l, r) = render_single_note(
+                    &PROFILE_STEEL_DREADNOUGHT,
+                    p,
+                    (i + 1) as u8,
+                    0.95,
+                    art,
+                    4800,
+                );
                 let mut peak = 0.0f32;
                 for (&a, &b) in l.iter().zip(r.iter()) {
-                    assert!(a.is_finite() && b.is_finite(), "non-finite sample on string {} {:?}", i + 1, art);
+                    assert!(
+                        a.is_finite() && b.is_finite(),
+                        "non-finite sample on string {} {:?}",
+                        i + 1,
+                        art
+                    );
                     peak = peak.max(a.abs()).max(b.abs());
                 }
                 assert!(peak > 0.005, "silent output on string {} {:?}", i + 1, art);
-                assert!(peak <= 0.99, "clipped output {} on string {} {:?}", peak, i + 1, art);
+                assert!(
+                    peak <= 0.99,
+                    "clipped output {} on string {} {:?}",
+                    peak,
+                    i + 1,
+                    art
+                );
             }
         }
     }
@@ -1142,7 +1203,15 @@ mod tests {
     fn test_pitch_accuracy_across_neck() {
         // Verify fundamental frequency via autocorrelation on steady sustain window (100ms..250ms)
         let sr = 48_000.0f32;
-        let test_cases = [(6u8, 40.0f32), (5, 45.0), (4, 50.0), (3, 55.0), (2, 59.0), (1, 64.0), (1, 76.0)];
+        let test_cases = [
+            (6u8, 40.0f32),
+            (5, 45.0),
+            (4, 50.0),
+            (3, 55.0),
+            (2, 59.0),
+            (1, 64.0),
+            (1, 76.0),
+        ];
         for (s, midi) in test_cases {
             let mut eng = new_boxed_engine(&PROFILE_STEEL_DREADNOUGHT);
             eng.prepare(sr, 128);
@@ -1188,7 +1257,11 @@ mod tests {
             assert!(
                 cents_err < 12.0,
                 "string {} midi {}: expected {:.2} Hz, got {:.2} Hz ({:.1} cents err)",
-                s, midi, expected_hz, measured_hz, cents_err
+                s,
+                midi,
+                expected_hz,
+                measured_hz,
+                cents_err
             );
         }
     }
@@ -1196,8 +1269,22 @@ mod tests {
     #[test]
     fn test_velocity_brightness_monotonicity() {
         // Higher velocity must yield higher RMS and higher high-frequency spectral ratio
-        let (l_soft, _) = render_single_note(&PROFILE_STEEL_DREADNOUGHT, 50.0, 4, 0.25, Articulation::Normal, 8192);
-        let (l_loud, _) = render_single_note(&PROFILE_STEEL_DREADNOUGHT, 50.0, 4, 0.95, Articulation::Normal, 8192);
+        let (l_soft, _) = render_single_note(
+            &PROFILE_STEEL_DREADNOUGHT,
+            50.0,
+            4,
+            0.25,
+            Articulation::Normal,
+            8192,
+        );
+        let (l_loud, _) = render_single_note(
+            &PROFILE_STEEL_DREADNOUGHT,
+            50.0,
+            4,
+            0.95,
+            Articulation::Normal,
+            8192,
+        );
         let rms = |buf: &[f32]| (buf.iter().map(|x| x * x).sum::<f32>() / buf.len() as f32).sqrt();
         // High-frequency energy proxy via 1st difference (high-pass)
         let hf_ratio = |buf: &[f32]| {
@@ -1322,7 +1409,9 @@ mod tests {
         let mut max_step = 0.0f32;
         for i in 1..l.len() {
             peak = peak.max(l[i].abs()).max(r[i].abs());
-            max_step = max_step.max((l[i] - l[i - 1]).abs()).max((r[i] - r[i - 1]).abs());
+            max_step = max_step
+                .max((l[i] - l[i - 1]).abs())
+                .max((r[i] - r[i - 1]).abs());
         }
         assert!(peak < 0.94, "loud 6-string strum clipped: peak={}", peak);
         assert!(
@@ -1647,8 +1736,18 @@ mod tests {
         };
         let b0 = render_buzz(0.0);
         let b1 = render_buzz(0.95);
-        let diff_rms = (b0.iter().zip(b1.iter()).map(|(a, b)| (a - b).powi(2)).sum::<f32>() / b0.len() as f32).sqrt();
-        assert!(diff_rms > 1e-4, "fret_buzz=0.95 had no audible effect: diff_rms={}", diff_rms);
+        let diff_rms = (b0
+            .iter()
+            .zip(b1.iter())
+            .map(|(a, b)| (a - b).powi(2))
+            .sum::<f32>()
+            / b0.len() as f32)
+            .sqrt();
+        assert!(
+            diff_rms > 1e-4,
+            "fret_buzz=0.95 had no audible effect: diff_rms={}",
+            diff_rms
+        );
 
         // 1b. Normal nylon fingerstyle thumb pluck (vel=0.80, fret_buzz=0.08) must stay 100% buzz-free!
         let render_nylon_thumb = |buzz: f32| -> Vec<f32> {
@@ -1674,8 +1773,18 @@ mod tests {
         };
         let nb0 = render_nylon_thumb(0.0);
         let nb1 = render_nylon_thumb(0.08);
-        let n_diff = (nb0.iter().zip(nb1.iter()).map(|(a, b)| (a - b).powi(2)).sum::<f32>() / nb0.len() as f32).sqrt();
-        assert!(n_diff < 1e-6, "normal nylon thumb pluck triggered unwanted fret buzz: diff={}", n_diff);
+        let n_diff = (nb0
+            .iter()
+            .zip(nb1.iter())
+            .map(|(a, b)| (a - b).powi(2))
+            .sum::<f32>()
+            / nb0.len() as f32)
+            .sqrt();
+        assert!(
+            n_diff < 1e-6,
+            "normal nylon thumb pluck triggered unwanted fret buzz: diff={}",
+            n_diff
+        );
 
         // 2. Per-string stereo bias: string 6 (bass) leans slightly more L than string 1 (treble)
         let pan_ratio = |string: u8, pitch: f32| -> f32 {
@@ -1731,7 +1840,12 @@ mod tests {
             let mut r = vec![0.0f32; 4800];
             eng.process_block(&mut l, &mut r);
             let peak = l.iter().fold(0.0f32, |m, &x| m.max(x.abs()));
-            assert!(peak > 0.01 && peak < 0.95, "harmonic node {} peak={}", node, peak);
+            assert!(
+                peak > 0.01 && peak < 0.95,
+                "harmonic node {} peak={}",
+                node,
+                peak
+            );
         }
 
         // Fast release_velocity damps quicker than gentle release_velocity
@@ -1803,7 +1917,12 @@ mod tests {
         };
         let dry_rms = room_tail_rms(0.0, 0.45);
         let wet_rms = room_tail_rms(0.9, 0.85);
-        assert!(wet_rms > dry_rms * 8.0 + 1e-4, "room_mix had insufficient effect: dry={} wet={}", dry_rms, wet_rms);
+        assert!(
+            wet_rms > dry_rms * 8.0 + 1e-4,
+            "room_mix had insufficient effect: dry={} wet={}",
+            dry_rms,
+            wet_rms
+        );
 
         // 2. Nylon classical guitar is warmer (lower HF/total ratio) than bright pick steel guitar
         let hf_ratio = |prof: &'static GuitarProfile, finger: f32| -> f32 {
@@ -1863,17 +1982,26 @@ mod tests {
             eng.process_block(&mut l, &mut r);
             let mut peak = 0.0f32;
             for (&a, &b) in l.iter().zip(r.iter()) {
-                assert!(a.is_finite() && b.is_finite(), "non-finite sample at SR={}", sr);
+                assert!(
+                    a.is_finite() && b.is_finite(),
+                    "non-finite sample at SR={}",
+                    sr
+                );
                 peak = peak.max(a.abs()).max(b.abs());
             }
-            assert!(peak > 0.02 && peak < 0.95, "unexpected peak={} at SR={}", peak, sr);
+            assert!(
+                peak > 0.02 && peak < 0.95,
+                "unexpected peak={} at SR={}",
+                peak,
+                sr
+            );
         }
 
         // 2. poly_fallback allocates an idle string instead of stealing when low notes overlap on string 6
         let mut eng = new_boxed_engine(&PROFILE_STEEL_DREADNOUGHT);
         eng.prepare(48_000.0, 128);
         eng.set_plain_parameter(GuitarParamId::StringMode, 1.0); // poly_fallback
-        // Two notes in E2..G2 range (strict_6string only allows string 6, so second would steal string 6!)
+                                                                 // Two notes in E2..G2 range (strict_6string only allows string 6, so second would steal string 6!)
         eng.handle_event(GuitarEvent::NoteOn {
             event_id: 1,
             pitch_semitones: 40.0, // E2
@@ -1934,12 +2062,13 @@ mod tests {
             let mut pos = 0usize;
             let mut next_id = 1u64;
 
-            let mut advance = |eng: &mut GuitarEngine, target: usize, l: &mut [f32], r: &mut [f32]| {
-                if target > pos {
-                    eng.process_block(&mut l[pos..target], &mut r[pos..target]);
-                    pos = target;
-                }
-            };
+            let mut advance =
+                |eng: &mut GuitarEngine, target: usize, l: &mut [f32], r: &mut [f32]| {
+                    if target > pos {
+                        eng.process_block(&mut l[pos..target], &mut r[pos..target]);
+                        pos = target;
+                    }
+                };
 
             // 1. Hard accented 6-string strum
             for (k, &(s, f)) in g_chord.iter().enumerate() {
@@ -2033,7 +2162,12 @@ mod tests {
             let mut sum_dc = 0.0f64;
             let mut max_d3_all = 0.0f32;
             for i in 0..total {
-                assert!(l[i].is_finite() && r[i].is_finite(), "profile {} non-finite at {}", prof.id, i);
+                assert!(
+                    l[i].is_finite() && r[i].is_finite(),
+                    "profile {} non-finite at {}",
+                    prof.id,
+                    i
+                );
                 let al = l[i].abs();
                 let ar = r[i].abs();
                 peak = peak.max(al).max(ar);
@@ -2072,7 +2206,12 @@ mod tests {
                 prof.id,
                 sat_samples
             );
-            assert!(dc < 0.001, "profile {} excessive DC offset: {}", prof.id, dc);
+            assert!(
+                dc < 0.001,
+                "profile {} excessive DC offset: {}",
+                prof.id,
+                dc
+            );
             assert!(
                 max_d3_all < 0.11,
                 "profile {} had sharp click/discontinuity: max_d3={}",
@@ -2129,7 +2268,11 @@ mod tests {
                 articulation: art,
                 string: Some(1),
                 fret: Some(fret),
-                pick_direction: if k % 2 == 0 { PickDirection::Down } else { PickDirection::Up },
+                pick_direction: if k % 2 == 0 {
+                    PickDirection::Down
+                } else {
+                    PickDirection::Up
+                },
                 harmonic_node: 0,
             });
         }
@@ -2158,10 +2301,26 @@ mod tests {
             }
         }
         let g5_hf = (g5_d2_sq / (g5_sig_sq + 1e-12)).sqrt();
-        assert_eq!(sat, 0, "high-fret lead melody hit saturation: peak={} sat={}", peak, sat);
-        assert!(peak < 0.80, "high-fret lead melody spiked too loud: peak={}", peak);
-        assert!(max_d3 < 0.025, "high-fret lead melody/legato had sharp click/transient: max_d3={}", max_d3);
-        assert!(g5_hf < 0.055, "high-fret G5 sustain was overly metallic/brittle: d2/rms={}", g5_hf);
+        assert_eq!(
+            sat, 0,
+            "high-fret lead melody hit saturation: peak={} sat={}",
+            peak, sat
+        );
+        assert!(
+            peak < 0.80,
+            "high-fret lead melody spiked too loud: peak={}",
+            peak
+        );
+        assert!(
+            max_d3 < 0.025,
+            "high-fret lead melody/legato had sharp click/transient: max_d3={}",
+            max_d3
+        );
+        assert!(
+            g5_hf < 0.055,
+            "high-fret G5 sustain was overly metallic/brittle: d2/rms={}",
+            g5_hf
+        );
 
         // Verify zero damper chop click across multiple waveform phases (catches 1-sample g_y step bugs!)
         for &phase_off in &[0usize, 23, 57, 113] {
@@ -2237,7 +2396,11 @@ mod tests {
                     sig_sq += m0 * m0;
                 }
                 let nylon_hf = (d2_sq / (sig_sq + 1e-12)).sqrt();
-                assert!(nylon_hf < 0.012, "nylon A4 sustain had excessive HF wire ring: d2/rms={}", nylon_hf);
+                assert!(
+                    nylon_hf < 0.012,
+                    "nylon A4 sustain had excessive HF wire ring: d2/rms={}",
+                    nylon_hf
+                );
             }
         }
     }
@@ -2383,7 +2546,12 @@ mod tests {
             eng.set_plain_parameter(GuitarParamId::PickNoise, 0.14);
             eng.set_plain_parameter(GuitarParamId::SqueakLevel, 0.08);
             let chord: [(u8, i32, f32); 6] = [
-                (6, 3, 43.0), (5, 2, 47.0), (4, 0, 50.0), (3, 0, 55.0), (2, 3, 62.0), (1, 3, 67.0),
+                (6, 3, 43.0),
+                (5, 2, 47.0),
+                (4, 0, 50.0),
+                (3, 0, 55.0),
+                (2, 3, 62.0),
+                (1, 3, 67.0),
             ];
             let tot = 24_000usize;
             let mut l = vec![0.0f32; tot];
@@ -2409,15 +2577,24 @@ mod tests {
         };
         let (s_def_l, s_def_r) = render_ff_strum(0.22);
         let (s_z_l, s_z_r) = render_ff_strum(0.0);
-        let ff_pk = s_def_l.iter().chain(s_def_r.iter()).fold(0.0f32, |a, &b| a.max(b.abs()));
-        let over_knee = s_def_l.iter().chain(s_def_r.iter()).filter(|&&x| x.abs() > 0.82).count();
+        let ff_pk = s_def_l
+            .iter()
+            .chain(s_def_r.iter())
+            .fold(0.0f32, |a, &b| a.max(b.abs()));
+        let over_knee = s_def_l
+            .iter()
+            .chain(s_def_r.iter())
+            .filter(|&&x| x.abs() > 0.82)
+            .count();
         assert!(
             ff_pk <= 0.82 && over_knee == 0,
             "ff 6-string strum hit soft_ceil distortion knee: pk={:.4}, samples>0.82={}",
             ff_pk,
             over_knee
         );
-        let steel_buzz_leak = s_def_l.iter().zip(s_z_l.iter())
+        let steel_buzz_leak = s_def_l
+            .iter()
+            .zip(s_z_l.iter())
             .chain(s_def_r.iter().zip(s_z_r.iter()))
             .map(|(a, b)| (a - b).abs())
             .fold(0.0f32, f32::max);
@@ -2477,10 +2654,20 @@ mod tests {
             f_d3 = f_d3
                 .max((fl[i] - 3.0 * fl[i - 1] + 3.0 * fl[i - 2] - fl[i - 3]).abs())
                 .max((fr[i] - 3.0 * fr[i - 1] + 3.0 * fr[i - 2] - fr[i - 3]).abs());
-            diff_ft = diff_ft.max((fl[i] - tl[i]).abs()).max((fr[i] - tr[i]).abs());
+            diff_ft = diff_ft
+                .max((fl[i] - tl[i]).abs())
+                .max((fr[i] - tr[i]).abs());
         }
-        assert!(f_d3 < 0.025, "two-stage finger excitation produced sharp click: d3={}", f_d3);
-        assert!(diff_ft > 0.01, "finger vs thumb two-stage release must produce distinct contour: diff={}", diff_ft);
+        assert!(
+            f_d3 < 0.025,
+            "two-stage finger excitation produced sharp click: d3={}",
+            f_d3
+        );
+        assert!(
+            diff_ft > 0.01,
+            "finger vs thumb two-stage release must produce distinct contour: diff={}",
+            diff_ft
+        );
 
         // 3. Verify 3-band loss + 2nd-order dispersion preserves finite, clean sustain across 44.1 / 48 / 96 kHz
         for &sr in &[44_100.0f32, 48_000.0, 96_000.0] {
@@ -2503,10 +2690,19 @@ mod tests {
             eng.process_block(&mut l, &mut r);
             let mut pk = 0.0f32;
             for (&a, &b) in l.iter().zip(r.iter()) {
-                assert!(a.is_finite() && b.is_finite(), "non-finite sample at SR={}", sr);
+                assert!(
+                    a.is_finite() && b.is_finite(),
+                    "non-finite sample at SR={}",
+                    sr
+                );
                 pk = pk.max(a.abs()).max(b.abs());
             }
-            assert!(pk > 0.05 && pk < 0.92, "unexpected peak {} at SR={}", pk, sr);
+            assert!(
+                pk > 0.05 && pk < 0.92,
+                "unexpected peak {} at SR={}",
+                pk,
+                sr
+            );
         }
     }
 
@@ -2535,7 +2731,11 @@ mod tests {
         let (dl, _dr) = render_dir(PickDirection::Down);
         let (ul, _ur) = render_dir(PickDirection::Up);
         // Cross-correlation over initial 20 ms attack should be negative due to upstroke polarity inversion
-        let dot: f32 = dl[..960].iter().zip(ul[..960].iter()).map(|(a, b)| a * b).sum();
+        let dot: f32 = dl[..960]
+            .iter()
+            .zip(ul[..960].iter())
+            .map(|(a, b)| a * b)
+            .sum();
         assert!(
             dot < -0.05,
             "upstroke excitation should exhibit negative initial correlation vs downstroke: dot={}",
@@ -2605,8 +2805,10 @@ mod tests {
             };
             let (hole_l, _hole_r) = render_mic(0.05, 0.0);
             let (neck_l, _neck_r) = render_mic(0.95, 0.0);
-            let hole_rms: f32 = (hole_l.iter().map(|x| x * x).sum::<f32>() / hole_l.len() as f32).sqrt();
-            let neck_rms: f32 = (neck_l.iter().map(|x| x * x).sum::<f32>() / neck_l.len() as f32).sqrt();
+            let hole_rms: f32 =
+                (hole_l.iter().map(|x| x * x).sum::<f32>() / hole_l.len() as f32).sqrt();
+            let neck_rms: f32 =
+                (neck_l.iter().map(|x| x * x).sum::<f32>() / neck_l.len() as f32).sqrt();
             assert!(
                 hole_rms > neck_rms * 1.05,
                 "soundhole proximity effect should boost low A0 note on mic L: hole={} vs neck={}",
@@ -2633,9 +2835,16 @@ mod tests {
             let mut eng = new_boxed_engine(profile);
             eng.prepare(48_000.0, 128);
             eng.reset(7171);
-            for (k, &(s, f, p)) in [(6u8, 0i32, 40.0f32), (5, 2, 47.0), (4, 2, 52.0), (3, 1, 56.0), (2, 0, 59.0), (1, 0, 64.0)]
-                .iter()
-                .enumerate()
+            for (k, &(s, f, p)) in [
+                (6u8, 0i32, 40.0f32),
+                (5, 2, 47.0),
+                (4, 2, 52.0),
+                (3, 1, 56.0),
+                (2, 0, 59.0),
+                (1, 0, 64.0),
+            ]
+            .iter()
+            .enumerate()
             {
                 eng.handle_event(GuitarEvent::NoteOn {
                     event_id: (k + 1) as u64,
@@ -2704,9 +2913,14 @@ mod tests {
             eng.set_plain_parameter(GuitarParamId::BodyWood, wood as u8 as f32);
             eng.set_plain_parameter(GuitarParamId::StringMaterial, alloy as u8 as f32);
             // Wound bass + mid chord (E2, B2, E3, G#3)
-            for (k, &(s, f, p)) in [(6u8, 0i32, 40.0f32), (5, 2, 47.0), (4, 2, 52.0), (3, 1, 56.0)]
-                .iter()
-                .enumerate()
+            for (k, &(s, f, p)) in [
+                (6u8, 0i32, 40.0f32),
+                (5, 2, 47.0),
+                (4, 2, 52.0),
+                (3, 1, 56.0),
+            ]
+            .iter()
+            .enumerate()
             {
                 eng.handle_event(GuitarEvent::NoteOn {
                     event_id: (k + 1) as u64,
@@ -2742,7 +2956,12 @@ mod tests {
                 assert!(a.is_finite() && b.is_finite(), "non-finite in {}", label);
                 pk = pk.max(a.abs()).max(b.abs());
             }
-            assert!(pk > 0.10 && pk < 0.90, "unexpected peak {} in {}", pk, label);
+            assert!(
+                pk > 0.10 && pk < 0.90,
+                "unexpected peak {} in {}",
+                pk,
+                label
+            );
         }
 
         // Verify Mahogany differs distinctly from Rosewood (woody midrange shaping)
@@ -2759,7 +2978,9 @@ mod tests {
 
         // Verify 80/20 Bronze produces brighter high-frequency attack content (higher first-difference energy) than Phosphor Bronze
         let hf_energy = |sig: &[f32]| -> f32 {
-            sig.windows(2).map(|w| (w[1] - w[0]) * (w[1] - w[0])).sum::<f32>()
+            sig.windows(2)
+                .map(|w| (w[1] - w[0]) * (w[1] - w[0]))
+                .sum::<f32>()
         };
         let hf_pb = hf_energy(&rw_pb_l[..9600]);
         let hf_80 = hf_energy(&rw_80_l[..9600]);
@@ -2819,7 +3040,12 @@ mod tests {
             sr / ((best_lag as f32) + delta.clamp(-0.5, 0.5))
         };
 
-        for &(s, fret, midi) in &[(6u8, 0i32, 40.0f32), (4, 5, 55.0), (1, 12, 76.0), (1, 15, 79.0)] {
+        for &(s, fret, midi) in &[
+            (6u8, 0i32, 40.0f32),
+            (4, 5, 55.0),
+            (1, 12, 76.0),
+            (1, 15, 79.0),
+        ] {
             let mut eng = new_boxed_engine(&PROFILE_STEEL_DREADNOUGHT);
             eng.prepare(sr, 128);
             eng.reset(1001);
@@ -2846,7 +3072,11 @@ mod tests {
             assert!(
                 cents_err < 2.5,
                 "v1.0 intonation out of tolerance on s{} f{}: exp={:.2} got={:.2} ({:.2} cents)",
-                s, fret, exp_hz, got_hz, cents_err
+                s,
+                fret,
+                exp_hz,
+                got_hz,
+                cents_err
             );
         }
 
@@ -2872,7 +3102,7 @@ mod tests {
             let mut l = vec![0.0f32; 24_000];
             let mut r = vec![0.0f32; 24_000];
             eng.process_block(&mut l, &mut r);
-            let hz_early = measure_hz(&l, 480, 2048, 82.41);   // 10..52 ms
+            let hz_early = measure_hz(&l, 480, 2048, 82.41); // 10..52 ms
             let hz_late = measure_hz(&l, 12_000, 4096, 82.41); // 250..335 ms
             let drop_cents = 1200.0 * (hz_early / hz_late).log2();
             assert!(
@@ -3018,7 +3248,10 @@ mod tests {
             match block {
                 0 => eng.handle_event(on(1, 43.0, Articulation::Normal)),
                 100 => eng.handle_event(on(2, 50.0, Articulation::Slide)),
-                200 => eng.handle_event(GuitarEvent::NoteOff { event_id: 2, release_velocity: 0.5 }),
+                200 => eng.handle_event(GuitarEvent::NoteOff {
+                    event_id: 2,
+                    release_velocity: 0.5,
+                }),
                 _ => {}
             }
             eng.process_block(&mut l, &mut r);
@@ -3042,7 +3275,9 @@ mod tests {
         in_place.prepare(48_000.0, 128);
         in_place.reset(0x1234);
         new.reset(0x1234);
-        assert!((new.strings[1].current_pitch() - in_place.strings[1].current_pitch()).abs() < 1e-6);
+        assert!(
+            (new.strings[1].current_pitch() - in_place.strings[1].current_pitch()).abs() < 1e-6
+        );
         assert_eq!(play_slide(&mut new, 1), play_slide(&mut in_place, 1));
         assert!((new.strings[5].current_pitch() - 50.0).abs() < 0.5);
     }

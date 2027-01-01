@@ -50,7 +50,11 @@ impl StringAllocator {
             if fret < 0 || fret > max_fret {
                 continue;
             }
-            let busy = if (active_mask & (1u8 << s)) != 0 { 1 } else { 0 };
+            let busy = if (active_mask & (1u8 << s)) != 0 {
+                1
+            } else {
+                0
+            };
             let move_cost = (fret - self.last_fret[s]).abs();
             let key = (busy, move_cost, fret, s, fret);
             let better = match best {

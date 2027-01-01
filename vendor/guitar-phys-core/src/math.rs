@@ -52,8 +52,7 @@ pub fn exp2_f32(x: f32) -> f32 {
     let p = 1.0
         + f * (0.69314718
             + f * (0.24022651
-                + f * (0.05550411
-                    + f * (0.00961813 + f * (0.00133336 + f * 0.00015404)))));
+                + f * (0.05550411 + f * (0.00961813 + f * (0.00133336 + f * 0.00015404)))));
     let bits = ((k + 127) as u32) << 23;
     p * f32::from_bits(bits)
 }
@@ -115,10 +114,16 @@ pub fn atan_f32(x: f32) -> f32 {
     let z = if recip { 1.0 / ax } else { ax };
     let z2 = z * z;
     // 9th-order minimax polynomial on [0, 1]
-    let p = z * (0.99997726
-        + z2 * (-0.33262347 + z2 * (0.19354346 + z2 * (-0.11643287 + z2 * (0.05265332 - z2 * 0.01172120)))));
+    let p = z
+        * (0.99997726
+            + z2 * (-0.33262347
+                + z2 * (0.19354346 + z2 * (-0.11643287 + z2 * (0.05265332 - z2 * 0.01172120)))));
     let r = if recip { PI * 0.5 - p } else { p };
-    if x < 0.0 { -r } else { r }
+    if x < 0.0 {
+        -r
+    } else {
+        r
+    }
 }
 
 #[inline]
@@ -223,7 +228,10 @@ pub mod simd {
         let kf = f32x4_floor(xc);
         let f = f32x4_sub(xc, kf);
 
-        let p = f32x4_add(f32x4_splat(0.00133336), f32x4_mul(f, f32x4_splat(0.00015404)));
+        let p = f32x4_add(
+            f32x4_splat(0.00133336),
+            f32x4_mul(f, f32x4_splat(0.00015404)),
+        );
         let p = f32x4_add(f32x4_splat(0.00961813), f32x4_mul(f, p));
         let p = f32x4_add(f32x4_splat(0.05550411), f32x4_mul(f, p));
         let p = f32x4_add(f32x4_splat(0.24022651), f32x4_mul(f, p));
@@ -294,8 +302,14 @@ mod tests {
         for &v in &[0.1f32, 0.5, 1.0, 2.0, 10.0, 440.0, 20000.0] {
             assert!((ln_f32(v) - v.ln()).abs() < 2e-4, "ln({}) mismatch", v);
         }
-        for &v in &[-10.0f32, -2.0, -1.0, -0.5, -0.1, 0.0, 0.1, 0.5, 1.0, 2.0, 10.0] {
-            assert!((atan_f32(v) - v.atan()).abs() < 5e-5, "atan({}) mismatch", v);
+        for &v in &[
+            -10.0f32, -2.0, -1.0, -0.5, -0.1, 0.0, 0.1, 0.5, 1.0, 2.0, 10.0,
+        ] {
+            assert!(
+                (atan_f32(v) - v.atan()).abs() < 5e-5,
+                "atan({}) mismatch",
+                v
+            );
         }
         // Branchless clamp / sanitize / abs_f32 edge cases
         assert_eq!(clamp(f32::NAN, -1.0, 1.0), -1.0);
@@ -317,7 +331,11 @@ mod tests {
             let k = (x * (1.0 / TWO_PI)).round_ties_even();
             let r0 = x - k * TWO_PI;
             let signed_pi = f32::from_bits(PI.to_bits() | (r0.to_bits() & 0x8000_0000));
-            let r = if r0.abs() > PI * 0.5 { signed_pi - r0 } else { r0 };
+            let r = if r0.abs() > PI * 0.5 {
+                signed_pi - r0
+            } else {
+                r0
+            };
             let r2 = r * r;
             let p = 1.0 + r2 * (-0.16666667 + r2 * (0.008333331 + r2 * -0.000198409));
             let simd_approx = r * p;
