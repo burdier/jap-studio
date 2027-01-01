@@ -17,16 +17,49 @@ impl DawApp {
         let inventory = &audio.inventory;
         let can_switch =
             !audio.scanning && !audio.busy && inventory.alternate_outputs(draft).next().is_some();
-        let latency = match (draft.sample_rate, draft.buffer_frames) {
-            (Some(rate), Some(frames)) => format!(
-                "{:.2} ms per block · estimated; excludes conversion and driver latency",
-                f64::from(frames) * 1000. / f64::from(rate)
-            ),
-            _ => "Auto · the signal test shows the observed block size".into(),
-        };
+        let live = self
+            .player
+            .as_ref()
+            .filter(|p| !p.reconnecting() && p.callback_frames() > 0)
+            .map(|p| (p.callback_frames(), p.sample_rate()));
+        let observed = live.or(audio.measured_output);
+        let reference = if live.is_some() { &audio.saved } else { draft };
+        let missing = !audio.scanning && inventory.selected(draft, false).is_none();
+        let unavailable = !audio.scanning
+            && draft
+                .buffer_frames
+                .is_some_and(|n| !inventory.buffers(draft).contains(&n));
         div().flex_1().min_h_0().flex().flex_col()
             .child(div().id("audio-settings-scroll").flex_1().min_h_0().overflow_y_scroll().p_4().flex().flex_col().gap_3()
-                .child(div().text_sm().text_color(rgb(ds.muted)).child("Audio input / output"))
+                .child(div().flex().items_center().justify_between().flex_wrap().gap_2()
+                    .child(div().text_sm().text_color(rgb(ds.text)).child(self.tr("audio.latency")))
+                    .child(div().flex().flex_wrap().gap_2()
+                        .child(chip_option(ds,self.tr("audio.hardware"),false,ds.accent)
+                            .on_mouse_down(MouseButton::Left,cx.listener(|this,_,_,cx|{
+                                this.open_hardware_settings(cx);
+                                cx.stop_propagation();
+                            })))
+                        .child(chip_option(ds,self.tr("audio.buffer_check"),false,ds.accent)
+                            .on_mouse_down(MouseButton::Left,cx.listener(|this,_,_,cx|{
+                                this.check_audio_buffer(cx);
+                                cx.stop_propagation();
+                            })))))
+                .child(self.audio_selector(Field::Rate,window,cx))
+                .child(self.audio_selector(Field::Buffer,window,cx))
+                .when(missing || unavailable,|v|v.child(div().text_xs().text_color(rgb(ds.warning))
+                    .child(self.tr(if missing {"audio.missing_output"}else{"audio.unsupported_buffer"}))))
+                .when_some(observed.filter(|(_,hz)|*hz>0), |panel,(frames,hz)| {
+                    let mismatch = reference.buffer_frames.is_some_and(|n| n!=frames);
+                    let label = self.tr(if live.is_some() {"audio.playing_block"}else{"audio.test_block"});
+                    let units = self.tr("audio.samples");
+                    let ms = f64::from(frames)*1000./f64::from(hz);
+                    panel.child(div().flex().flex_wrap().gap_2().text_xs()
+                        .text_color(rgb(if mismatch {ds.warning}else{ds.success}))
+                        .child(format!("{label} · {frames} {units} · {ms:.2} ms · {hz} Hz"))
+                        .when(mismatch,|v| v.child(self.tr("audio.buffer_adjusted"))))
+                })
+                .child(div().text_xs().text_color(rgb(ds.muted)).child(self.tr("audio.buffer_hint")))
+                .child(div().border_t_1().border_color(rgb(ds.border)).pt_2().text_sm().text_color(rgb(ds.muted)).child("Audio input / output"))
                 .when(audio.show_inventory, |panel| panel
                 .child(div().text_sm().text_color(rgb(ds.muted)).child("Available interfaces · :list device"))
                 .children(inventory.devices.iter().enumerate().map(|(index, d)| {
@@ -60,11 +93,6 @@ impl DawApp {
                             cx.stop_propagation();
                         })))
                         .when(draft.system_audio(),|row|row.child(div().text_xs().text_color(rgb(ds.warning)).child(self.tr("audio.loopback_hint"))))))
-                .child(div().mt_2().border_t_1().border_color(rgb(ds.border)).pt_3().text_sm().text_color(rgb(ds.muted)).child("Sample rate & latency"))
-                .child(self.audio_selector(Field::Rate, window, cx))
-                .child(self.audio_selector(Field::Buffer, window, cx))
-                .child(div().text_xs().text_color(rgb(ds.muted)).child(latency))
-                .child(div().text_xs().text_color(rgb(ds.muted)).child("Capabilities reported by the driver are shown. If it does not report buffer sizes, use Auto."))
                 .child(div().mt_2().border_t_1().border_color(rgb(ds.border)).pt_3().text_sm().text_color(rgb(ds.muted)).child("Signal test"))
                 .child(div().flex().gap_2()
                     .child(chip_option(ds, if audio.probe.as_ref().is_some_and(|p| !p.input) { "Stop tone" } else { "Test tone · −24 dBFS" }, false, ds.accent).on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| { this.toggle_audio_probe(false, cx); cx.stop_propagation(); })))

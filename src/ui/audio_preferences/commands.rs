@@ -27,6 +27,8 @@ impl DawApp {
                 self.settings.audio.show_inventory = name == "audio.devices";
                 Ok(())
             }
+            ("audio.buffer", []) => { self.open_audio_settings(cx); self.settings.audio.focus_request = Some(super::AudioField::Buffer); Ok(()) }
+            ("audio.buffer", [value]) if value.eq_ignore_ascii_case("auto") => { self.change_audio_setting(AudioChange::Buffer(None), cx); self.apply_audio_settings(cx); Ok(()) }
             ("audio.apply", []) => { self.apply_audio_settings(cx); Ok(()) }
             ("audio.revert", []) => { self.restore_audio_settings(); self.refresh_audio_devices(cx); Ok(()) }
             ("audio.output" | "audio.input", [value]) => { self.use_audio_device(name == "audio.input", value, cx); Ok(()) }

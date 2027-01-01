@@ -306,7 +306,13 @@ Audio selectors maintain entities and subscriptions per window, synchronized
 only when options or value change. Tab cycles controls and popup keyboard
 handling stays in Kit. `list device` / `use device [input|output]
 <number|ID|name|default>` and `audio.*` actions share that controller with
-Settings → Audio. Applying stops playback, invalidates stale piano
+Settings → Audio. Apply requires stopped playback and recording. The selector and
+stream builder share channel, rate, format and buffer checks. Unknown ranges
+allow bounded requests. An unarmed output probe measures callback frames on
+a worker for explicit checks and on apply for PipeWire, WASAPI or unreported
+output sizes. The probe never changes global PipeWire settings. The most recent
+playback callback takes precedence over the probe in the UI. A rejected draft
+leaves the active configuration intact. Applying invalidates stale piano
 preparations, and reconfigures the sampler. All four adapters receive the same
 configuration; no second transport is introduced and multitrack mixing is not
 implemented here. IDs are saved in `AUDIO_*` keys of the existing profile via

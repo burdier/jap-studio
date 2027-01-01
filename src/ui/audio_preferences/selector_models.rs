@@ -66,11 +66,10 @@ impl DawApp {
             );
             rows
         };
-        let mut rates = vec![(
-            "Auto · device sample rate".into(),
-            Change::Rate(None),
-            draft.sample_rate.is_none(),
-        )];
+        let auto_rate = output
+            .and_then(|d| d.default_output_rate)
+            .map_or_else(|| "Auto".to_owned(), |hz| format!("Auto · {hz} Hz"));
+        let mut rates = vec![(auto_rate, Change::Rate(None), draft.sample_rate.is_none())];
         if let Some(output) = output {
             rates.extend(output.rates(false).into_iter().map(|rate| {
                 (
@@ -81,24 +80,26 @@ impl DawApp {
             }));
         }
         let mut buffers = vec![(
-            "Auto · managed by driver".into(),
+            "Auto".into(),
             Change::Buffer(None),
             draft.buffer_frames.is_none(),
         )];
-        if let Some(output) = output {
-            buffers.extend(
-                output
-                    .buffers(draft.sample_rate, draft.output_pair)
-                    .into_iter()
-                    .map(|n| {
-                        (
-                            format!("{n} samples"),
-                            Change::Buffer(Some(n)),
-                            draft.buffer_frames == Some(n),
-                        )
-                    }),
-            );
-        }
+        let rate = inventory.output_rate(draft);
+        let samples = self.tr("audio.samples");
+        buffers.extend(inventory.buffers(draft).into_iter().map(|n| {
+            let mut label = format!("{n} {samples}");
+            if let Some(rate) = rate.filter(|hz| *hz > 0) {
+                label.push_str(&format!(
+                    " · {:.2} ms",
+                    1000. * f64::from(n) / f64::from(rate)
+                ));
+            }
+            (
+                label,
+                Change::Buffer(Some(n)),
+                draft.buffer_frames == Some(n),
+            )
+        }));
         let outputs = if let Some(output) = output.filter(|d| d.shared()) {
             inventory
                 .devices
@@ -143,6 +144,22 @@ impl DawApp {
         };
         vec![
             (
+                Field::Rate,
+                self.tr("audio.rate_label"),
+                draft
+                    .sample_rate
+                    .map_or("Auto".into(), |n| format!("{n} Hz")),
+                rates,
+            ),
+            (
+                Field::Buffer,
+                self.tr("audio.buffer_label"),
+                draft
+                    .buffer_frames
+                    .map_or("Auto".into(), |n| format!("{n} {samples}")),
+                buffers,
+            ),
+            (
                 Field::Driver,
                 "Driver type",
                 draft
@@ -177,22 +194,6 @@ impl DawApp {
                 "Input channel",
                 format!("{} · mono", draft.input_channel + 1),
                 inputs,
-            ),
-            (
-                Field::Rate,
-                "Sample rate",
-                draft
-                    .sample_rate
-                    .map_or("Auto".into(), |n| format!("{n} Hz")),
-                rates,
-            ),
-            (
-                Field::Buffer,
-                "Buffer size",
-                draft
-                    .buffer_frames
-                    .map_or("Auto".into(), |n| format!("{n} samples")),
-                buffers,
             ),
         ]
     }

@@ -556,7 +556,8 @@ Arrangement, Drums and Piano Roll edits keep the player open. Track insertion, g
   review by the user pending.
 
 - Settings → Audio: available driver, input/output by CPAL ID, physical output
-  pair, mono input channel, supported sample rate and buffer size, per-block estimate,
+  pair, mono input channel, sample rate and buffer size, per-block estimate,
+  silent buffer check, observed playback frames, hardware panel launcher,
   test tone, and meter. `:list device` lists interfaces; `:use device 2` selects
   and saves an output (`:use device input 2` selects input). `:use device` opens the
   panel and focuses the selector. Draft/Apply/Revert; `AUDIO_*` values persisted in the profile.

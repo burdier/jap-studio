@@ -40,6 +40,10 @@ visit [jap.sevenpitch.dev](https://jap.sevenpitch.dev).
 
 ### Audio settings under load
 
+Open **Settings → Audio → Sample rate & latency**. Select **Buffer size** or **Auto**. Try 128 samples for playing or 512 for mixing. At 48 kHz those are 2.67 ms and 10.67 ms per output block. Input, converters, effects and Bluetooth can add delay. Use **Check buffer** while stopped to send silence and read the output block without saving. Choose **Apply & save** to keep the setting. During playback, the title bar on wide windows and the Audio panel show the latest block delivered to Jap. A shared driver can choose a different size.
+
+**Hardware Setup** opens the system sound panel on Linux or Audio MIDI Setup on macOS. On Windows, Jap looks for known SSL, Focusrite and RME control panel shortcuts in the shared Start menu, then falls back to Windows Sound. Jap uses WASAPI on Windows. ASIO settings in a vendor panel may have no effect on WASAPI. Refresh devices and check the buffer again after changes.
+
 In **Settings → Audio**, refresh devices and use **Switch available** to choose another output. Stop playback and recording before applying the change. On PipeWire, the Loopback input captures the system default output. Keep other applications quiet during capture.
 
 On Linux, Jap asks RealtimeKit to prioritize the live audio thread and mix workers. A denial leaves ordinary scheduling in place. The mix can finish unclaimed work without waiting for a sleeping worker. Offline rendering keeps its normal priority.

@@ -1,5 +1,5 @@
 //! Discovery and capabilities: run on a worker thread, never during render/RT.
-use super::AudioConfig;
+use super::{super::output::supports_stream, AudioConfig};
 use cpal::{
     DeviceDirection, SupportedBufferSize, SupportedStreamConfigRange,
     traits::{DeviceTrait, HostTrait},
@@ -14,6 +14,8 @@ pub(crate) struct DeviceInfo {
     pub direction: DeviceDirection,
     pub input_error: Option<String>,
     pub output_error: Option<String>,
+    pub default_input_rate: Option<u32>,
+    pub default_output_rate: Option<u32>,
     pub inputs: Vec<SupportedStreamConfigRange>,
     pub outputs: Vec<SupportedStreamConfigRange>,
 }
@@ -102,23 +104,6 @@ impl DeviceInfo {
         rates.dedup();
         rates
     }
-    pub fn buffers(&self, rate: Option<u32>, pair: u16) -> Vec<u32> {
-        [32, 64, 128, 256, 512, 1024, 2048]
-            .into_iter()
-            .filter(|size| {
-                self.outputs.iter().any(|r| {
-                    r.channels() >= pair.saturating_add(2)
-                        && rate.is_none_or(|rate| {
-                            rate >= r.min_sample_rate() && rate <= r.max_sample_rate()
-                        })
-                        && match r.buffer_size() {
-                            SupportedBufferSize::Range { min, max } => size >= min && size <= max,
-                            SupportedBufferSize::Unknown => false,
-                        }
-                })
-            })
-            .collect()
-    }
 }
 #[derive(Default)]
 pub(crate) struct DeviceInventory {
@@ -129,6 +114,60 @@ pub(crate) struct DeviceInventory {
     pub default_input: Option<String>,
 }
 impl DeviceInventory {
+    pub fn output_rate(&self, config: &AudioConfig) -> Option<u32> {
+        config
+            .sample_rate
+            .or_else(|| self.selected(config, false)?.default_output_rate)
+    }
+
+    /// A named input must also accept the choice. A missing default microphone
+    /// must not prevent playback. Keep device-specific sizes such as 192.
+    pub fn buffers(&self, config: &AudioConfig) -> Vec<u32> {
+        let Some(output) = self.selected(config, false) else {
+            return Vec::new();
+        };
+        let input = config
+            .input
+            .as_ref()
+            .and_then(|_| self.selected(config, true));
+        let mut sizes = vec![32, 64, 128, 256, 512, 1024, 2048];
+        for range in output
+            .outputs
+            .iter()
+            .chain(input.into_iter().flat_map(|d| &d.inputs))
+        {
+            if let SupportedBufferSize::Range { min, max } = *range.buffer_size() {
+                sizes.extend(
+                    [min, max]
+                        .into_iter()
+                        .filter(|n| (32..=2048).contains(n) || min == max),
+                );
+            }
+        }
+        sizes.extend(config.buffer_frames);
+        sizes.sort_unstable();
+        sizes.dedup();
+        let rate = self.output_rate(config);
+        sizes.retain(|&n| {
+            output
+                .outputs
+                .iter()
+                .any(|r| supports_stream(r, config.output_pair.saturating_add(2), rate, Some(n)))
+                && input.is_none_or(|d| {
+                    d.inputs.iter().any(|r| {
+                        supports_stream(
+                            r,
+                            config
+                                .input_channel
+                                .saturating_add(if config.system_audio() { 2 } else { 1 }),
+                            config.sample_rate.or(d.default_input_rate),
+                            Some(n),
+                        )
+                    })
+                })
+        });
+        sizes
+    }
     pub fn selected(&self, config: &AudioConfig, input: bool) -> Option<&DeviceInfo> {
         let id = if input {
             config.input.as_ref().or(self.default_input.as_ref())
@@ -231,6 +270,18 @@ pub(crate) fn scan(config: &AudioConfig) -> Result<DeviceInventory, String> {
             direction,
             input_error: inputs.as_ref().err().map(ToString::to_string),
             output_error: outputs.as_ref().err().map(ToString::to_string),
+            default_input_rate: inputs
+                .as_ref()
+                .ok()
+                .filter(|v| !v.is_empty())
+                .and_then(|_| device.default_input_config().ok())
+                .map(|c| c.sample_rate()),
+            default_output_rate: outputs
+                .as_ref()
+                .ok()
+                .filter(|v| !v.is_empty())
+                .and_then(|_| device.default_output_config().ok())
+                .map(|c| c.sample_rate()),
             inputs: inputs.unwrap_or_default(),
             outputs: outputs.unwrap_or_default(),
         });
@@ -276,4 +327,84 @@ pub(crate) fn scan(config: &AudioConfig) -> Result<DeviceInventory, String> {
             .and_then(|d| d.id().ok())
             .map(|id| id.to_string()),
     })
+}
+
+#[cfg(test)]
+mod buffer_tests {
+    use super::*;
+    use cpal::{
+        SampleFormat::F32,
+        SupportedBufferSize::{Range, Unknown},
+    };
+
+    fn range(channels: u16, rate: u32, size: SupportedBufferSize) -> SupportedStreamConfigRange {
+        SupportedStreamConfigRange::new(channels, rate, rate, size, F32)
+    }
+
+    fn inventory() -> DeviceInventory {
+        DeviceInventory {
+            default_output: Some("out".into()),
+            devices: vec![DeviceInfo {
+                id: "out".into(),
+                name: "Audio".into(),
+                aliases: vec![],
+                address: None,
+                direction: DeviceDirection::Duplex,
+                input_error: None,
+                output_error: None,
+                default_output_rate: Some(48000),
+                default_input_rate: Some(48000),
+                outputs: vec![
+                    range(2, 48000, Unknown),
+                    range(4, 44100, Range { min: 192, max: 192 }),
+                ],
+                inputs: vec![range(1, 48000, Range { min: 128, max: 512 })],
+            }],
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn auto_rate_does_not_mix_formats_or_drop_unknown_buffer_requests() {
+        let devices = inventory();
+        let mut config = AudioConfig::default();
+        assert_eq!(devices.output_rate(&config), Some(48000));
+        assert_eq!(
+            devices.buffers(&config),
+            [32, 64, 128, 256, 512, 1024, 2048]
+        );
+        config.output_pair = 2;
+        assert!(devices.buffers(&config).is_empty());
+        config.sample_rate = Some(44100);
+        assert_eq!(devices.buffers(&config), [192]);
+    }
+
+    #[test]
+    fn shared_size_respects_named_input_and_missing_output() {
+        let devices = inventory();
+        let mut config = AudioConfig {
+            input: Some("out".into()),
+            ..Default::default()
+        };
+        assert_eq!(devices.buffers(&config), [128, 256, 512]);
+        config.input_channel = 1;
+        assert!(devices.buffers(&config).is_empty());
+        config.input = None;
+        config.output = Some("unplugged".into());
+        assert!(devices.buffers(&config).is_empty());
+    }
+
+    #[test]
+    fn reject_invalid_requests_and_unusable_formats() {
+        let limits = range(2, 48000, Unknown);
+        for size in [0, 1, 8193, u32::MAX] {
+            assert!(!supports_stream(&limits, 2, Some(48000), Some(size)));
+        }
+        let pending = range(2, 48000, Range { min: 0, max: 0 });
+        assert!(supports_stream(&pending, 2, Some(48000), Some(256)));
+        let unsupported =
+            SupportedStreamConfigRange::new(2, 48000, 48000, Unknown, cpal::SampleFormat::F64);
+        assert!(!supports_stream(&unsupported, 2, Some(48000), Some(128)));
+        assert!(supports_stream(&limits, 2, Some(48000), None));
+    }
 }
