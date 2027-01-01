@@ -131,39 +131,47 @@ impl DeviceInventory {
             .as_ref()
             .and_then(|_| self.selected(config, true));
         let mut sizes = vec![32, 64, 128, 256, 512, 1024, 2048];
-        for range in output
-            .outputs
-            .iter()
-            .chain(input.into_iter().flat_map(|d| &d.inputs))
-        {
-            if let SupportedBufferSize::Range { min, max } = *range.buffer_size() {
-                sizes.extend(
-                    [min, max]
-                        .into_iter()
-                        .filter(|n| (32..=2048).contains(n) || min == max),
-                );
+        let rate = self.output_rate(config);
+        let output_channels = config.output_pair.saturating_add(2);
+        let input_channels = config
+            .input_channel
+            .saturating_add(if config.system_audio() { 2 } else { 1 });
+        let input_rate = config
+            .sample_rate
+            .or_else(|| input.and_then(|d| d.default_input_rate));
+
+        // Unknown sizes accept requests, so only collect suggestions from
+        // formats that match the active rate and channel selection.
+        let mut collect_sizes = |ranges: &[SupportedStreamConfigRange], channels, hz| {
+            for range in ranges
+                .iter()
+                .filter(|r| supports_stream(r, channels, hz, None))
+            {
+                if let SupportedBufferSize::Range { min, max } = *range.buffer_size() {
+                    sizes.extend(
+                        [min, max]
+                            .into_iter()
+                            .filter(|n| (32..=2048).contains(n) || min == max),
+                    );
+                }
             }
+        };
+        collect_sizes(&output.outputs, output_channels, rate);
+        if let Some(device) = input {
+            collect_sizes(&device.inputs, input_channels, input_rate);
         }
         sizes.extend(config.buffer_frames);
         sizes.sort_unstable();
         sizes.dedup();
-        let rate = self.output_rate(config);
         sizes.retain(|&n| {
             output
                 .outputs
                 .iter()
-                .any(|r| supports_stream(r, config.output_pair.saturating_add(2), rate, Some(n)))
+                .any(|r| supports_stream(r, output_channels, rate, Some(n)))
                 && input.is_none_or(|d| {
-                    d.inputs.iter().any(|r| {
-                        supports_stream(
-                            r,
-                            config
-                                .input_channel
-                                .saturating_add(if config.system_audio() { 2 } else { 1 }),
-                            config.sample_rate.or(d.default_input_rate),
-                            Some(n),
-                        )
-                    })
+                    d.inputs
+                        .iter()
+                        .any(|r| supports_stream(r, input_channels, input_rate, Some(n)))
                 })
         });
         sizes
@@ -392,6 +400,21 @@ mod buffer_tests {
         config.input = None;
         config.output = Some("unplugged".into());
         assert!(devices.buffers(&config).is_empty());
+    }
+
+    #[test]
+    fn buffer_choices_ignore_inactive_inputs_but_keep_explicit_requests() {
+        let mut devices = inventory();
+        devices.devices[0]
+            .inputs
+            .push(range(1, 44100, Range { min: 160, max: 160 }));
+        let mut config = AudioConfig {
+            input: Some("out".into()),
+            ..Default::default()
+        };
+        assert_eq!(devices.buffers(&config), [128, 256, 512]);
+        config.buffer_frames = Some(160);
+        assert_eq!(devices.buffers(&config), [128, 160, 256, 512]);
     }
 
     #[test]
