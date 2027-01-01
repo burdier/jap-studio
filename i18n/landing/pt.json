@@ -7,9 +7,9 @@
   "src": "Jap Studio",
   "t": "Jap Studio"
  },
- "cc9dfdec4775": {
-  "src": "v0.15.0",
-  "t": "v0.15.0"
+ "afa53a0a94bf": {
+  "src": "v0.16.0",
+  "t": "v0.16.0"
  },
  "32fd056d3d4b": {
   "src": "Sketch",
@@ -127,9 +127,9 @@
   "src": "Everything in three tabs",
   "t": "Tudo em três abas"
  },
- "d7666bff0984": {
-  "src": "What's new in v0.15.0",
-  "t": "Novidades da v0.15.0"
+ "9d98316e78df": {
+  "src": "What's new in v0.16.0",
+  "t": "Novidades da v0.16.0"
  },
  "38be4d83e40e": {
   "src": "✎ The 12 modules",
@@ -139,69 +139,53 @@
   "src": "⚡ Live P2P & AI (MCP)",
   "t": "⚡ P2P ao vivo e IA (MCP)"
  },
- "5ff33df64328": {
-  "src": "Play a chord and listen to the release",
-  "t": "Toque um acorde e ouça o som se dissipar"
+ "2f047c03877e": {
+  "src": "One phrase, two new instruments",
+  "t": "Uma frase, dois instrumentos novos"
  },
- "9173c8827781": {
-  "src": "Choose Piano air in an empty Arrangement. Wait for Choppin · ready, then play a chord or drop a MIDI clip onto the track.",
-  "t": "Escolha Piano air no arranjo vazio. Aguarde Choppin · ready e toque um acorde ou arraste um clipe MIDI para a faixa."
+ "dce271e88c6a": {
+  "src": "Type {{0}} and hold a chord. Move between vowels while the voices sustain.",
+  "t": "Digite {{0}} e segure um acorde. Mude a vogal enquanto as vozes soam."
  },
- "2f723bc1e87f": {
-  "src": "Hold the bass notes, press sostenuto and lift your fingers. Play a melody over the ringing bass.",
-  "t": "Segure as notas graves, pise no sostenuto e solte as teclas. Toque uma melodia enquanto o baixo continua soando."
+ "c89da6fd099d": {
+  "src": "Try {{0}} with the same notes. Choose steel or nylon and drag across the strings to strum.",
+  "t": "Experimente {{0}} com as mesmas notas. Escolha cordas de aço ou náilon e arraste o cursor sobre elas para tocar."
  },
- "c57f25982170": {
-  "src": "Try Grand, Felt and Original on the same phrase. Leave the MIDI unchanged and listen to the attack and tail.",
-  "t": "Experimente Grand, Felt e Original na mesma frase. Mantenha o MIDI e ouça o ataque e a cauda."
+ "0af2da49869b": {
+  "src": "How to update Jap",
+  "t": "Como atualizar o Jap"
  },
- "bc60a37b280b": {
-  "src": "Try the new tools",
-  "t": "Experimente as ferramentas"
+ "26d9c28d789c": {
+  "src": "Windows",
+  "t": "Windows"
  },
- "65cebabdd4a8": {
-  "src": "Choppin",
-  "t": "Choppin"
- },
- "18a866119c12": {
-  "src": "CC64 sustains notes. CC66 holds only notes already pressed. CC67 softens the attack. Choose Original to hear the previous piano.",
-  "t": "CC64 prolonga as notas. CC66 sustenta apenas as teclas já pressionadas. CC67 suaviza o ataque. Escolha Original para ouvir o piano anterior."
+ "0519e2257fbe": {
+  "src": "After this upgrade, download and install future versions from Settings → Updates in the portable edition.",
+  "t": "A partir desta versão, baixe e instale as próximas atualizações em Configurações → Atualizações na edição portátil."
  },
  "487f4a972710": {
   "src": "Lab 440",
   "t": "Lab 440"
  },
- "cbb3224ed55d": {
-  "src": "Open Bank, search by name, filter by category and star a patch. Show current takes you back to the loaded sound.",
-  "t": "Abra Bank, busque por nome, filtre por categoria e marque um som com a estrela. Show current volta ao som carregado."
+ "e62805eb5943": {
+  "src": "Try the two-pole filters and play softly, then harder, to hear the new velocity response.",
+  "t": "Teste os filtros de dois polos. Toque fraco e depois forte para ouvir a nova resposta à intensidade."
  },
- "1490f2620e5b": {
-  "src": "Hay Chop",
-  "t": "Hay Chop"
+ "489f4877244a": {
+  "src": "Score",
+  "t": "Partitura"
  },
- "f00dafeab569": {
-  "src": "In 1-Shot → Trigger, lift your finger and the hit keeps ringing. The next key cuts the tail. Choose Gate to stop on release.",
-  "t": "Em 1-Shot → Trigger, o som continua ao soltar a tecla. A próxima tecla corta a cauda. Use Gate para parar ao soltar."
+ "0c4151c182ab": {
+  "src": "Group the notes of a live chord on one staff and keep the original MIDI timing.",
+  "t": "Agrupe as notas de um acorde tocado ao vivo em uma pauta e mantenha o tempo original de cada nota MIDI."
  },
- "979716bf6696": {
-  "src": "Groove Pool",
-  "t": "Groove Pool"
+ "acdac205f5e2": {
+  "src": "Audio",
+  "t": "Áudio"
  },
- "79bad95c9b74": {
-  "src": "Choose Hi-hats, Kick or Snare before dropping a loop on Audio. Select the rhythm on your MIDI clip and raise Intensity gradually.",
-  "t": "Escolha Hi-hats, Kick ou Snare antes de soltar um loop em Audio. Selecione o ritmo no clipe MIDI e aumente a intensidade aos poucos."
- },
- "09b6aa6507d0": {
-  "src": "Harmony",
-  "t": "Harmony"
- },
- "dc71cfb76747": {
-  "src": "In Presets → MIDI actions → Harmony, pick one of 108 progressions. Deselect all notes and use Insert MIDI to keep the melody in the same clip.",
-  "t": "Em Presets → MIDI actions → Harmony, escolha uma das 108 progressões. Desmarque as notas e use Insert MIDI para manter a melodia no mesmo clipe."
- },
- "3be2136e0c70": {
-  "src": "Chain a chord tool and a rhythm tool. Bypass each step or print the result to a new clip while keeping the original.",
-  "t": "Combine uma ferramenta de acordes e outra de ritmo. Desative cada etapa ou grave o resultado em outro clipe sem alterar o original."
+ "39fa7301146f": {
+  "src": "Check the actual buffer size without playing a sound and open the audio settings for your system.",
+  "t": "Confira o tamanho real do buffer em silêncio e abra as configurações de áudio do sistema."
  },
  "935578aa4f92": {
   "src": "Live P2P collaboration (Loro + Iroh)",
@@ -275,13 +259,13 @@
   "src": "Unzip {{0}} and open {{1}}. Includes <b2>WASAPI</b2> audio, native WAV export, P2P and MCP over local TCP.",
   "t": "Descompacte {{0}} e abra {{1}}. Inclui áudio <b2>WASAPI</b2>, exportação WAV nativa, P2P e MCP via TCP local."
  },
+ "4a4840300b2a": {
+  "src": "Coming from 0.15 or earlier? Extract the entire ZIP into a new folder you can write to. Open the new copy and pin it to the taskbar again.",
+  "t": "Usa a versão 0.15 ou anterior? Extraia o ZIP inteiro em uma pasta nova com permissão de escrita. Abra a nova cópia e fixe-a novamente na barra de tarefas."
+ },
  "3b2abde046ab": {
   "src": "↓ Download Windows x64 (.zip)",
   "t": "↓ Baixar Windows x64 (.zip)"
- },
- "196a48ec42af": {
-  "src": "Copy build",
-  "t": "Copiar build"
  },
  "4972f02acb8b": {
   "src": "macOS Apple Silicon · .app (.zip)",
@@ -295,9 +279,9 @@
   "src": "↓ Download macOS (.zip)",
   "t": "↓ Baixar macOS (.zip)"
  },
- "32035558f524": {
-  "src": "Jap Studio v0.15.0 (Hay / Elevate) — open source DAW in Rust + GPUI. Made with graphite, lock-free DSP and carrots. ✎",
-  "t": "Jap Studio v0.15.0 (Hay / Elevate) — DAW open source em Rust + GPUI. Feito com grafite, DSP sem bloqueios e cenouras. ✎"
+ "6545ea0c2c74": {
+  "src": "Jap Studio v0.16.0 (Hay / Elevate) — open source DAW in Rust + GPUI. Made with graphite, lock-free DSP and carrots. ✎",
+  "t": "Jap Studio v0.16.0 (Hay / Elevate) — DAW open source em Rust + GPUI. Feito com grafite, DSP sem bloqueios e cenouras. ✎"
  },
  "6f3a34c22fcb": {
   "src": "Source code (GPL-3.0)",
@@ -815,9 +799,9 @@
   "src": "keyboard or mouse: your call",
   "t": "teclado ou mouse: tanto faz"
  },
- "b7520fcee2c0": {
-  "src": "↓ v0.15.0 · Lab 440",
-  "t": "↓ v0.15.0 · Lab 440"
+ "64f09e6df351": {
+  "src": "↓ v0.16.0 · Lab 440",
+  "t": "↓ v0.16.0 · Lab 440"
  },
  "9e8e508863e6": {
   "src": "track {n}",
@@ -963,9 +947,9 @@
   "src": "Jap Studio user guide",
   "t": "Guia do Jap Studio"
  },
- "dbc791d09a9b": {
-  "src": "Reference documentation for every instrument, audio editing tool, DSP effect, modulation route, P2P session, and AI MCP tool included in <b0>Jap Studio v0.15.0</b0> across <b1>Linux</b1>, <b2>Windows x64</b2>, and <b3>macOS Apple Silicon</b3>.",
-  "t": "Instrumentos, edição de áudio, efeitos, modulação e colaboração no <b0>Jap Studio v0.15.0</b0> para <b1>Linux</b1>, <b2>Windows x64</b2> e <b3>macOS Apple Silicon</b3>."
+ "a3570a782ef4": {
+  "src": "Reference documentation for every instrument, audio editing tool, DSP effect, modulation route, P2P session, and AI MCP tool included in <b0>Jap Studio v0.16.0</b0> across <b1>Linux</b1>, <b2>Windows x64</b2>, and <b3>macOS Apple Silicon</b3>.",
+  "t": "Instrumentos, edição de áudio, efeitos, modulação e colaboração no <b0>Jap Studio v0.16.0</b0> para <b1>Linux</b1>, <b2>Windows x64</b2> e <b3>macOS Apple Silicon</b3>."
  },
  "6a90d84eca03": {
   "src": "Step-by-step tutorials (ES)",
@@ -1078,6 +1062,14 @@
  "1421463ca43c": {
   "src": "Settings → Updates",
   "t": "Configurações → Atualizações"
+ },
+ "da146d8607df": {
+  "src": "On portable Windows x64 and Linux x86_64, choose Check now → Download update. Save the project and stop playback and recording before choosing Install and restart.",
+  "t": "Nas versões portáteis para Windows x64 e Linux x86_64, escolha Verificar agora → Baixar atualização. Salve o projeto e pare a reprodução e a gravação antes de escolher Instalar e reiniciar."
+ },
+ "dc4bf4a38814": {
+  "src": "If Jap shows View downloads, use the package for your system. Keep projects outside the installation folder.",
+  "t": "Se aparecer Ver downloads, use o pacote para seu sistema. Salve os projetos fora da pasta de instalação."
  },
  "56d5b5034cac": {
   "src": "Jap checks for stable releases that include your system. Later postpones the notice until the next launch. Save your project before installing an update.",
@@ -2735,6 +2727,18 @@
   "src": "Choppin · Lab 440",
   "t": "Choppin · Lab 440"
  },
+ "9173c8827781": {
+  "src": "Choose Piano air in an empty Arrangement. Wait for Choppin · ready, then play a chord or drop a MIDI clip onto the track.",
+  "t": "Escolha Piano air no arranjo vazio. Aguarde Choppin · ready e toque um acorde ou arraste um clipe MIDI para a faixa."
+ },
+ "18a866119c12": {
+  "src": "CC64 sustains notes. CC66 holds only notes already pressed. CC67 softens the attack. Choose Original to hear the previous piano.",
+  "t": "CC64 prolonga as notas. CC66 sustenta apenas as teclas já pressionadas. CC67 suaviza o ataque. Escolha Original para ouvir o piano anterior."
+ },
+ "cbb3224ed55d": {
+  "src": "Open Bank, search by name, filter by category and star a patch. Show current takes you back to the loaded sound.",
+  "t": "Abra Bank, busque por nome, filtre por categoria e marque um som com a estrela. Show current volta ao som carregado."
+ },
  "dccc23d5251d": {
   "src": "Drop a MIDI file into an empty Arrangement to play it on Grand. Try Felt for a softer attack or Vocal to leave room for a singer.",
   "t": "Arraste um MIDI para o arranjo vazio para ouvir Grand. Experimente Felt para suavizar o ataque ou Vocal para abrir espaço para a voz."
@@ -2751,9 +2755,21 @@
   "src": "Groove Pool · Hey Toy · MIDI FX",
   "t": "Groove Pool · Hey Toy · MIDI FX"
  },
+ "dc71cfb76747": {
+  "src": "In Presets → MIDI actions → Harmony, pick one of 108 progressions. Deselect all notes and use Insert MIDI to keep the melody in the same clip.",
+  "t": "Em Presets → MIDI actions → Harmony, escolha uma das 108 progressões. Desmarque as notas e use Insert MIDI para manter a melodia no mesmo clipe."
+ },
+ "79bad95c9b74": {
+  "src": "Choose Hi-hats, Kick or Snare before dropping a loop on Audio. Select the rhythm on your MIDI clip and raise Intensity gradually.",
+  "t": "Escolha Hi-hats, Kick ou Snare antes de soltar um loop em Audio. Selecione o ritmo no clipe MIDI e aumente a intensidade aos poucos."
+ },
  "c2a3f390785b": {
   "src": "Start with a short melody in Piano Roll. Pin the first two bars, try another ending and keep the backing on a new track.",
   "t": "Comece com uma melodia curta no Piano Roll. Fixe os dois primeiros compassos, teste outro final e guarde o acompanhamento em outra faixa."
+ },
+ "3be2136e0c70": {
+  "src": "Chain a chord tool and a rhythm tool. Bypass each step or print the result to a new clip while keeping the original.",
+  "t": "Combine uma ferramenta de acordes e outra de ritmo. Desative cada etapa ou grave o resultado em outro clipe sem alterar o original."
  },
  "5e47dda49721": {
   "src": "Print → New copy finds a free gap after the clip. Replace original writes the notes back and clears the chain. Groove and Flujo 14 remain separate.",
@@ -2774,6 +2790,10 @@
  "96190c0d5f80": {
   "src": "Hay Chop · SCNet",
   "t": "Hay Chop · SCNet"
+ },
+ "f00dafeab569": {
+  "src": "In 1-Shot → Trigger, lift your finger and the hit keeps ringing. The next key cuts the tail. Choose Gate to stop on release.",
+  "t": "Em 1-Shot → Trigger, o som continua ao soltar a tecla. A próxima tecla corta a cauda. Use Gate para parar ao soltar."
  },
  "b0f63baefbba": {
   "src": "Use Classic for pitched chords and loops. In Slice, choose Mono for one cut at a time, Poly for overlapping hits or Thru to play on from a slice.",
@@ -2819,9 +2839,9 @@
   "src": "If Jap mutes the output after a signal fault, turn down your monitors and bypass the suspect effect before you rearm the output.",
   "t": "Se o Jap silenciar a saída por uma falha de sinal, abaixe os monitores e desative o efeito suspeito antes de reativar a saída."
  },
- "fd9f4b2a9fff": {
-  "src": "Jap Studio v0.15.0 (Hay / Elevate) — open source DAW in Rust + GPUI. ✎",
-  "t": "Jap Studio v0.15.0 (Hay / Elevate) — DAW de código aberto em Rust + GPUI. ✎"
+ "20ce28ddd32b": {
+  "src": "Jap Studio v0.16.0 (Hay / Elevate) — open source DAW in Rust + GPUI. ✎",
+  "t": "Jap Studio v0.16.0 (Hay / Elevate) — DAW de código aberto em Rust + GPUI. ✎"
  },
  "28a06c8edc64": {
   "src": "Landing notebook",
