@@ -84,7 +84,7 @@
         "Windows x64",
         "macOS Apple Silicon"
       ],
-      "softwareVersion": "0.15.0",
+      "softwareVersion": "0.16.0",
       "image": "https://jap.sevenpitch.dev/og-image.png",
       "screenshot": "https://jap.sevenpitch.dev/screenshots/score-editor.png",
       "isAccessibleForFree": true,
@@ -485,7 +485,7 @@
         <path d="M14 5c.55 0 1 .45 1 1m-4-4c0-.55-.45-1-1-1m3 2 2-2M1 15l9.45-5.31A3.99 3.99 0 0 0 11.98 7.44c.12-.95-.19-1.9-.87-2.57A3.99 3.99 0 0 0 6.31 5.55L1 15Z" fill="var(--carrot-fill)" stroke="var(--carrot)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
       </svg>
       <strong>Jap Studio</strong>
-      <span class="ver-badge">v0.15.0</span>
+      <span class="ver-badge">v0.16.0</span>
     </a>
     <button type="button" id="openNav" aria-controls="mainNav" aria-expanded="false" aria-label="Navegação principal"><span></span><span></span></button>
     <div class="topbar-nav" id="mainNav">
@@ -607,7 +607,7 @@
     <div class="sec-head">
       <h2 class="sec">Tudo em três abas</h2>
       <div class="tabs" role="tablist" aria-label="Explorar o Jap Studio">
-        <button type="button" class="tab-btn" role="tab" aria-selected="true" aria-controls="panel-novedades" data-tab="novedades">Novidades da v0.15.0</button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="true" aria-controls="panel-novedades" data-tab="novedades">Novidades da v0.16.0</button>
         <button type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-componentes" data-tab="componentes">✎ Os 12 módulos</button>
         <button type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-p2p" data-tab="p2p">⚡ P2P ao vivo e IA (MCP)</button>
       </div>
@@ -616,19 +616,16 @@
     <div id="panel-novedades" class="tab-panel active" role="tabpanel">
       <div class="overview-grid">
         <div class="compare-compact">
-          <h3>Toque um acorde e ouça o som se dissipar</h3>
-          <p>Escolha Piano air no arranjo vazio. Aguarde Choppin · ready e toque um acorde ou arraste um clipe MIDI para a faixa.</p>
-          <p>Segure as notas graves, pise no sostenuto e solte as teclas. Toque uma melodia enquanto o baixo continua soando.</p>
-          <p>Experimente Grand, Felt e Original na mesma frase. Mantenha o MIDI e ouça o ataque e a cauda.</p>
-          <a class="btn" href="/pt/docs/#studio-workshop">Experimente as ferramentas</a>
+          <h3>Uma frase, dois instrumentos novos</h3>
+          <p>Digite <code>:choir</code> e segure um acorde. Mude a vogal enquanto as vozes soam.</p>
+          <p>Experimente <code>:guitar</code> com as mesmas notas. Escolha cordas de aço ou náilon e arraste o cursor sobre elas para tocar.</p>
+          <a class="btn" href="/pt/docs/#updates">Como atualizar o Jap</a>
         </div>
         <div class="cards-compact">
-          <div class="card"><h3>Choppin</h3><p>CC64 prolonga as notas. CC66 sustenta apenas as teclas já pressionadas. CC67 suaviza o ataque. Escolha Original para ouvir o piano anterior.</p></div>
-          <div class="card"><h3>Lab 440</h3><p>Abra Bank, busque por nome, filtre por categoria e marque um som com a estrela. Show current volta ao som carregado.</p></div>
-          <div class="card"><h3>Hay Chop</h3><p>Em 1-Shot → Trigger, o som continua ao soltar a tecla. A próxima tecla corta a cauda. Use Gate para parar ao soltar.</p></div>
-          <div class="card"><h3>Groove Pool</h3><p>Escolha Hi-hats, Kick ou Snare antes de soltar um loop em Audio. Selecione o ritmo no clipe MIDI e aumente a intensidade aos poucos.</p></div>
-          <div class="card"><h3>Harmony</h3><p>Em Presets → MIDI actions → Harmony, escolha uma das 108 progressões. Desmarque as notas e use Insert MIDI para manter a melodia no mesmo clipe.</p></div>
-          <div class="card"><h3>MIDI FX</h3><p>Combine uma ferramenta de acordes e outra de ritmo. Desative cada etapa ou grave o resultado em outro clipe sem alterar o original.</p></div>
+          <div class="card"><h3>Windows</h3><p>A partir desta versão, baixe e instale as próximas atualizações em Configurações → Atualizações na edição portátil.</p></div>
+          <div class="card"><h3>Lab 440</h3><p>Teste os filtros de dois polos. Toque fraco e depois forte para ouvir a nova resposta à intensidade.</p></div>
+          <div class="card"><h3>Partitura</h3><p>Agrupe as notas de um acorde tocado ao vivo em uma pauta e mantenha o tempo original de cada nota MIDI.</p></div>
+          <div class="card"><h3>Áudio</h3><p>Confira o tamanho real do buffer em silêncio e abra as configurações de áudio do sistema.</p></div>
         </div>
       </div>
     </div>
@@ -687,11 +684,10 @@ flatpak run dev.sevenpitch.jap</code></pre>
       <div class="install-box">
         <h3>Windows x64 · Portátil (.zip)</h3>
         <p>Descompacte <code>JapStudio-Windows-x64.zip</code> e abra <code>jap-studio.exe</code>. Inclui áudio <b>WASAPI</b>, exportação WAV nativa, P2P e MCP via TCP local.</p>
-        <pre><code># Build Windows package from Linux (optional)
-bash scripts/build-windows.sh</code></pre>
+        <p>Usa a versão 0.15 ou anterior? Extraia o ZIP inteiro em uma pasta nova com permissão de escrita. Abra a nova cópia e fixe-a novamente na barra de tarefas.</p>
         <div class="install-actions">
           <a class="btn btn-accent cta-link" href="https://dl.sevenpitch.dev/latest/JapStudio-Windows-x64.zip" download>↓ Baixar Windows x64 (.zip)</a>
-          <button type="button" class="btn copy-btn" data-copy="bash scripts/build-windows.sh">Copiar build</button>
+          <a class="btn" href="/pt/docs/#updates">Como atualizar o Jap</a>
         </div>
       </div>
       <div class="install-box">
@@ -709,7 +705,7 @@ open /Applications/JapStudio.app</code></pre>
 </main>
 
 <footer>
-  <span>Jap Studio v0.15.0 (Hay / Elevate) — DAW open source em Rust + GPUI. Feito com grafite, DSP sem bloqueios e cenouras. ✎</span>
+  <span>Jap Studio v0.16.0 (Hay / Elevate) — DAW open source em Rust + GPUI. Feito com grafite, DSP sem bloqueios e cenouras. ✎</span>
   <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
     <a href="https://github.com/burdier/jap-studio" target="_blank" rel="noopener noreferrer">Código-fonte (GPL-3.0)</a>
     <a class="btn btn-coffee cta-link" href="https://paypal.me/burhub" target="_blank" rel="noopener noreferrer">☕ Pagar um café</a>
@@ -1180,7 +1176,7 @@ function scribble(x, y, s, rot = 0) { const t = text(doodles, x, y, s, "scribble
 scribble(790, 112, "← aqui mora sua música", -3);
 scribble(60, -22, "↓ clique em qualquer módulo!", -2);
 scribble(640, 372, "teclado ou mouse: tanto faz", 1);
-scribble(400, 678, "↓ v0.15.0 · Lab 440", -1);
+scribble(400, 678, "↓ v0.16.0 · Lab 440", -1);
 el("path", { d: "M1120 360 l6 -14 l6 14 l14 6 l-14 6 l-6 14 l-6 -14 l-14 -6 Z", fill: "none", stroke: "var(--red)", "stroke-width": 2, "stroke-linejoin": "round", class: "pulse" }, doodles);
 
 /* ---------- guide carrot ---------- */

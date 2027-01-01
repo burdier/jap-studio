@@ -56,7 +56,7 @@
   "about": {
     "@type": "SoftwareApplication",
     "name": "Jap Studio",
-    "softwareVersion": "0.15.0"
+    "softwareVersion": "0.16.0"
   },
   "image": "https://jap.sevenpitch.dev/screenshots/score-editor.png",
   "author": {
@@ -327,7 +327,7 @@
         <path d="M14 5c.55 0 1 .45 1 1m-4-4c0-.55-.45-1-1-1m3 2 2-2M1 15l9.45-5.31A3.99 3.99 0 0 0 11.98 7.44c.12-.95-.19-1.9-.87-2.57A3.99 3.99 0 0 0 6.31 5.55L1 15Z" fill="var(--carrot-fill)" stroke="var(--carrot)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
       </svg>
       <strong>Jap Studio</strong>
-      <span class="ver-badge">v0.15.0</span>
+      <span class="ver-badge">v0.16.0</span>
     </a>
     <button type="button" id="openNav" aria-controls="mainNav" aria-expanded="false" aria-label="メインナビゲーション"><span></span><span></span></button>
     <div class="topbar-nav" id="mainNav">
@@ -366,7 +366,7 @@
   <span class="kicker">Jap Studio · ドキュメント · GPL-3.0</span>
   <h1>Jap Studio ユーザーガイド</h1>
   <p class="lede">
-    <b>Jap Studio v0.15.0</b> の楽器、オーディオ編集、エフェクト、モジュレーション、共同作業を紹介します。<b>Linux</b>、<b>Windows x64</b>、<b>macOS Apple Silicon</b> に対応。
+    <b>Jap Studio v0.16.0</b> の楽器、オーディオ編集、エフェクト、モジュレーション、共同作業を紹介します。<b>Linux</b>、<b>Windows x64</b>、<b>macOS Apple Silicon</b> に対応。
   </p>
   <div class="header-actions">
     <a class="btn btn-accent" href="/es/docs/tutoriales/">ステップ別チュートリアル（スペイン語）</a>
@@ -417,6 +417,9 @@
       <h3 id="tuner">Tuner · トラックのチューニング</h3>
       <p>トラックを選び、Tuner をクリックして単音を鳴らします。外部入力には MON を有効にします。上部にエフェクト後の音名、周波数、セント単位のずれが表示されます。もう一度クリックすると閉じます。</p>
       <h3 id="updates">設定 → アップデート</h3>
+      <p>0.15 以前からの更新では、書き込み可能な新しいフォルダーに ZIP 全体を展開します。新しいアプリを起動し、タスクバーにピン留めし直してください。</p>
+      <p>Windows x64 と Linux x86_64 のポータブル版では「今すぐ確認」→「アップデートをダウンロード」を選択します。プロジェクトを保存して再生と録音を停止し、「インストールして再起動」を選択します。</p>
+      <p>「ダウンロードを表示」が出たら、お使いのシステム用のパッケージを選んでください。プロジェクトはインストールフォルダーの外に保存します。</p>
       <p>お使いのシステムに対応した安定版を確認します。「後で」を選ぶと次回起動時に再度通知します。更新前にプロジェクトを保存してください。</p>
       <p>「起動時に更新を確認」をオフにすると、自動確認と通知が停止します。接続が回復したら「今すぐ確認」で手動確認できます。</p>
       <p>
@@ -818,7 +821,7 @@ open /Applications/JapStudio.app</code></pre>
     <section class="doc-section" id="score-editor">
       <div class="sec-head">
         <div><span class="sec-num">11 · 楽譜記譜</span><h2>楽譜エディターとLilyPondのインポート</h2></div>
-        <span class="sec-tag">v0.15.0</span>
+        <span class="sec-tag">v0.16.0</span>
       </div>
       <p>MIDIクリップを開き、<b>Score</b>、<b>Both</b>、または<b>Print preview</b>を選択します。楽譜の組版にはLilyPond 2.26をインストールしてください。実行ファイルが見つからない場合は、<code>JAP_LILYPOND</code>に完全なパスを設定します。Linux FlatpakにはLilyPondが含まれていません。サンドボックス内で組版できない場合は、ホストにLilyPondをインストールし、<a href="https://dl.sevenpitch.dev/latest/JapStudio-Linux-x86_64.tar.xz">Linuxポータブル版</a>を利用してください。インポートにはコンパイラーは不要です。</p>
       <div class="grid-2">
@@ -855,7 +858,7 @@ open /Applications/JapStudio.app</code></pre>
     </section>
 
 <section class="doc-section" id="score-controls"><div class="sec-head"><div><span class="sec-num">12 · Reference</span><h2>Score controls and musical symbols</h2>
-</div><span class="sec-tag">v0.15.0</span></div><p>Open a MIDI clip and choose Score or Both. The two toolbar rows contain notation controls and three palettes: Expression, Ornaments &amp; piano, and Playback. This reference follows their actual order. Select a note before applying a mark; click a written mark again to remove it.</p>
+</div><span class="sec-tag">v0.16.0</span></div><p>Open a MIDI clip and choose Score or Both. The two toolbar rows contain notation controls and three palettes: Expression, Ornaments &amp; piano, and Playback. This reference follows their actual order. Select a note before applying a mark; click a written mark again to remove it.</p>
 <div class="callout">Score only preserves MIDI performance. Playback changes sounding velocity or gate. Written marks and manual readings are stored per clip in the .loro project. Note insertion, moving and deleting modify MIDI.</div><nav class="score-jump" aria-label="Score controls"><a href="#score-navigation">View and reading</a>
 <a href="#score-figures">Note figures</a>
 <a href="#score-links">Note editing and links</a>
@@ -1195,7 +1198,7 @@ open /Applications/JapStudio.app</code></pre>
 
 
     <section class="doc-section" id="velocity-workshop">
-      <div class="sec-head"><div><span class="sec-num">13</span><h2>ベロシティの実習</h2></div><span class="sec-tag">v0.15.0</span></div>
+      <div class="sec-head"><div><span class="sec-num">13</span><h2>ベロシティの実習</h2></div><span class="sec-tag">v0.16.0</span></div>
       <h3>まずは4小節</h3>
       <p>この練習では Flujo 14 を開き、「従来」を選びます。</p>
       <p>ロックを解除したピアノクリップに旋律と伴奏を入れてループします。すべてのフェーダーをゼロにし、楽器、プリセット、音量を固定します。調整は次の打鍵から有効です。すでに鳴っている音のアタックは変わりません。</p>
@@ -1216,7 +1219,7 @@ open /Applications/JapStudio.app</code></pre>
     </section>
 
     <section class="doc-section" id="timing-workshop">
-      <div class="sec-head"><div><span class="sec-num">14</span><h2>テンポ、拍子とスウィング</h2></div><span class="sec-tag">v0.15.0</span></div>
+      <div class="sec-head"><div><span class="sec-num">14</span><h2>テンポ、拍子とスウィング</h2></div><span class="sec-tag">v0.16.0</span></div>
       <h3>テンポの基準</h3>
       <p>106 BPM、4/4 のファイルを空のアレンジに読み込み、トランスポートを確認します。オーディオクリップのある120 BPMの曲に読み込むと曲の設定が維持されます。Score でファイルの値を示す矢印を押すとプロジェクト全体に適用されるため、先に保存してください。</p>
       <h3>調と弱起</h3>
@@ -1228,7 +1231,7 @@ open /Applications/JapStudio.app</code></pre>
     </section>
 
     <section class="doc-section" id="fidelity-workshop">
-      <div class="sec-head"><div><span class="sec-num">15</span><h2>楽譜の検証</h2></div><span class="sec-tag">v0.15.0</span></div>
+      <div class="sec-head"><div><span class="sec-num">15</span><h2>楽譜の検証</h2></div><span class="sec-tag">v0.16.0</span></div>
       <h3>現在のクリップ</h3>
       <p>Score → Fidelity · ? → Check render を開きます。生成した楽譜を LilyPond でコンパイルし、画面外の小節も含むクリップ全体と MIDI を比較します。結果を押して詳細を確認し、音符や譜面の読み取りを変えたら再検証します。</p>
       <h3>読み込み時の検証</h3>
@@ -1244,7 +1247,7 @@ open /Applications/JapStudio.app</code></pre>
     </section>
 
     <section class="doc-section" id="delivery-workshop">
-      <div class="sec-head"><div><span class="sec-num">16</span><h2>保存と受け渡し</h2></div><span class="sec-tag">v0.15.0</span></div>
+      <div class="sec-head"><div><span class="sec-num">16</span><h2>保存と受け渡し</h2></div><span class="sec-tag">v0.16.0</span></div>
       <h3>再編集用の保存</h3>
       <p>.loro に保存すると、クリップごとの4つの値、バイパス状態、記譜を保持できます。外部サンプルを保管し、相手の環境でプラグインを確認します。参考用のステレオ音源も添えます。</p>
       <h3>2種類の MIDI を渡す</h3>
@@ -1259,7 +1262,7 @@ open /Applications/JapStudio.app</code></pre>
 
     <div class="empty-state" id="emptyState">No documentation sections match your filter. Clear the search box to see everything.</div>
     <section class="doc-section" id="studio-workshop">
-      <div class="sec-head"><div><span class="sec-num">17</span><h2>制作ワークショップ</h2></div><span class="sec-tag">v0.15.0</span></div>
+      <div class="sec-head"><div><span class="sec-num">17</span><h2>制作ワークショップ</h2></div><span class="sec-tag">v0.16.0</span></div>
       <h3>:add</h3>
       <p>:add と入力して楽器やエフェクトを検索します。下部で対象トラックを確認し、Enter で読み込みます。</p>
       <p>Insert でランチャーを開き、矢印で選択、Tab でカテゴリ変更、Ctrl+I で詳細表示、Ctrl+U で検索をクリアします。Esc は開いているパネルから閉じます。</p>
@@ -1297,7 +1300,7 @@ open /Applications/JapStudio.app</code></pre>
 </div>
 
 <footer>
-  <span>Jap Studio v0.15.0（Hay / Elevate）— Rust + GPUI 製のオープンソース DAW。✎</span>
+  <span>Jap Studio v0.16.0（Hay / Elevate）— Rust + GPUI 製のオープンソース DAW。✎</span>
   <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
     <a href="/ja/">Landing notebook</a>
     <a href="/manual-jap-studio.pdf" target="_blank" rel="noopener noreferrer">PDF Manual</a>
