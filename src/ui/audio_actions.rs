@@ -317,6 +317,7 @@ impl DawApp {
             .get(self.cursor_row)
             .and_then(|track| track.instrument);
         if selected != Some(self.active_synth_id) {
+            self.stop_guitar_preview();
             self.cancel_lab_preview();
         }
         if let Some(id) = selected {
@@ -1318,6 +1319,7 @@ impl DawApp {
         }
     }
     pub(super) fn all_notes_off(&mut self) {
+        self.synth_ui.guitar.playing = false;
         let _ = self.piano_roll.chord_sequence.audition.release();
         let _ = self.piano_roll.chord_sequence.midi_expander.release_all();
         if let Some(player) = &self.player {
@@ -2030,6 +2032,7 @@ impl DawApp {
     }
 
     pub(super) fn stop_transport(&mut self) {
+        self.stop_guitar_preview();
         let player = self.player.take();
         if self.pattern_loop_beats.is_none()
             && let Some(player) = &player

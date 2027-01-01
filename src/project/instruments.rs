@@ -425,7 +425,8 @@ impl ProjectDoc {
                     _ => Err(format!("Invalid Hay Synth parameter: {key}")),
                 }
             };
-            let engine = SynthEngineKind::from_u8(read_i64(&map, "engine")?.clamp(0, 8) as u8);
+            let engine =
+                SynthEngineKind::from_u8(u8::try_from(read_i64(&map, "engine")?).unwrap_or(1));
             let room = RoomKind::from_u8(read_i64(&map, "room")?.clamp(0, 3) as u8);
             let mode = EnvelopeMode::from_u8(read_i64(&map, "mode")?.clamp(0, 2) as u8);
             let preset_name = match map.get("preset_name") {
@@ -690,4 +691,56 @@ mod chop_compatibility {
             assert_eq!(reopen(&saved(params.clone())), params);
         }
     }
+}
+
+#[cfg(test)]
+#[test]
+fn choir_project_restores_vowel_ensemble_and_room() {
+    use crate::{
+        devices::synth::{choir, param},
+        musical::track::{Track, TrackKind},
+    };
+    let doc = ProjectDoc::new("Choir").unwrap();
+    let mut params = choir::preset(2);
+    params.set_param(param::SHAPE, 0.13);
+    params.set_param(param::TONE, 0.74);
+    params.set_param(param::OSC_A_LEVEL, 1.);
+    params.set_param(choir::PROPAGATION, 0.35);
+    params.set_param(choir::NASAL, 0.27);
+    params.set_param(choir::FIRST_VOICE, 3. / 13.);
+    params.set_param(choir::CHARACTER, 0.92);
+    params.set_param(choir::LINK, 0.61);
+    let state = ProjectSynth {
+        id: InstrumentId(4),
+        params,
+    };
+    let mut track = Track::new("Hay Choir", TrackKind::Synth);
+    track.instrument = Some(state.id);
+    doc.reconcile_tracks(&[track]).unwrap();
+    doc.set_synths(std::slice::from_ref(&state)).unwrap();
+    let reopened = ProjectDoc::import(&doc.snapshot().unwrap()).unwrap();
+    assert_eq!(reopened.synths().unwrap(), vec![state]);
+}
+
+#[test]
+fn guitar_project_restores_model_capo_and_style() {
+    use crate::{
+        devices::synth::guitar,
+        musical::track::{Track, TrackKind},
+    };
+    let doc = ProjectDoc::new("Guitar").unwrap();
+    let mut params = guitar::preset();
+    params.set_param(guitar::CAPO, 7. / 12.);
+    params.set_param(guitar::NYLON, 1.);
+    params.set_param(guitar::FUNK, 1.);
+    let state = ProjectSynth {
+        id: InstrumentId(4),
+        params,
+    };
+    let mut track = Track::new("Hay Guitar", TrackKind::Synth);
+    track.instrument = Some(state.id);
+    doc.reconcile_tracks(&[track]).unwrap();
+    doc.set_synths(std::slice::from_ref(&state)).unwrap();
+    let reopened = ProjectDoc::import(&doc.snapshot().unwrap()).unwrap();
+    assert_eq!(reopened.synths().unwrap(), vec![state]);
 }

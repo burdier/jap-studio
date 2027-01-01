@@ -25,6 +25,7 @@ mod file_import;
 mod file_playback;
 mod fx;
 mod general_note;
+mod guitar;
 mod history;
 mod i18n;
 mod icons;

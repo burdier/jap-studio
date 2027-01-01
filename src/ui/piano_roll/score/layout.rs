@@ -1,5 +1,6 @@
 //! Manual per-clip reading settings.
 use super::{Action, DawApp, Piano, Reading};
+use elevate::musical::{notation::Performance, time::PPQ};
 impl DawApp {
     pub(super) fn change_score_layout(&mut self, action: Action) {
         let Some(clip) = self.timeline.midi_clip.as_mut() else {
@@ -25,6 +26,19 @@ impl DawApp {
                         reading
                             .piano
                             .get_or_insert_with(|| Piano::analyze(&clip.pattern));
+                    }
+                    Action::PartGrid(0) => reading.performance = None,
+                    Action::PartGrid(division)
+                        if reading.piano.is_none() && Performance::eligible(&clip.pattern) =>
+                    {
+                        let current = reading
+                            .performance
+                            .unwrap_or_else(|| Performance::analyze(&clip.pattern));
+                        reading.performance = Performance::new(current.pulse(), division);
+                    }
+                    Action::ProjectPulse => {
+                        let Some(p) = reading.performance else { return };
+                        reading.performance = Performance::new(PPQ, p.division());
                     }
                     Action::Clef => reading.bass = !reading.bass,
                     Action::Triple => reading.triple = !reading.triple,

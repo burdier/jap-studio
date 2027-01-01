@@ -157,6 +157,7 @@ jobs:
           mkdir -p "$STAGE/assets/soundfonts"
           cp -a assets/soundfonts/UprightPianoKW-20220221.sf2 assets/soundfonts/cc0.txt assets/soundfonts/readme.txt "$STAGE/assets/soundfonts/"
           cp README.md LICENSE "$STAGE/"
+          cp vendor/guitar-phys-core/LICENSE "$STAGE/assets/GuitarPhys-LICENSE.txt"
           tar -C dist -cJf JapStudio-Linux-x86_64.tar.xz JapStudio-Linux-x86_64
           ls -lh JapStudio-Linux-x86_64.tar.xz
 
@@ -209,6 +210,14 @@ jobs:
       - name: Package portable Windows bundle
         shell: pwsh
         run: ./scripts/package-windows.ps1
+
+      - name: Rehearse Windows replacement, restart and rollback and verify the release ZIP
+        timeout-minutes: 8
+        shell: pwsh
+        run: |
+          python scripts/test-windows-update.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/test-windows-update.py JapStudio-Windows-x64.zip
 
       - name: Stage Windows packages in the run's draft
         shell: bash
@@ -315,6 +324,7 @@ jobs:
           cp -a assets/icons assets/scripts assets/textures assets/themes assets/fonts "$APP/Contents/Resources/assets/"
           cp -a assets/soundfonts/UprightPianoKW-20220221.sf2 assets/soundfonts/cc0.txt assets/soundfonts/readme.txt "$APP/Contents/Resources/assets/soundfonts/"
           cp README.md LICENSE "$APP/Contents/Resources/"
+          cp vendor/guitar-phys-core/LICENSE "$APP/Contents/Resources/assets/GuitarPhys-LICENSE.txt"
 
           cp -a .local/sfizz/lib/libsfizz*.dylib "$APP/Contents/Frameworks/"
           BREW_PREFIX="$(brew --prefix)"

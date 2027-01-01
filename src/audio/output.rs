@@ -8,10 +8,40 @@ pub(super) fn supported_format(format: SampleFormat) -> bool {
         SampleFormat::F32 | SampleFormat::I16 | SampleFormat::I32 | SampleFormat::U16
     )
 }
+// PipeWire can expose max=0 before its clock metadata arrives.
+fn unknown_size(size: &SupportedBufferSize) -> bool {
+    matches!(
+        size,
+        SupportedBufferSize::Unknown | SupportedBufferSize::Range { max: 0, .. }
+    )
+}
+
+/// The picker and the actual stream must agree, including drivers that
+/// accept a request but don't advertise a range (e.g. some shared devices).
+pub(super) fn supports_stream(
+    range: &cpal::SupportedStreamConfigRange,
+    needed: u16,
+    rate: Option<u32>,
+    frames: Option<u32>,
+) -> bool {
+    (needed..=256).contains(&range.channels())
+        && supported_format(range.sample_format())
+        && rate.is_none_or(|hz| (range.min_sample_rate()..=range.max_sample_rate()).contains(&hz))
+        && frames.is_none_or(|size| {
+            (1..=8192).contains(&size)
+                && if unknown_size(range.buffer_size()) {
+                    size >= 32
+                } else {
+                    matches!(range.buffer_size(), SupportedBufferSize::Range { min, max } if (*min..=*max).contains(&size))
+                }
+        })
+}
+
 pub(crate) struct StreamSetup {
     pub config: cpal::StreamConfig,
     pub format: SampleFormat,
     pub first_channel: u16,
+    pub unverified_size: bool,
 }
 
 pub(super) fn choose_output_config(
@@ -80,20 +110,7 @@ fn choose_config(
     };
     let mut choices: Vec<_> = ranges
         .into_iter()
-        .filter(|r| {
-            r.channels() >= needed
-                && r.channels() <= 256
-                && supported_format(r.sample_format())
-                && rate >= r.min_sample_rate()
-                && rate <= r.max_sample_rate()
-                && options.buffer_frames.is_none_or(|size| {
-                    size > 0
-                        && match r.buffer_size() {
-                            SupportedBufferSize::Range { min, max } => size >= *min && size <= *max,
-                            SupportedBufferSize::Unknown => false,
-                        }
-                })
-        })
+        .filter(|range| supports_stream(range, needed, Some(rate), options.buffer_frames))
         .collect();
     choices.sort_by_key(|r| (r.channels(), r.sample_format() != SampleFormat::F32));
     let range = choices.first().ok_or_else(|| format!("The {} does not support {} Hz, channel {}, and the chosen buffer size. Try Auto or check its capabilities.", if input { "input" } else { "output" }, rate, needed))?;
@@ -107,6 +124,7 @@ fn choose_config(
         config,
         format,
         first_channel: first,
+        unverified_size: options.buffer_frames.is_some() && unknown_size(range.buffer_size()),
     })
 }
 

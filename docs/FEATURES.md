@@ -19,6 +19,15 @@ visit [jap.sevenpitch.dev](https://jap.sevenpitch.dev).
 - **Release video:** [`landing/video.html`](../landing/video.html) (animated scenes using the landing artwork);
   `python3 scripts/render_video.py` exports it to `dist/video/jap-studio-release.mp4` (headless Chrome + `ffmpeg`).
 
+## What's new in 0.16
+
+- **Windows portable updates.** Upgrade from 0.15 or earlier by extracting the Windows x64 ZIP into a new folder. Launch that copy and repin the shortcut. From 0.16 onward, use **Settings → Updates → Check now**. Save your session before restarting. If the folder contains extra files or cannot be replaced safely, use the download link.
+- **[Hay Choir](HAY_CHOIR.md).** Type `:choir` and hold a chord. Move between vowels, adjust vocal tract propagation and change the cast to hear individual singers.
+- **Hay Guitar.** Type `:guitar` and choose steel or nylon. Drag across the strings to strum, move the capo or play a MIDI clip. The model includes pick contact and body resonance.
+- **Lab 440.** Two-pole filters, revised factory sounds and velocity response, plus changes to oscillator aliasing, unison and effects sends.
+- **[Audio settings](#audio-settings-under-load).** Check the actual output block size silently and open the hardware or system sound panel.
+- **[Score](SCORE_EDITOR.md#read-a-live-take).** Detect a written pulse and group performed chords on one staff while keeping the original MIDI timing.
+
 ## What's new in 0.15
 
 - **Choppin.** Start with **Piano air** in an empty arrangement. Wait for **Choppin · ready**, then play from your controller or a MIDI clip through Hay Filter and Hay Reverb. Grand has a new response across the keyboard. The Original preset remains available. Try sustain (CC64), sostenuto (CC66) and una corda (CC67).
@@ -40,6 +49,10 @@ visit [jap.sevenpitch.dev](https://jap.sevenpitch.dev).
 
 ### Audio settings under load
 
+Open **Settings → Audio → Sample rate & latency**. Select **Buffer size** or **Auto**. Try 128 samples for playing or 512 for mixing. At 48 kHz those are 2.67 ms and 10.67 ms per output block. Input, converters, effects and Bluetooth can add delay. Use **Check buffer** while stopped to send silence and read the output block without saving. Choose **Apply & save** to keep the setting. During playback, the title bar on wide windows and the Audio panel show the latest block delivered to Jap. A shared driver can choose a different size.
+
+**Hardware Setup** opens the system sound panel on Linux or Audio MIDI Setup on macOS. On Windows, Jap looks for known SSL, Focusrite and RME control panel shortcuts in the shared Start menu, then falls back to Windows Sound. Jap uses WASAPI on Windows. ASIO settings in a vendor panel may have no effect on WASAPI. Refresh devices and check the buffer again after changes.
+
 In **Settings → Audio**, refresh devices and use **Switch available** to choose another output. Stop playback and recording before applying the change. On PipeWire, the Loopback input captures the system default output. Keep other applications quiet during capture.
 
 On Linux, Jap asks RealtimeKit to prioritize the live audio thread and mix workers. A denial leaves ordinary scheduling in place. The mix can finish unclaimed work without waiting for a sleeping worker. Offline rendering keeps its normal priority.
@@ -50,6 +63,7 @@ Hover over **CPU**. **XR** counts callbacks whose own work exceeded one buffer p
 
 ### Native Instruments and VST3 Host
 
+- **[Hay Choir](HAY_CHOIR.md)** (`:choir` or `:coro`) turns MIDI into singing vowels. Play chords in Poly or connect a melody in Solo. Drag between seven vowels and blend in mouth and nose propagation with **Vocal tract**.
 - **Hay Synth (Voice Lab):** native Hi-Fi *band-limited* synthesizer with
   **Space, Body, and Intention** controls, a **12-slot Mod Matrix**, true legato, anti-click micro-fades,
   a live oscilloscope/transient/ADSR viewer, and a clear signal-flow bar.

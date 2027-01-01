@@ -26,13 +26,14 @@ pub enum Node {
     Out,
     FilterEnv,
     FilterB,
+    Pulse,
 }
 impl Node {
-    pub const ALL: [Self; 20] = {
+    pub const ALL: [Self; 21] = {
         use Node::*;
         [
             Vco1, Vco2, Vco3, Vco4, Noise, Lfo, Env, ModEnv, Pressure, Slide, Velocity, Wheel, Mix,
-            Filter, Drive, Ring, Vca, Out, FilterEnv, FilterB,
+            Filter, Drive, Ring, Vca, Out, FilterEnv, FilterB, Pulse,
         ]
     };
     pub fn label(self) -> &'static str {
@@ -57,6 +58,7 @@ impl Node {
             "OUT",
             "Filter ENV",
             "VCF B",
+            "Pulse",
         ][self as usize]
     }
     pub fn is_cv(self) -> bool {
@@ -70,6 +72,7 @@ impl Node {
                 | Self::Velocity
                 | Self::Wheel
                 | Self::FilterEnv
+                | Self::Pulse
         )
     }
 }
@@ -95,26 +98,85 @@ pub enum Input {
     FilterB,
     CutoffB,
     ResonanceB,
+    FilterLP12,
+    FilterBLP12,
+    FilterHP12,
+    FilterBHP12,
+    Body,
+    Presence,
+    BodyLow,
+    PresenceLow,
 }
 impl Input {
-    pub const ALL: [Self; 19] = {
+    pub const ALL: [Self; 27] = {
         use Input::*;
         [
-            Pitch1, Pitch2, Pitch3, Pitch4, Mix, Filter, Cutoff, Resonance, Drive, DriveCv, RingA,
-            RingB, Vca, Gain, Out, Rate, FilterB, CutoffB, ResonanceB,
+            Pitch1,
+            Pitch2,
+            Pitch3,
+            Pitch4,
+            Mix,
+            Filter,
+            Cutoff,
+            Resonance,
+            Drive,
+            DriveCv,
+            RingA,
+            RingB,
+            Vca,
+            Gain,
+            Out,
+            Rate,
+            FilterB,
+            CutoffB,
+            ResonanceB,
+            FilterLP12,
+            FilterBLP12,
+            FilterHP12,
+            FilterBHP12,
+            Body,
+            Presence,
+            BodyLow,
+            PresenceLow,
         ]
     };
     pub fn node(self) -> Node {
         use Node::*;
         [
             Vco1, Vco2, Vco3, Vco4, Mix, Filter, Filter, Filter, Drive, Drive, Ring, Ring, Vca,
-            Vca, Out, Lfo, FilterB, FilterB, FilterB,
+            Vca, Out, Lfo, FilterB, FilterB, FilterB, Filter, FilterB, Filter, FilterB, Vca, Vca,
+            Vca, Vca,
         ][self as usize]
     }
     pub fn label(self) -> &'static str {
         [
-            "Pitch", "Pitch", "Pitch", "Pitch", "In", "In", "Cutoff", "Res", "In", "Drive", "A",
-            "B", "In", "Gain", "In", "Rate", "In", "Cutoff", "Res",
+            "Pitch",
+            "Pitch",
+            "Pitch",
+            "Pitch",
+            "In",
+            "In",
+            "Cutoff",
+            "Res",
+            "In",
+            "Drive",
+            "A",
+            "B",
+            "In",
+            "Gain",
+            "In",
+            "Rate",
+            "In",
+            "Cutoff",
+            "Res",
+            "LP12",
+            "LP12",
+            "HP12",
+            "HP12",
+            "Body",
+            "Presence",
+            "Body Low",
+            "Presence Low",
         ][self as usize]
     }
     pub fn is_cv(self) -> bool {
@@ -239,11 +301,17 @@ impl Graph {
             live[n as usize] = match n {
                 Node::Vco1 | Node::Vco2 | Node::Vco3 | Node::Vco4 | Node::Noise => true,
                 Node::Mix => has(Input::Mix),
-                Node::Filter => has(Input::Filter),
-                Node::FilterB => has(Input::FilterB),
+                Node::Filter => has(self.filter_input(false)),
+                Node::FilterB => has(self.filter_input(true)),
                 Node::Drive => has(Input::Drive),
                 Node::Ring => has(Input::RingA) && has(Input::RingB),
-                Node::Vca => has(Input::Vca),
+                Node::Vca => {
+                    has(Input::Vca)
+                        || has(Input::Body)
+                        || has(Input::Presence)
+                        || has(Input::BodyLow)
+                        || has(Input::PresenceLow)
+                }
                 Node::Out => has(Input::Out),
                 _ => false,
             };
@@ -268,6 +336,12 @@ impl Graph {
         if amount == 0. {
             self.disconnect(from, to);
             return Ok(());
+        }
+        if !to.is_cv() && matches!(to.node(), Node::Filter | Node::FilterB) {
+            let second = to.node() == Node::FilterB;
+            if self.filter_connected(second) && self.filter_input(second) != to {
+                return Err("Use one audio input type per filter");
+            }
         }
         let mut next = *self;
         let len = self.starts[Input::ALL.len()] as usize;
@@ -314,6 +388,17 @@ impl Graph {
         }
         for i in 1..=Input::ALL.len() {
             self.starts[i] += self.starts[i - 1];
+        }
+        // Reject conflicting modes in decoded patches as well as manual edits.
+        for second in [false, true] {
+            if Self::filter_jacks(second)
+                .into_iter()
+                .filter(|&j| self.connected(j))
+                .count()
+                > 1
+            {
+                return false;
+            }
         }
         let mut done = 0u32;
         for dst in &mut self.order {
@@ -385,6 +470,22 @@ impl Graph {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn pulse_appends_a_cv_source_without_renumbering_existing_cables() {
+        assert_eq!(Node::FilterB as u8, 19);
+        let mut graph = Graph::empty();
+        graph.connect(Node::Pulse, Input::Pitch1, -0.25).unwrap();
+        graph.connect(Node::Pulse, Input::CutoffB, 0.5).unwrap();
+        assert!(graph.connect(Node::Pulse, Input::Vca, 1.).is_err());
+        let slots = graph.encoded();
+        assert_eq!((slots[0] * SCALE) as u32, (751 << 9) | 20);
+        assert_eq!(
+            (slots[1] * SCALE) as u32,
+            (1 << 20) | (1501 << 9) | (1 << 5) | 20
+        );
+        assert_eq!(Graph::decode(&slots), graph);
+    }
+
     #[test]
     fn lab440_rejects_cycles_bad_slots_and_invalid_cv_without_changing_live_patch() {
         let mut g = Graph::default();

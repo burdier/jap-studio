@@ -12,6 +12,7 @@ mod modules;
 
 mod poly;
 mod routing;
+mod sends;
 use modules::Modules;
 use oscillator::Oscillator;
 pub(super) use poly::QuadPlan;
@@ -31,12 +32,12 @@ struct Filter {
     v: f64,
 }
 impl Filter {
-    fn lowpass(&mut self, x: f64, g: f64, denominator: f64) -> f64 {
+    fn step(&mut self, x: f64, g: f64, denominator: f64) -> (f64, f64) {
         let band = (self.u + g * (x - self.v)) / denominator;
         let low = self.v + g * band;
         self.u = 2. * band - self.u;
         self.v = 2. * low - self.v;
-        low
+        (low, band)
     }
 }
 
@@ -83,6 +84,7 @@ pub(super) struct LabVoice {
     env_time: f64,
     env: f64,
     level: f64,
+    pulse_duration: f32,
     released: bool,
     done: bool,
     primary: Oscillator,
@@ -99,6 +101,7 @@ pub(super) struct LabVoice {
     vcf_a: filter::Vcf,
     vcf_b: filter::Vcf,
     align: routing::Alignment,
+    sends: sends::Sends,
 }
 
 impl LabVoice {
@@ -114,6 +117,8 @@ impl LabVoice {
         *self = Self {
             rate,
             note: note as f64,
+            // Changing Mod ENV attack cannot retrigger a held one-shot.
+            pulse_duration: patch.mod_attack,
             color: character::Character::new(rate, id, patch),
             vcf_a: filter::Vcf::new(note as f64, rate, patch, false),
             vcf_b: filter::Vcf::new(note as f64, rate, patch, true),
@@ -121,6 +126,7 @@ impl LabVoice {
             first_level: patch.first_level as f64,
             modules: Modules::with_card(note, rate, id),
             routing: routing::Plan::new(&patch.graph),
+            sends: sends::Sends::new(rate, &patch.graph, note as f64),
             levels: patch.layers().map(|v| f64::from(v.level)),
             ..Self::default()
         };
@@ -286,6 +292,7 @@ impl LabVoice {
             if self.routing.parallel != next.parallel {
                 self.align = routing::Alignment::default();
             }
+            self.sends.configure(self.rate, graph, self.note);
             self.routing = next;
         }
         let t = self.time;

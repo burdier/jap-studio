@@ -103,6 +103,8 @@ const KNOWN: &[(&str, &str)] = &[
     ("kit.load", "Load a saved drum kit (.haykit)"),
     ("kit.save", "Save the current drum kit (.haykit)"),
     ("icons", "Toolbar icon picker"),
+    ("guitar", "Play Hay Guitar · physical acoustic guitar"),
+    ("choir", "Play Hay Choir · vocal ensemble"),
     ("inst", "Open instrument editor"),
     ("instrument", "Open instrument editor"),
     ("kbd", "Toggle MIDI keyboard"),

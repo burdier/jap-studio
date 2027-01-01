@@ -106,6 +106,18 @@ fn position(i: usize, n: usize) -> f32 {
         2. * i as f32 / (n - 1) as f32 - 1.
     }
 }
+// With equal-power panning, channel power is proportional to 1 ± pan.
+// Separate pitch order from spatial order so both channels have the same
+// pitch centroid. Keep the existing detunes and set of stereo positions.
+#[inline]
+fn stereo_position(i: usize, n: usize) -> f32 {
+    if n == COPIES {
+        [-1. / 3., 1., -1., 1. / 3.][i]
+    } else {
+        position(i, n)
+    }
+}
+
 impl Stack {
     pub(super) fn new() -> Self {
         Self {
@@ -125,7 +137,7 @@ impl Stack {
                 (age as u32).wrapping_mul(4).wrapping_add(i as u32),
             );
             self.levels[i] = 1.;
-            self.pan[i] = position(i, n) * p.spread;
+            self.pan[i] = stereo_position(i, n) * p.spread;
         }
     }
     fn tick(
@@ -162,13 +174,13 @@ impl Stack {
             } else if *gain == 0. {
                 // Join a held note at its current capacitor voltages and envelope.
                 self.units.copy_within(0..1, i);
-                self.pan[i] = position(i, n) * p.spread;
+                self.pan[i] = stereo_position(i, n) * p.spread;
             }
             if i < n {
                 *gain = (*gain + slew).min(1.);
             }
             let pos = position(i.min(n - 1), n);
-            self.pan[i] += (pos * p.spread - self.pan[i]) * slew;
+            self.pan[i] += (stereo_position(i.min(n - 1), n) * p.spread - self.pan[i]) * slew;
             let balance = pan + self.pan[i] * (1. - pan.abs());
             let sample = tick(&mut self.units[i], bend + pos * p.detune * 0.01) * *gain;
             l += sample * (1. - balance).max(0.).sqrt();
@@ -367,8 +379,7 @@ impl NativeSynthEngine {
             } else {
                 dry
             };
-            *l = soft_limit(a);
-            *r = soft_limit(b);
+            [*l, *r] = output_pair(a, b);
         }
         if let Some((i, _)) = probe {
             let v = &self.voices[i];
@@ -380,6 +391,22 @@ impl NativeSynthEngine {
         }
     }
 }
+
+// Calibrate after the returns so saved patches keep their gain automation,
+// FX drive and feedback. Link the channels to keep the stereo image stable
+// when a loud chord reaches the soft knee.
+#[inline]
+fn output_pair(left: f32, right: f32) -> [f32; 2] {
+    const OUTPUT_GAIN: f32 = 1.584_893_2; // +4 dB
+    let peak = left.abs().max(right.abs()) * OUTPUT_GAIN;
+    let trim = if peak > 0.80 {
+        OUTPUT_GAIN * (soft_limit(peak) / peak)
+    } else {
+        OUTPUT_GAIN
+    };
+    [left * trim, right * trim]
+}
+
 impl Voice {
     // A recycled member channel must not retune the previous release tail.
     fn is_member(&self, channel: u8) -> bool {
@@ -407,6 +434,46 @@ mod tests {
             .find(|v| v.active && v.channel == ch)
             .unwrap()
     }
+    #[test]
+    fn lab440_output_keeps_stereo_balance_through_overloads() {
+        assert_eq!(output_pair(0., 0.), [0., 0.]);
+        let mut last = 0.;
+        for i in 1..=400 {
+            let x = i as f32 * 0.01;
+            let [l, r] = output_pair(-0.25 * x, x);
+            assert_eq!(l, -0.25 * r);
+            assert!(r >= last - 1e-6 && r <= 0.960_001);
+            if x <= 0.5 {
+                assert!((20. * (r / x).log10() - 4.).abs() < 0.001);
+            }
+            last = r;
+        }
+    }
+
+    #[test]
+    fn lab440_touch_gives_medium_notes_body_and_keeps_dynamic_range() {
+        let rms = |velocity, touch| {
+            let mut patch = lab::preset(lab::MEDIANOCHE);
+            patch.gain = 0.70;
+            patch.touch = touch;
+            let mut synth = NativeSynthEngine::new(patch, 48_000);
+            synth.midi(0x90, 60, velocity);
+            let mut energy = 0.;
+            for _ in 0..50 {
+                let (mut l, mut r) = ([0.; 240], [0.; 240]);
+                synth.render(&mut l, &mut r);
+                energy += l.into_iter().chain(r).map(|x| x * x).sum::<f32>();
+            }
+            (energy / 24_000_f32).sqrt()
+        };
+        let medium = rms(64, 1.);
+        let hard = rms(127, 1.);
+        assert!(rms(24, 1.) < medium * 0.55);
+        assert!((0.56..0.66).contains(&(medium / rms(64, 0.))));
+        assert!(hard > medium * 1.4);
+        assert_eq!(hard, rms(127, 0.));
+    }
+
     #[test]
     fn lab440_members_keep_equal_notes_bend_pressure_and_pedal_independent() {
         let mut s = engine();

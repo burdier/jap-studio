@@ -407,6 +407,8 @@ impl DawApp {
             "instrument.chop" => self.add_chop(track),
             "instrument.sampler" => self.add_sampler(track),
             "instrument.synth" => self.add_synth(track),
+            "instrument.guitar" => self.add_guitar(track),
+            "instrument.choir" => self.add_choir(track),
             "instrument.lab440" => self.add_lab440(track),
             "instrument.coopiano" => self.add_coopiano(track),
             "instrument.piano" => self.add_piano(track),

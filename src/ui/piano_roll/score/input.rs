@@ -99,6 +99,9 @@ impl Staff {
 
 impl super::PianoRoll {
     fn score_step(&self) -> i64 {
+        if let Some(p) = self.score.reading.performance {
+            return p.unit();
+        }
         if self.score.reading.piano.is_some_and(|p| p.simplify) {
             return PPQ / 2;
         }
@@ -112,7 +115,10 @@ impl super::PianoRoll {
     }
 
     pub(in crate::ui::piano_roll) fn drag_step(&self) -> i64 {
-        if self.score.dragging() && self.score.reading.piano.is_some_and(|p| p.simplify) {
+        if self.score.dragging()
+            && (self.score.reading.performance.is_some()
+                || self.score.reading.piano.is_some_and(|p| p.simplify))
+        {
             // The pointer has already snapped to the written pulse.
             1
         } else if self.score.dragging() {
@@ -155,9 +161,15 @@ impl super::PianoRoll {
         let pitch = midi_pitch(step + rows, accidental);
         let grid = self.drag_grid();
         let mut delta = page.tick(x) - page.tick(start);
-        if let Some(p) = staff.reading.piano.filter(|p| p.simplify) {
+        if let Some(pulse) = staff.reading.performance.map(|p| p.pulse()).or_else(|| {
+            staff
+                .reading
+                .piano
+                .filter(|p| p.simplify)
+                .map(|p| p.pulse())
+        }) {
             let unit = self.score_step() as f32;
-            delta = (delta / unit).round() * unit * p.pulse() as f32 / PPQ as f32;
+            delta = (delta / unit).round() * unit * pulse as f32 / PPQ as f32;
         }
         point(
             px(delta / PPQ as f32 * grid.pixels_per_beat),
@@ -259,10 +271,7 @@ impl DawApp {
         roll.cursor = n.start;
         // Clicking a continuation must not send the editor back to the attack page.
         let bar = roll.score.meter(self.timeline.meter).ticks_per_bar();
-        roll.score.selection = Some((
-            n.id,
-            elevate::musical::notation::Score::attack(n.start.0, roll.score.reading.piano) / bar,
-        ));
+        roll.score.selection = Some((n.id, roll.score.reading.attack(n.start.0) / bar));
         roll.score.drag = Some(StaffDrag {
             origin: event.position,
             pitch: n.pitch,

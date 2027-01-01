@@ -69,15 +69,13 @@ fn check(input: &Input, path: Option<&Path>) -> Result<Report, String> {
     let (label, check) = if let Some(path) = path {
         ("Import · all parts vs reference MIDI", reference(path, p)?)
     } else {
-        let s = Score::project(
-            p,
-            input.meter,
-            input.reading.bass,
-            None,
-            input.reading.piano,
-        );
+        let s = Score::read(p, input.meter, None, input.reading);
         (
-            "Render · clip vs LilyPond MIDI",
+            if input.reading.performance.is_some() {
+                "Performance · original vs written timing"
+            } else {
+                "Render · clip vs LilyPond MIDI"
+            },
             fidelity::compare(&fidelity::events(p), &engrave::audit(&s)?),
         )
     };

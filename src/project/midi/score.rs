@@ -1,7 +1,7 @@
 //! Store a complete reading in one Loro register so concurrent edits cannot mix hands and meter.
 use super::{LoroMap, err, read_string};
 use crate::musical::{
-    notation::{Piano, Reading, ScoreSetup, SystemBars},
+    notation::{Performance, Piano, Reading, ScoreSetup, SystemBars},
     time::PPQ,
 };
 
@@ -24,6 +24,11 @@ pub(super) fn write(map: &LoroMap, setup: ScoreSetup) -> Result<(), String> {
                 p.split, p.fifths, p.simplify, p.legato, p.pulse, triple
             )
         }
+        Some(Reading {
+            performance: Some(p),
+            bass,
+            ..
+        }) => format!("part {} {} {}", bass, p.pulse(), p.division()),
         Some(r) => if r.bass { "bass" } else { "treble" }.to_owned(),
     };
     map.insert(KEY, format!("{} {layout}", setup.bars as u8))
@@ -49,6 +54,16 @@ pub(super) fn read(map: &LoroMap) -> Result<ScoreSetup, String> {
             bass: clef == "bass",
             ..Reading::default()
         }),
+        Some("part") => {
+            let bass = words.next().and_then(|v| v.parse().ok()).ok_or(INVALID)?;
+            let pulse = words.next().and_then(|v| v.parse().ok()).ok_or(INVALID)?;
+            let division = words.next().and_then(|v| v.parse().ok()).ok_or(INVALID)?;
+            Some(Reading {
+                bass,
+                performance: Some(Performance::new(pulse, division).ok_or(INVALID)?),
+                ..Default::default()
+            })
+        }
         Some("piano") => {
             fn field<T: std::str::FromStr>(v: Option<&str>) -> Result<T, String> {
                 v.and_then(|s| s.parse().ok())
@@ -71,6 +86,7 @@ pub(super) fn read(map: &LoroMap) -> Result<ScoreSetup, String> {
                 piano: Some(piano),
                 triple: field(words.next())?,
                 bass: false,
+                performance: None,
             })
         }
         _ => return Err(INVALID.into()),
@@ -116,9 +132,11 @@ mod tests {
                 }),
                 triple: true,
                 bass: false,
+                performance: None,
             }),
         };
         b.score_setup.manual = Some(Reading {
+            performance: Performance::new(1234, 16),
             bass: true,
             ..Reading::default()
         });

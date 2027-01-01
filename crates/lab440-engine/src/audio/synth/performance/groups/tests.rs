@@ -218,3 +218,25 @@ fn custom_graph_matches_per_note_render_at_every_unison_width() {
     }
     compare(&mut a, &mut b, &p, 12000, true);
 }
+
+#[test]
+fn four_copy_unison_has_a_centered_pitch_on_each_side() {
+    for width in [0., 0.5, 1.] {
+        let mut p = LabPatch::default();
+        p.unison = 4;
+        p.spread = width;
+        let mut e = NativeSynthEngine::new(lab::preset(0), 48000);
+        let stack = &mut e.voices[0].circuit;
+        stack.start(69, 48000., &p, 1);
+        for side in [-1., 1.] {
+            let weights = stack.pan.map(|x| 1. + side * x);
+            let cents: f32 = weights
+                .iter()
+                .enumerate()
+                .map(|(i, w)| w * position(i, 4) * p.detune)
+                .sum();
+            assert!(cents.abs() < 1e-4);
+            assert!((weights.iter().sum::<f32>() - 4.).abs() < 1e-5);
+        }
+    }
+}

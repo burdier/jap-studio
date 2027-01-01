@@ -27,7 +27,7 @@ impl State {
     fn preset(index: usize) -> Self {
         Self {
             program: index as u16,
-            controls: [lab::FACTORY_TOUCH, 0., lab::FACTORY_GAIN],
+            controls: [lab::FACTORY_TOUCH, 0., lab::factory_gain(index)],
             lab: lab::factory_patch(index).normalized(),
         }
     }

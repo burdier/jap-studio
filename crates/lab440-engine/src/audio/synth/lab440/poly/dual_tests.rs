@@ -135,3 +135,32 @@ fn held_notes_keep_both_histories_through_signed_cables_repatch_and_release() {
         [false, true, false, false]
     );
 }
+
+#[test]
+fn classic_two_pole_routes_match_scalar_during_live_repatches() {
+    let mut p = LabPatch::from_params(&lab::preset(49));
+    p.ladder = false;
+    p.bandpass = false;
+    p.filter_b.ladder = false;
+    p.filter_b.bandpass = false;
+    p.graph = p.graph.series().unwrap();
+    let mut comparison = Comparison::new(&p, 48_000.);
+    for (a, b) in [
+        (Input::FilterLP12, Input::FilterBHP12),
+        (Input::FilterHP12, Input::FilterBLP12),
+        (Input::Filter, Input::FilterB),
+    ] {
+        p.graph.disconnect(Node::Mix, p.graph.filter_input(false));
+        p.graph.disconnect(Node::Filter, p.graph.filter_input(true));
+        p.graph.connect(Node::Mix, a, 1.).unwrap();
+        p.graph.connect(Node::Filter, b, 1.).unwrap();
+        for hq in 0..4 {
+            p.hq = hq & 1 != 0;
+            p.filter_b.hq = hq & 2 != 0;
+            comparison.block(&p, 256, true, [false; 4]);
+            p.graph = p.graph.parallel().unwrap();
+            comparison.block(&p, 256, true, [false; 4]);
+            p.graph = p.graph.series().unwrap();
+        }
+    }
+}

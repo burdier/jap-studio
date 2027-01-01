@@ -6,6 +6,9 @@ use super::{
 
 impl Engine {
     pub fn active_voices(&self) -> usize {
+        if let Some(g) = &self.guitar {
+            return g.active();
+        }
         self.voices.iter().filter(|v| v.active).count()
     }
     pub fn sample_rate(&self) -> u32 {

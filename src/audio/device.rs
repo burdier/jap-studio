@@ -67,6 +67,12 @@ impl AudioConfig {
         }
     }
     pub fn validate(&self) -> Result<String, String> {
+        self.validate_route().map(|(description, _)| description)
+    }
+
+    /// Startup only queries capabilities. Apply checks negotiated/shared
+    /// streams with silence as well, even before the first UI inventory scan.
+    pub fn validate_route(&self) -> Result<(String, bool), String> {
         let device = self.device(false)?;
         let output = super::output::choose_output_config(&device, self)?;
         if self.input.is_some() {
@@ -77,11 +83,19 @@ impl AudioConfig {
             .map_err(|e| e.to_string())?
             .name()
             .to_string();
-        Ok(format!(
-            "{name} · {} Hz · output {}/{}",
-            output.config.sample_rate,
-            self.output_pair + 1,
-            self.output_pair + 2
+        let measure = output.unverified_size
+            || device.id().is_ok_and(|id| {
+                let name = id.host().name();
+                name.eq_ignore_ascii_case("PipeWire") || name.eq_ignore_ascii_case("WASAPI")
+            });
+        Ok((
+            format!(
+                "{name} · {} Hz · output {}/{}",
+                output.config.sample_rate,
+                self.output_pair + 1,
+                self.output_pair + 2
+            ),
+            measure,
         ))
     }
 }

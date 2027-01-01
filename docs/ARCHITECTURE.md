@@ -1,5 +1,29 @@
 # Prototype Architecture
 
+## Hay Guitar
+
+Native engine ID 10 reserves six physical strings per instrument. The patch stores capo, material and audition style in Shape, Body and Motion. The capo transposes incoming MIDI pitches by one semitone per fret. Input beyond the available frets moves by whole octaves into the playable range, preserving the incoming note identity for release. The editor reads the six MIDI fret positions in one atomic word. Live and scheduled notes share an allocator and releases follow event identity.
+
+A picked stroke loads the string for up to 4.5 ms before slip. Friction uses a separate random stream per string, with a direct microphone path and a bridge contribution. A note released during loading cancels the pending excitation.
+
+Each instance prepares steel and nylon body responses and both audition schedules before rendering. The callback splits buffers at pattern and strum events. The editor sends transient play, pluck, strum and mute messages through the existing native control queue. These messages are excluded from project state. A background export renders a second pass through the same synth to include ringing strings at the loop boundary.
+
+## Hay Choir
+
+Native engine ID 9 uses the same scheduling, voice allocation, envelopes, MIDI, room and project storage as the other native synths. The normalized engine selector keeps its original eight choices. The catalog selects Choir directly. The dedicated control map reuses normalized patch lanes, with front and opening in Shape and Tone. Keep those IDs stable for automation and project recall.
+
+Each of twelve note slots supports up to fourteen singers. Each singer has an independent glottal phase, vibrato, drift, breath, five vowel resonances and a nasal pole/zero approximation. The wavetable bank prepares band-limited glottal pulses at eight effort levels before rendering. The vocal tract model approximates vowel sounds without voice recordings.
+
+First voice (Osc B Position) selects a starting index in the ordered cast. Character (Osc A Warp) blends the original seeded variation with a stable profile for each seat. At the gesture tick the profile sets tract length, jaw and tongue offsets, glottal effort, air, upper resonance spacing and vibrato speed and depth. The resonators and optional waveguide share the length and articulation adjustments. The original patch default of zero for Osc A Warp preserves the previous sound. New factory patches set Character to 80%.
+
+The optional Vocal tract lane reuses Sub Level in Choir. Zero keeps the original resonators alone. Each singer feeds the same glottal excitation into eight oral tube segments and a side branch of five nasal segments. Mouth profiles approximate the first four target resonances. A three-way junction couples the nose to the mouth. Fractional delays represent round trips with the common flight time removed. The mix changes smoothly and activation waits for a scheduled gesture update to preserve the dry performance. Native engines reserve delay buffers during preparation, outside the callback. The Lab plugin skips them.
+
+The shared pulse bank stores cubic interpolation coefficients for adjacent effort and frequency levels together. The resonators process independent bands in parallel and sum in the original order. The waveguide calculates forward pressure first, then groups independent reflections. See the [listening guide and timing results](HAY_CHOIR.md#what-we-measured).
+
+Each singer tracks the performed vowel at a different rate. At roughly 250 Hz a seeded gesture model varies jaw and tongue position, breath support, vocal effort and vibrato onset. The same clock combines drift, flutter and vibrato into a pitch target and couples vibrato to effort and level. The renderer smooths the targets at audio rate and advances glottal phase every sample. Velocity sensitivity scales how quickly a new vowel forms. Each section uses a separate seeded clock to stagger breaths after 3.2 to 5.3 seconds of sustained singing. Only one singer per section withdraws at a time. The clock starts no new breaths during slides or releases, and a one-singer section skips the gesture. Timing spread scales the individual pitch offsets during a slide. Each offset decays to zero at the destination. Legato keeps the current breath, vibrato phase and glottal phase.
+
+Link gaps (Glide) can continue a released phrase on the same channel and clip across intervals of up to seven semitones. Poly protects held keys. Solo (Filter Drive) also connects overlapping notes. Pedal-held notes remain separate. Nasal uses the Osc B Level lane.
+
 ## Shared output recovery
 
 The playback renderer owns the frame clock, mixer, voices, effects and MIDI consumers. A one-slot queue returns this renderer when CPAL destroys its callback. Only one stream can own it at a time. A worker locates the same device ID and opens a paused stream with the original configuration. Only the current player may start it. Stop cancels the handoff. The first 3 ms of the restored hardware output fade in after the meter tap.
@@ -282,7 +306,13 @@ Audio selectors maintain entities and subscriptions per window, synchronized
 only when options or value change. Tab cycles controls and popup keyboard
 handling stays in Kit. `list device` / `use device [input|output]
 <number|ID|name|default>` and `audio.*` actions share that controller with
-Settings → Audio. Applying stops playback, invalidates stale piano
+Settings → Audio. Apply requires stopped playback and recording. The selector and
+stream builder share channel, rate, format and buffer checks. Unknown ranges
+allow bounded requests. An unarmed output probe measures callback frames on
+a worker for explicit checks and on apply for PipeWire, WASAPI or unreported
+output sizes. The probe never changes global PipeWire settings. The most recent
+playback callback takes precedence over the probe in the UI. A rejected draft
+leaves the active configuration intact. Applying invalidates stale piano
 preparations, and reconfigures the sampler. All four adapters receive the same
 configuration; no second transport is introduced and multitrack mixing is not
 implemented here. IDs are saved in `AUDIO_*` keys of the existing profile via

@@ -6,11 +6,32 @@ use std::sync::{
 };
 const N: usize = 4096;
 pub struct Trace {
+    // Reuse the native instrument's existing audio-to-editor channel.
+    guitar_phase: AtomicU32,
+    guitar_frets: AtomicU32,
     samples: Box<[AtomicU32]>,
     meta: AtomicU64,
     rate: u32,
 }
 impl Trace {
+    // One coherent six-string snapshot. Five bits per string, zero is idle.
+    pub fn guitar_frets(&self) -> [Option<u8>; 6] {
+        let bits = self.guitar_frets.load(Ordering::Relaxed);
+        std::array::from_fn(|s| (((bits >> (5 * s)) & 31) as u8).checked_sub(1))
+    }
+    pub(super) fn set_guitar_frets(&self, frets: [Option<u8>; 6]) {
+        let bits = frets.iter().enumerate().fold(0u32, |word, (s, f)| {
+            word | (f.map_or(0, |v| u32::from(v) + 1) << (s * 5))
+        });
+        self.guitar_frets.store(bits, Ordering::Relaxed);
+    }
+    pub fn guitar_phase(&self) -> f32 {
+        f32::from_bits(self.guitar_phase.load(Ordering::Relaxed))
+    }
+    pub(super) fn set_guitar_phase(&self, phase: f32) {
+        self.guitar_phase.store(phase.to_bits(), Ordering::Relaxed);
+    }
+
     pub fn read(&self, seconds: f64) -> Option<(Vec<[f32; 2]>, f64)> {
         let meta = self.meta.load(Ordering::Acquire);
         let count = ((meta >> 16) & 65535) as usize;
@@ -46,6 +67,8 @@ impl Probe {
     pub(super) fn new(rate: u32) -> Self {
         Self {
             trace: Arc::new(Trace {
+                guitar_phase: AtomicU32::new(0),
+                guitar_frets: AtomicU32::new(0),
                 samples: (0..N).map(|_| AtomicU32::new(0)).collect(),
                 meta: AtomicU64::new(0),
                 rate,

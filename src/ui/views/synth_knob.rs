@@ -32,12 +32,19 @@ impl DawApp {
         let value = self.synth.params.get_param(param_id);
         let span = (max - min).max(1e-4);
         let fraction = ((value - min) / span).clamp(0.0, 1.0);
-        let readout = if param_id == param::TONE && matches!(&cfg.face, ControlFace::Value) {
+        let choir = self.synth.params.engine == elevate::devices::synth::SynthEngineKind::Choir;
+        let readout = if choir {
+            elevate::devices::synth::choir::readout(param_id, value)
+        } else if param_id == param::TONE && matches!(&cfg.face, ControlFace::Value) {
             format!("{:.0} Hz", crate::ui::synth_curves::synth_cutoff_hz(value))
         } else {
             format_synth_param_value(param_id, value)
         };
-        let target_opt = param_mod_target(param_id);
+        let target_opt = if choir {
+            None
+        } else {
+            param_mod_target(param_id)
+        };
         let armed = self.synth_ui.armed_mod_source;
         let armed_match = target_opt.is_some() && armed.is_some();
         let active_mods = slots_for_param(&self.synth.params.voice.matrix, param_id);
@@ -156,7 +163,8 @@ impl DawApp {
                 MouseButton::Left,
                 cx.listener(move |this, event: &MouseDownEvent, _, cx| {
                     this.synth_ui.knob_mod_menu = None;
-                    if let Some(src) = this.synth_ui.armed_mod_source
+                    if !choir
+                        && let Some(src) = this.synth_ui.armed_mod_source
                         && param_mod_target(param_id).is_some()
                     {
                         this.assign_mod_source(src, param_id, 0.45);
@@ -219,7 +227,11 @@ impl DawApp {
                     this.status_message = format!(
                         "{} · {label}: {}",
                         this.synth_family(this.active_synth_id),
-                        format_synth_param_value(param_id, next)
+                        if choir {
+                            elevate::devices::synth::choir::readout(param_id, next)
+                        } else {
+                            format_synth_param_value(param_id, next)
+                        }
                     );
                     cx.stop_propagation();
                     cx.notify();

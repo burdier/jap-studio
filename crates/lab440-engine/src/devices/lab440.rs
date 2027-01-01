@@ -13,7 +13,8 @@ pub mod graph;
 pub mod lfo;
 pub mod matrix;
 pub mod variation;
-pub use bank::category;
+pub(crate) use bank::factory_gain;
+pub use bank::{category, voice_adapted_preset};
 use graph::Graph;
 pub const DROP_TIME: u16 = 159;
 pub const FIRST: u16 = DROP_TIME;
@@ -695,13 +696,12 @@ pub(crate) fn factory_patch(index: usize) -> LabPatch {
 }
 
 pub(crate) const FACTORY_TOUCH: f32 = 0.85;
-pub(crate) const FACTORY_GAIN: f32 = 0.70;
 
 pub fn preset(index: usize) -> SynthParams {
     let patch = factory_patch(index);
     let mut p = SynthParams::init_clean();
     p.engine = SynthEngineKind::Lab440;
-    p.gain = FACTORY_GAIN;
+    p.gain = factory_gain(index);
     p.touch = FACTORY_TOUCH;
     p.lab = patch.normalized();
     p.preset_name = NAMES.get(index).unwrap_or(&NAMES[0]).to_string();

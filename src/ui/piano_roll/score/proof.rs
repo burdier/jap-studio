@@ -1,5 +1,5 @@
 //! One immutable page set and its exact PDF from the same LilyPond run.
-use super::{DawApp, Meter, Mode, Piano, Score, engrave};
+use super::{DawApp, Meter, Mode, Reading, Score, engrave};
 use elevate::musical::{clip::ClipId, model::Pattern};
 use gpui::{AppContext, Context, Image};
 use std::sync::Arc;
@@ -13,8 +13,7 @@ struct Input {
     clip: ClipId,
     pattern: Pattern,
     meter: Meter,
-    piano: Option<Piano>,
-    bass: bool,
+    reading: Reading,
 }
 
 #[derive(Default)]
@@ -46,8 +45,7 @@ impl DawApp {
         if let Some(old) = &proof.input {
             if old.clip == clip.id
                 && old.meter == meter
-                && old.piano == staff.reading.piano
-                && old.bass == staff.reading.bass
+                && old.reading == staff.reading
                 && old.pattern == clip.pattern
             {
                 return;
@@ -63,13 +61,12 @@ impl DawApp {
             clip: clip.id,
             pattern: clip.pattern.clone(),
             meter,
-            piano: staff.reading.piano,
-            bass: staff.reading.bass,
+            reading: staff.reading,
         });
         proof.document = None;
         proof.input = Some(input.clone());
         let job = cx.background_spawn(async move {
-            let score = Score::project(&input.pattern, input.meter, input.bass, None, input.piano);
+            let score = Score::read(&input.pattern, input.meter, None, input.reading);
             (input, engrave::pages(&score).map(Arc::new))
         });
         cx.spawn(async move |this, cx| {
@@ -96,12 +93,11 @@ impl DawApp {
             return;
         };
         let staff = &self.piano_roll.score;
-        let score = Score::project(
+        let score = Score::read(
             &clip.pattern,
             staff.meter(self.timeline.meter),
-            staff.reading.bass,
             None,
-            staff.reading.piano,
+            staff.reading,
         );
         self.piano_roll.hint = match score.lilypond(false) {
             Ok(source) => {
@@ -117,19 +113,17 @@ impl DawApp {
             return;
         };
         let staff = &self.piano_roll.score;
-        let score = Score::project(
+        let score = Score::read(
             &clip.pattern,
             staff.meter(self.timeline.meter),
-            staff.reading.bass,
             None,
-            staff.reading.piano,
+            staff.reading,
         );
         let printed = if staff.mode == Mode::Pages
             && staff.proof.input.as_ref().is_some_and(|input| {
                 input.clip == clip.id
                     && input.pattern == clip.pattern
-                    && input.piano == staff.reading.piano
-                    && input.bass == staff.reading.bass
+                    && input.reading == staff.reading
                     && input.meter == score.meter
             }) {
             staff.proof.ready().cloned()

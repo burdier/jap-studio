@@ -1,5 +1,5 @@
 //! A clip's written layout. Absence of a manual reading means analyze on entry.
-use super::{Meter, PPQ, Pattern, Piano};
+use super::{Meter, PPQ, Pattern, Piano, Score, SourceLayout, UNIT, WrittenNote};
 
 #[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SystemBars {
@@ -27,6 +27,7 @@ pub struct Reading {
     pub bass: bool,
     pub piano: Option<Piano>,
     pub triple: bool,
+    pub performance: Option<super::Performance>,
 }
 
 impl Reading {
@@ -61,6 +62,7 @@ impl Reading {
                     let piano = Piano::analyze(pattern);
                     return Self {
                         piano: Some(piano),
+                        performance: None,
                         triple: meter == Meter::default() && triple_accompaniment(pattern, piano),
                         bass: false,
                     };
@@ -116,6 +118,89 @@ fn triple_accompaniment(pattern: &Pattern, piano: Piano) -> bool {
         }
     }
     supported >= 3 && triples * 4 >= accents * 3 && triples >= fours * 2
+}
+
+impl Score {
+    pub(super) fn literal_notes(
+        pattern: &Pattern,
+        piano: Option<Piano>,
+        first: i64,
+        end: i64,
+        clip_end: i64,
+        length: i64,
+        layout: SourceLayout,
+    ) -> Vec<WrittenNote> {
+        let lead = layout.lead;
+        let clean = piano.filter(|p| p.simplify);
+        let unit = if clean.is_some() { PPQ / 2 } else { UNIT };
+        let snap = |tick: i64| Self::attack((tick - lead).max(0), piano);
+        let mut notes = Vec::new();
+        let source = pattern.notes();
+        // Include the same accompaniment context on both sides of a page boundary.
+        // Written durations can also sustain across later attacks in the same hand.
+        let context = if clean.is_some_and(|p| p.legato) {
+            (2 * length).min(8 * PPQ)
+        } else {
+            0
+        };
+        let horizon = end + context + unit;
+        let earliest = first - context;
+        let preceding = clean.map(|p| {
+            let before = source.partition_point(|n| snap(n.start.0) < earliest);
+            let mut last = [None; 2];
+            for n in source[..before].iter().rev() {
+                last[usize::from(n.pitch < p.split)].get_or_insert(snap(n.start.0));
+                if last.iter().all(Option::is_some) {
+                    break;
+                }
+            }
+            last
+        });
+        for n in source {
+            let start = snap(n.start.0).min((clip_end - 1) / unit * unit);
+            if start > horizon {
+                break;
+            }
+            let mark = pattern.score_mark(n.id);
+            let written_end = start + i64::from(mark.ticks);
+            if let (Some(p), Some(last)) = (clean, preceding)
+                && start < earliest
+                && written_end <= first
+                && last[usize::from(n.pitch < p.split)] != Some(start)
+            {
+                continue;
+            }
+            let written = pattern
+                .source_marks
+                .get(&n.id)
+                .filter(|s| s.gate == n.duration.0 && s.written > 0)
+                .map_or(n.duration.0, |s| s.written);
+            let finish = snap(n.start.0 + written).max(start + unit);
+            if clean.is_none() && (finish.max(written_end) <= first || start >= end) {
+                continue;
+            }
+            let mut note = WrittenNote::from_midi(n, start, finish, mark);
+            if let Some(mark) = pattern.source_marks.get(&n.id) {
+                note.source = mark.clone();
+                note.raw.1 = written;
+                if n.start.0 < lead && mark.grace > 0 {
+                    note.end = 0;
+                }
+            }
+            note.flat |= piano.map_or(layout.fifths, |p| p.fifths) < 0;
+            notes.push(note);
+        }
+        if let Some(p) = clean {
+            p.group(&mut notes, length);
+        }
+        for note in &mut notes {
+            if note.mark.ticks > 0 {
+                note.end = note.start + i64::from(note.mark.ticks);
+            }
+        }
+        notes.retain(|n| (n.end > first || (first == 0 && n.source.grace > 0)) && n.start < end);
+        notes
+    }
 }
 
 #[cfg(test)]

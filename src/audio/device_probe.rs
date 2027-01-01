@@ -18,6 +18,7 @@ struct ProbeState {
     cancelled: AtomicBool,
     peak: AtomicU32,
     frames: AtomicU32,
+    blocks: AtomicU32,
     failed: AtomicBool,
     finished: AtomicBool,
 }
@@ -55,6 +56,26 @@ impl DeviceProbe {
             rate,
         })
     }
+    /// Worker only. Never arm the tone. Ignore the first few callbacks while
+    /// the audio server negotiates its quantum, then report the latest block.
+    pub fn measure_output(config: &AudioConfig) -> Result<(u32, u32), String> {
+        use std::time::{Duration, Instant};
+        let probe = Self::start(config, false, super::safety::MONITORS.probe_epoch())?;
+        let started = Instant::now();
+        while started.elapsed() < Duration::from_secs(2) {
+            if probe.failed() {
+                return Err("Output stopped during buffer check".into());
+            }
+            if probe.state.blocks.load(Ordering::Acquire) >= 4
+                && started.elapsed() >= Duration::from_millis(150)
+            {
+                return Ok((probe.frames(), probe.rate));
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        Err("No output callbacks. Check the device or try Auto.".into())
+    }
+
     /// The stream starts silent. Only a still-visible dialog can authorize the tone.
     pub fn arm(&self) {
         self.state.armed.store(true, Ordering::Release);
@@ -143,6 +164,12 @@ where
             setup.config,
             move |data: &mut [T], _: &cpal::OutputCallbackInfo| {
                 data.fill(T::from_sample(0.));
+                let frames = data.len() / channels;
+                if frames == 0 {
+                    return;
+                }
+                state.frames.store(frames as u32, Ordering::Relaxed);
+                state.blocks.fetch_add(1, Ordering::Release);
                 if !state.armed.load(Ordering::Acquire) || state.finished.load(Ordering::Acquire) {
                     return;
                 }
@@ -165,9 +192,6 @@ where
                     frame[first + 1] = T::from_sample(value);
                     position += 1;
                 }
-                state
-                    .frames
-                    .store((data.len() / channels) as u32, Ordering::Relaxed);
                 if !probe_allowed(&super::safety::MONITORS, epoch) {
                     data.fill(T::from_sample(0.));
                     state.cancelled.store(true, Ordering::Release);
@@ -190,6 +214,28 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(target_os = "linux")]
+    #[test]
+    #[ignore = "requires a named local PipeWire output and opens silent streams"]
+    fn check_live_buffer_sizes() {
+        let output =
+            std::env::var("JAP_TEST_OUTPUT").expect("set JAP_TEST_OUTPUT to a PipeWire output ID");
+        assert!(output.starts_with("pipewire:"));
+        let mut config = AudioConfig {
+            host: Some("PipeWire".into()),
+            output: Some(output),
+            ..Default::default()
+        };
+        let inventory = crate::audio::device::scan(&config).unwrap();
+        for n in [128, 256, 512, 1024] {
+            assert!(inventory.buffers(&config).contains(&n));
+            config.buffer_frames = Some(n);
+            config.validate().unwrap();
+            let (observed, hz) = DeviceProbe::measure_output(&config).unwrap();
+            eprintln!("requested {n}, measured {observed} at {hz} Hz");
+            assert!(observed > 0 && hz > 0);
+        }
+    }
     #[test]
     fn input_probe_observes_right_channel_and_rejects_damaged_pairs() {
         assert_eq!(input_peak(&[0.99f32, 0., -0.75, 0.9], 4, 1), Some(0.75));

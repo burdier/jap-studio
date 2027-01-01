@@ -90,6 +90,7 @@ impl DawApp {
                     controls.entries.len() - 1
                 });
             let entry = &mut controls.entries[index];
+            entry.label = label;
             entry.placeholder = placeholder;
             entry.control.sync(options, selected.as_ref(), window, cx);
             if self.settings.audio.focus_request == Some(field) {

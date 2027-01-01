@@ -426,3 +426,165 @@ fn modular_unison_matches_four_independent_circuits_through_repatch_and_release(
     }
     assert!(peak > 0.001);
 }
+
+#[test]
+fn parallel_vcfs_recombine_before_the_mixer_without_a_comb_notch() {
+    let mut p = LabPatch {
+        graph: Graph::empty(),
+        sine_blend: 1.,
+        cutoff: 12000.,
+        ..LabPatch::default()
+    };
+    p.filter_b.cutoff = p.cutoff;
+    p.filter_b.resonance = p.resonance;
+    p.filter_b.drive = p.drive;
+    for (from, to, gain) in [
+        (Node::Vco1, Input::Filter, 0.5),
+        (Node::Vco1, Input::FilterB, 0.5),
+        (Node::Filter, Input::Mix, 1.),
+        (Node::FilterB, Input::Mix, 1.),
+        (Node::Mix, Input::Vca, 1.),
+        (Node::Env, Input::Gain, 1.),
+        (Node::Vca, Input::Out, 1.),
+    ] {
+        p.graph.connect(from, to, gain).unwrap();
+    }
+    // At 48 kHz the 22.5-sample oversampling delay puts the two branches
+    // almost exactly out of phase near C6. Compare with both at 1x.
+    let render = |p: &LabPatch| {
+        let mut v = LabVoice::default();
+        v.start(84, 48000., p);
+        (0..4800).map(|_| v.tick(p, 0., false)).collect::<Vec<_>>()
+    };
+    let energy = |y: &[f32]| y[960..].iter().map(|x| x * x).sum::<f32>();
+    p.filter_b.hq = false;
+    let dry = energy(&render(&p));
+    assert!(dry > 1.);
+    for (a, b) in [(true, false), (false, true)] {
+        p.hq = a;
+        p.filter_b.hq = b;
+        let mixed = render(&p);
+        assert!((0.95..1.05).contains(&(energy(&mixed) / dry)));
+
+        // Returning the same pair at two jacks must use one alignment clock.
+        let mut split = p;
+        split.graph.connect(Node::Mix, Input::Vca, 0.5).unwrap();
+        split.graph.connect(Node::Filter, Input::Vca, 0.5).unwrap();
+        split.graph.connect(Node::FilterB, Input::Vca, 0.5).unwrap();
+        for (x, y) in mixed.into_iter().zip(render(&split)) {
+            assert!((x - y).abs() < 1e-6);
+        }
+    }
+}
+
+#[test]
+fn pulse_is_unipolar_and_only_a_new_note_samples_the_new_duration() {
+    let mut p = LabPatch {
+        mod_attack: 0.010,
+        ..LabPatch::default()
+    };
+    p.graph.connect(Node::Pulse, Input::Pitch1, 0.25).unwrap();
+    let sample = |v: &mut LabVoice, p: &LabPatch, t| {
+        let mut values = [0.; Node::ALL.len()];
+        v.route_node(
+            p,
+            Node::Pulse,
+            &mut values,
+            Signal {
+                bend: 0.,
+                e: Expression::default(),
+                cutoff: 1.,
+                t,
+            },
+        );
+        values[Node::Pulse as usize]
+    };
+    let mut v = start(&p);
+    assert_eq!(sample(&mut v, &p, 0.), 1.);
+    assert_eq!(sample(&mut v, &p, 0.008), 1.);
+    assert!((sample(&mut v, &p, 0.00925) - 0.5).abs() < 1e-5);
+    assert_eq!(sample(&mut v, &p, 0.010), 0.);
+    p.mod_attack = 0.04;
+    assert_eq!(sample(&mut v, &p, 0.015), 0.);
+    v.start(48, 48000., &p);
+    assert_eq!(sample(&mut v, &p, 0.015), 1.);
+    v.tick(&p, 0., true);
+    assert_eq!(sample(&mut v, &p, 0.016), 0.);
+}
+
+#[test]
+fn pulse_gates_once_per_voice_independent_of_rate_and_render_blocks() {
+    use crate::audio::synth::NativeSynthEngine;
+    let mut p = LabPatch {
+        graph: Graph::empty(),
+        mod_attack: 0.024,
+        ..LabPatch::default()
+    };
+    p.graph.connect(Node::Vco1, Input::Vca, 1.).unwrap();
+    p.graph.connect(Node::Pulse, Input::Gain, 1.).unwrap();
+    p.graph.connect(Node::Vca, Input::Out, 1.).unwrap();
+    let mut params = lab::preset(0);
+    params.lab = p.normalized();
+    for rate in [44100, 48000, 96000] {
+        let render = |frames| {
+            let mut engine = NativeSynthEngine::new(params.clone(), rate);
+            engine.midi(0x90, 60, 100);
+            let mut y = vec![0.; rate as usize / 10];
+            for block in y.chunks_mut(frames) {
+                engine.render(block, &mut [0.; 256][..block.len()]);
+            }
+            y
+        };
+        let y = render(256);
+        assert_eq!(y, render(37));
+        let ms = |n| rate as usize * n / 1000;
+        assert!(y[ms(20)..ms(22)].iter().any(|x| x.abs() > 0.01));
+        assert!(y[ms(25)..].iter().all(|&x| x == 0.));
+    }
+}
+
+#[test]
+fn signed_audio_sends_share_the_vca_envelope_in_grouped_and_scalar_rendering() {
+    let mut p = LabPatch::from_params(&lab::preset(lab::MEDIANOCHE));
+    p.graph = Graph::empty();
+    p.graph.connect(Node::Vco1, Input::Body, 0.33).unwrap();
+    p.graph.connect(Node::Vco1, Input::Presence, -0.08).unwrap();
+    p.graph.connect(Node::Vco1, Input::BodyLow, -0.08).unwrap();
+    p.graph
+        .connect(Node::Vco1, Input::PresenceLow, 0.13)
+        .unwrap();
+    p.graph.connect(Node::Env, Input::Gain, 0.67).unwrap();
+    p.graph.connect(Node::Vca, Input::Out, 1.).unwrap();
+    assert!(p.graph.audible());
+    assert!(!p.graph.allows(Node::Env, Input::Body));
+    assert!(!p.graph.allows(Node::Vca, Input::Presence));
+    let mut params = lab::preset(0);
+    params.lab = p.normalized();
+    assert_eq!(LabPatch::from_params(&params).graph, p.graph);
+    let mut units = [36, 48, 56, 75].map(|note| {
+        let mut v = LabVoice::default();
+        v.start(note, 48000., &p);
+        v
+    });
+    let mut reference = units;
+    let mut peak = 0_f32;
+    for frame in 0..2400 {
+        if frame == 800 {
+            p.graph.disconnect(Node::Vco1, Input::Body);
+        }
+        if frame == 1600 {
+            p.graph.connect(Node::Vco1, Input::Vca, 0.58).unwrap();
+        }
+        let plan = super::super::QuadPlan::for_render(&p).unwrap();
+        let expr = [Expression::default(); 4];
+        let out = plan.tick(units.each_mut(), &p, [0.; 4], [false; 4], expr);
+        for i in 0..4 {
+            let expected = reference[i].tick_mod(&p, 0., false, expr[i]);
+            assert_eq!(out[i].to_bits(), expected.to_bits());
+            if frame < 800 {
+                peak = peak.max(out[i].abs());
+            }
+        }
+    }
+    assert!(peak > 0.01);
+}

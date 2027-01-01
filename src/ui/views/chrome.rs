@@ -26,7 +26,16 @@ impl DawApp {
             CenterView::Mixer => "Mixer",
         };
         let audio_label = if let Some(player) = &self.player {
-            format!("{} Hz", player.sample_rate)
+            let frames = player.callback_frames();
+            if frames > 0 && !player.reconnecting() && !narrow {
+                format!(
+                    "{} Hz · {frames} {}",
+                    player.sample_rate,
+                    self.tr("audio.samples")
+                )
+            } else {
+                format!("{} Hz", player.sample_rate)
+            }
         } else if let Some(rate) = self.vst.sample_rate() {
             format!("{} · {rate} Hz", self.vst.name)
         } else if let Some(rate) = self.instrument.sample_rate() {
@@ -339,7 +348,7 @@ impl DawApp {
                             )
                             .into_any_element()
                     } else if !compact {
-                        let tip: gpui::SharedString = "Configure audio interface".into();
+                        let tip: gpui::SharedString = self.tr("audio.latency").into();
                         div()
                             .id("title-audio-settings")
                             .text_xs()

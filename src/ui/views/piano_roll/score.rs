@@ -58,7 +58,9 @@ impl DawApp {
             Action::Bar(_) => self.timeline.midi_clip.as_ref().is_some_and(|clip| {
                 let staff = &self.piano_roll.score;
                 (staff.bar + staff.span as i64) * staff.meter(self.timeline.meter).ticks_per_bar()
-                    < staff.written(clip.pattern.length().0)
+                    < staff
+                        .reading
+                        .length(&clip.pattern, staff.meter(self.timeline.meter))
             }),
             _ => true,
         };
@@ -119,7 +121,10 @@ impl DawApp {
         })
         .unwrap_or_default();
         let count = self.timeline.midi_clip.as_ref().map_or(1, |clip| {
-            1 + (staff.written(clip.pattern.length().0) - 1)
+            1 + (staff
+                .reading
+                .length(&clip.pattern, staff.meter(self.timeline.meter))
+                - 1)
                 / staff.meter(self.timeline.meter).ticks_per_bar()
         });
         let end = (staff.bar + staff.span as i64).min(count);
@@ -207,6 +212,34 @@ impl DawApp {
                 };
                 row.child(self.score_button(swing, t.swing > 0, Action::Swing, cx))
             })
+            .when(
+                staff.reading.piano.is_none()
+                    && self.timeline.midi_clip.as_ref().is_some_and(|c| {
+                        c.drum_target.is_none()
+                            && elevate::musical::notation::Performance::eligible(&c.pattern)
+                    }),
+                |mut row| {
+                    let part = staff.reading.performance;
+                    for (label, grid) in [("1/128", 0), ("1/8", 8), ("1/16", 16), ("1/32", 32)] {
+                        row = row.child(self.score_button(
+                            label,
+                            part.map_or(0, |p| p.division()) == grid,
+                            Action::PartGrid(grid),
+                            cx,
+                        ));
+                    }
+                    if let Some(p) = part.filter(|p| p.pulse() != PPQ) {
+                        let bpm = self.timeline.tempo.bpm() * PPQ as f64 / p.pulse() as f64;
+                        row = row.child(self.score_button(
+                            format!("♩ ≈{bpm:.0} → {:.0}", self.timeline.tempo.bpm()),
+                            false,
+                            Action::ProjectPulse,
+                            cx,
+                        ));
+                    }
+                    row
+                },
+            )
             .child(self.score_button("Piano", staff.reading.piano.is_some(), Action::Piano, cx))
             .when_some(staff.reading.piano, |row, p| {
                 let key = match p.fifths {
@@ -385,7 +418,7 @@ impl DawApp {
                 .find(|n| Some(n.id) == roll.selected)
                 .map(|n| {
                     (
-                        elevate::musical::notation::Score::attack(n.start.0, staff.reading.piano),
+                        staff.reading.attack(n.start.0),
                         n.pitch,
                         n.expression.prefer_flat || staff.flats(),
                     )

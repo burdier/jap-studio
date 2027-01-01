@@ -10,9 +10,10 @@ use elevate::devices::lab440::{
 };
 use gpui::{Context, ElementId, FontWeight, IntoElement, MouseButton, div, prelude::*, px, rgb};
 use std::rc::Rc;
-const ROWS: [Node; 13] = [
+const ROWS: [Node; 19] = [
     Node::Lfo,
     Node::ModEnv,
+    Node::Pulse,
     Node::Env,
     Node::FilterEnv,
     Node::Velocity,
@@ -24,19 +25,28 @@ const ROWS: [Node; 13] = [
     Node::Vco3,
     Node::Vco4,
     Node::Noise,
+    Node::Mix,
+    Node::Filter,
+    Node::FilterB,
+    Node::Drive,
+    Node::Ring,
 ];
-const COLS: [Input; 11] = [
-    Input::Pitch1,
-    Input::Pitch2,
-    Input::Pitch3,
-    Input::Pitch4,
-    Input::Cutoff,
-    Input::Resonance,
-    Input::CutoffB,
-    Input::ResonanceB,
-    Input::Gain,
-    Input::Rate,
-    Input::DriveCv,
+const COLS: [(Input, &str); 15] = [
+    (Input::Pitch1, "Pitch 1"),
+    (Input::Pitch2, "Pitch 2"),
+    (Input::Pitch3, "Pitch 3"),
+    (Input::Pitch4, "Pitch 4"),
+    (Input::Cutoff, "Cutoff A"),
+    (Input::Resonance, "Res A"),
+    (Input::CutoffB, "Cutoff B"),
+    (Input::ResonanceB, "Res B"),
+    (Input::Gain, "Gain"),
+    (Input::Rate, "Rate"),
+    (Input::DriveCv, "Drive"),
+    (Input::Body, "Body"),
+    (Input::Presence, "Presence"),
+    (Input::BodyLow, "Body Low"),
+    (Input::PresenceLow, "Presence Low"),
 ];
 
 impl DawApp {
@@ -222,7 +232,7 @@ impl DawApp {
             .flex()
             .flex_col()
             .flex_1()
-            .min_w(px(735.))
+            .min_w(px(1060.))
             .gap(px(2.))
             .p(px(7.))
             .bg(rgb(ds.panel_dark))
@@ -232,7 +242,11 @@ impl DawApp {
                     .flex()
                     .justify_between()
                     .items_center()
-                    .child(div().font_weight(FontWeight::BOLD).child("MODULATION"))
+                    .child(
+                        div()
+                            .font_weight(FontWeight::BOLD)
+                            .child("MODULATION / AUDIO"),
+                    )
                     .child(div().text_color(rgb(ds.muted)).child(
                         "Click to add or remove   ·   Scroll for depth   ·   Right-click to invert",
                     )),
@@ -244,19 +258,14 @@ impl DawApp {
                     .h(px(20.))
                     .items_center()
                     .child(div().w(px(84.)).text_color(rgb(ds.muted)).child("Source"))
-                    .children(
-                        [
-                            "Pitch 1", "Pitch 2", "Pitch 3", "Pitch 4", "Cutoff A", "Res A",
-                            "Cutoff B", "Res B", "Gain", "Rate", "Drive",
-                        ]
-                        .map(|label| {
-                            div()
-                                .flex_1()
-                                .text_center()
-                                .text_color(rgb(ds.muted))
-                                .child(label)
-                        }),
-                    ),
+                    .children(COLS.map(|(input, label)| {
+                        div()
+                            .flex_1()
+                            .when(input == Input::PresenceLow, |e| e.text_size(px(9.)))
+                            .text_center()
+                            .text_color(rgb(ds.muted))
+                            .child(label)
+                    })),
             );
         for src in ROWS {
             grid = grid.child(
@@ -266,7 +275,7 @@ impl DawApp {
                     .gap(px(3.))
                     .h(px(22.))
                     .child(div().w(px(84.)).child(src.label()))
-                    .children(COLS.map(|dst| {
+                    .children(COLS.map(|(dst, _)| {
                         let v = graph.amount(src, dst);
                         let on = v != 0.;
                         let ok = on || graph.allows(src, dst);
@@ -350,7 +359,7 @@ impl DawApp {
                 div()
                     .flex()
                     .w_full()
-                    .min_w(px(1090.))
+                    .min_w(px(1415.))
                     .gap(px(6.))
                     .p(px(6.))
                     .text_size(px(11.))
@@ -358,5 +367,30 @@ impl DawApp {
                     .child(colors)
                     .child(grid),
             )
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn lab440_matrix_exposes_signed_audio_sends_for_every_valid_source() {
+    use elevate::devices::lab440::graph::Graph;
+    for dst in [
+        Input::Body,
+        Input::Presence,
+        Input::BodyLow,
+        Input::PresenceLow,
+    ] {
+        assert!(COLS.contains(&(dst, dst.label())));
+        for src in Node::ALL {
+            let mut graph = Graph::empty();
+            if !graph.allows(src, dst) {
+                continue;
+            }
+            assert!(ROWS.contains(&src), "{src:?}");
+            graph.connect(src, dst, -0.15).unwrap();
+            assert_eq!(graph.amount(src, dst), -0.15);
+            graph.connect(src, dst, 0.).unwrap();
+            assert!(!graph.connected(dst));
+        }
     }
 }

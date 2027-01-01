@@ -89,7 +89,7 @@ impl QuadPlan {
     pub(in crate::audio::synth) fn new(p: &LabPatch) -> Option<Self> {
         // A single-rate stock Classic costs less than gathering its state.
         if p.bandpass
-            || (p.graph.connected(Input::FilterB) && p.filter_b.bandpass)
+            || (p.graph.filter_connected(true) && p.filter_b.bandpass)
             || (p.graph.is_legacy() && !p.ladder && !p.hq)
         {
             return None;
@@ -101,6 +101,8 @@ impl QuadPlan {
             });
         }
         let mut q = Self::default();
+        let input_a = p.graph.filter_input(false);
+        let input_b = p.graph.filter_input(true);
         for w in p.graph.iter() {
             match (w.from, w.to) {
                 (Node::Vco1 | Node::Vco2 | Node::Vco3 | Node::Vco4, Input::Mix) => {
@@ -109,11 +111,11 @@ impl QuadPlan {
                 (Node::Lfo, Input::Pitch1 | Input::Pitch2 | Input::Pitch3 | Input::Pitch4) => {
                     q.pitch[w.to as usize - Input::Pitch1 as usize] = w.amount
                 }
-                (Node::Mix, Input::Filter) => q.filter = w.amount,
+                (Node::Mix, to) if to == input_a => q.filter = w.amount,
                 (Node::FilterEnv, Input::Cutoff) => q.sweep = w.amount,
                 (Node::Filter, Input::Vca) => q.vca = w.amount,
-                (Node::Filter, Input::FilterB) => q.series = w.amount,
-                (Node::Mix, Input::FilterB) => q.parallel = w.amount,
+                (Node::Filter, to) if to == input_b => q.series = w.amount,
+                (Node::Mix, to) if to == input_b => q.parallel = w.amount,
                 (Node::FilterEnv, Input::CutoffB) => q.sweep_b = w.amount,
                 (Node::FilterB, Input::Vca) => q.vca_b = w.amount,
                 (Node::Env, Input::Gain) => q.gain = w.amount,

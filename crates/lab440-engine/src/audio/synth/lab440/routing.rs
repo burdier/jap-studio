@@ -21,7 +21,8 @@ pub(super) struct Plan {
     safety_gate: bool,
     mod_gate: bool,
     sweep: [f32; 2],
-    pub(super) parallel: bool,
+    pub(super) parallel: u32,
+    align_at: Option<Node>,
     paired_vcos: bool,
 }
 
@@ -77,7 +78,7 @@ impl Plan {
             | bit(Node::Noise);
         plan.safety_gate = bypass & sources != 0
             || gains == 0
-            || gains & !(bit(Node::Env) | bit(Node::ModEnv)) != 0;
+            || gains & !(bit(Node::Env) | bit(Node::ModEnv) | bit(Node::Pulse)) != 0;
         plan.mod_gate = gains & bit(Node::ModEnv) != 0;
         plan.active = active;
         // Adjacency in topological order guarantees both pitch inputs
@@ -89,14 +90,24 @@ impl Plan {
                 .iter()
                 .any(|w| w.from == Node::Vco1 && w.to == Input::Pitch2);
         plan.sweep = [Input::Cutoff, Input::CutoffB].map(|input| g.amount(Node::FilterEnv, input));
-        plan.parallel = [
-            (Node::Mix, Input::Filter),
-            (Node::Mix, Input::FilterB),
-            (Node::Filter, Input::Vca),
-            (Node::FilterB, Input::Vca),
-        ]
-        .into_iter()
-        .all(|(from, to)| g.amount(from, to) != 0.);
+        // Converted banks can split a VCO before the filters and return
+        // both to MIX. Recognize a shared audio source, excluding serial
+        // taps and CV cables. Advance the compensator once per frame even
+        // when the same parallel pair feeds several summing jacks.
+        let a = audio[Node::Filter as usize];
+        let b = audio[Node::FilterB as usize];
+        let filters = bit(Node::Filter) | bit(Node::FilterB);
+        if a & b != 0 && (a | b) & filters == 0 {
+            for node in g.order {
+                if matches!(node, Node::Mix | Node::Drive | Node::Vca | Node::Out)
+                    && active & bit(node) != 0
+                    && audio[node as usize] & filters == filters
+                {
+                    plan.align_at.get_or_insert(node);
+                    plan.parallel |= bit(node);
+                }
+            }
+        }
         plan
     }
 }
@@ -119,10 +130,11 @@ fn filter_inputs(
     cutoff: f32,
     depth: f32,
 ) -> (f64, f32, f64) {
-    let (input, cut, res) = if second {
-        (Input::FilterB, Input::CutoffB, Input::ResonanceB)
+    let input = g.filter_input(second);
+    let (cut, res) = if second {
+        (Input::CutoffB, Input::ResonanceB)
     } else {
-        (Input::Filter, Input::Cutoff, Input::Resonance)
+        (Input::Cutoff, Input::Resonance)
     };
     // Each filter already applies its own calibrated sweep.
     let extra = g.sum(cut, values) - values[Node::FilterEnv as usize] * depth;
@@ -168,6 +180,24 @@ impl LabVoice {
     ) {
         let g = &p.graph;
         let sum = |jack| g.sum(jack, values);
+        // All VCA jacks share this pair. Advance its delay once.
+        if self.routing.align_at == Some(node) {
+            self.align.returns = self.align.process(
+                p,
+                values[Node::Filter as usize],
+                values[Node::FilterB as usize],
+            );
+        }
+        let audio_sum = |input| {
+            if self.routing.parallel & bit(node) == 0 {
+                return sum(input);
+            }
+            let mut aligned = *values;
+            let a = Node::Filter as usize;
+            let b = Node::FilterB as usize;
+            [aligned[a], aligned[b]] = self.align.returns;
+            g.sum(input, &aligned)
+        };
         let y = match node {
             Node::Vco1 if self.routing.paired_vcos => {
                 let fm = [Input::Pitch1, Input::Pitch2]
@@ -187,12 +217,22 @@ impl LabVoice {
             Node::Lfo => self.modules.lfo(p, sum(Input::Rate)),
             Node::Env => self.env as f32,
             Node::ModEnv => self.modules.mod_env(p, self.released),
+            Node::Pulse => {
+                let duration = f64::from(self.pulse_duration);
+                if self.released || t >= duration {
+                    0.
+                } else {
+                    // Keep a flat top and smooth the last 1.5 ms inside the pulse.
+                    let x = ((duration - t) / duration.min(0.0015)).min(1.) as f32;
+                    x * x * (3. - 2. * x)
+                }
+            }
             Node::FilterEnv => (-t / p.ftau.max(0.01) as f64).exp() as f32,
             Node::Pressure => e.pressure,
             Node::Slide => e.slide,
             Node::Velocity => e.velocity,
             Node::Wheel => e.wheel,
-            Node::Mix => self.color.mix(f64::from(sum(Input::Mix)), p) as f32,
+            Node::Mix => self.color.mix(f64::from(audio_sum(Input::Mix)), p) as f32,
             Node::Filter | Node::FilterB => {
                 let second = node == Node::FilterB;
                 let depth = self.routing.sweep[second as usize];
@@ -206,7 +246,7 @@ impl LabVoice {
             }
             Node::Drive => self
                 .modules
-                .drive(p, sum(Input::Drive), sum(Input::DriveCv)),
+                .drive(p, audio_sum(Input::Drive), sum(Input::DriveCv)),
             Node::Ring => self.modules.ring(p, sum(Input::RingA), sum(Input::RingB)),
             Node::Vca => {
                 let gain = if g.connected(Input::Gain) {
@@ -214,23 +254,9 @@ impl LabVoice {
                 } else {
                     1.
                 };
-                if self.routing.parallel {
-                    // Align the direct branch only at the summing jack.
-                    // Other cables continue to see the raw VCF output.
-                    let mut aligned = *values;
-                    let [a, b] = self.align.process(
-                        p,
-                        values[Node::Filter as usize],
-                        values[Node::FilterB as usize],
-                    );
-                    aligned[Node::Filter as usize] = a;
-                    aligned[Node::FilterB as usize] = b;
-                    gain * g.sum(Input::Vca, &aligned)
-                } else {
-                    gain * sum(Input::Vca)
-                }
+                gain * self.sends.mix(audio_sum)
             }
-            Node::Out => sum(Input::Out),
+            Node::Out => audio_sum(Input::Out),
         };
         values[node as usize] = bounded(y);
     }
@@ -255,6 +281,7 @@ impl LabVoice {
 pub(super) struct Alignment {
     unity: super::halfband::Unity,
     delayed: Option<Node>,
+    returns: [f32; 2],
 }
 impl Alignment {
     pub(super) fn process(&mut self, p: &LabPatch, mut a: f32, mut b: f32) -> [f32; 2] {
