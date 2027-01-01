@@ -1,30 +1,6 @@
 name: Release (Linux + Windows + macOS + R2)
 
 on:
-  push:
-    branches:
-      - main
-    tags:
-      - "v*"
-    paths-ignore:
-      - "landing/**"
-      - "cloudflare/**"
-      - "wrangler.jsonc"
-      - "i18n/landing/**"
-      - "scripts/i18n-landing.py"
-      - "docs/**"
-      - "assets/video-sfx/**"
-      - "scripts/render_video.py"
-      - "scripts/gen_video_foley.py"
-      - "scripts/build-manual-pdf.sh"
-      - "README.md"
-      - "CONTRIBUTING.md"
-      - "AGENTS.md"
-      - "LICENSE"
-      - "scripts/repo-health.sh"
-      - ".github/ISSUE_TEMPLATE/**"
-      - ".github/PULL_REQUEST_TEMPLATE.md"
-      - ".github/workflows/deploy-landing.yml"
   workflow_dispatch:
     inputs:
       tag:
@@ -43,6 +19,7 @@ concurrency:
 
 permissions:
   contents: write
+  actions: read
 
 env:
   CARGO_TERM_COLOR: always
@@ -72,7 +49,10 @@ jobs:
           LINUX_ONLY: ${{ inputs.linux_only }}
         run: |
           set -euo pipefail
-          source="$GITHUB_SHA"
+          source="d30168005777a89177d74cc04325861ba77b09e9"
+          test "$INPUT_TAG" = v0.16.0
+          test "$LINUX_ONLY" = false
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/53161569032" --jq '.head_sha')" = "$source"
           if [[ "$LINUX_ONLY" == true ]]; then
             [[ "$INPUT_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
             test "$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$INPUT_TAG" --jq length)" = 0
@@ -230,45 +210,45 @@ jobs:
           gh release upload "$STAGING" JapStudio-Windows-x64.zip Windows.sha256 --clobber
 
   build-macos:
-    if: inputs.linux_only != true
     name: macOS Apple Silicon (.app + .zip)
     needs: [meta]
-    runs-on: macos-15
-    timeout-minutes: 60
+    runs-on: macos-15-intel
+    timeout-minutes: 90
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
           ref: ${{ needs.meta.outputs.source }}
 
-      - name: Install native audio and bundling dependencies
-        run: brew install cmake libsndfile libsoxr lame fluid-synth dylibbundler
-
-      - name: Install Rust stable
+      - name: Install Rust stable for Apple Silicon
         uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
 
-      - name: Cache Cargo dependencies
+      - name: Cache Rust dependencies
         uses: Swatinem/rust-cache@v2
         with:
-          save-if: "true"
+          shared-key: apple-silicon-cross-015
 
-      - name: Cache sfizz shared library
-        id: cache-sfizz
-        uses: actions/cache@v4
-        with:
-          path: .local/sfizz
-          key: ${{ runner.os }}-${{ runner.arch }}-sfizz-${{ hashFiles('scripts/build-sfizz.sh') }}
-
-      - name: Build sfizz shared library
-        if: steps.cache-sfizz.outputs.cache-hit != 'true'
+      - name: Verify and extract the unchanged Apple Silicon framework set
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          HAY_BUILD_JOBS=$(sysctl -n hw.ncpu) bash scripts/build-sfizz.sh
-          rm -rf .local/sfizz-source .local/sfizz-build
+          set -euo pipefail
+          gh release download v0.14.0 -p JapStudio-macOS-AppleSilicon.zip -D prior
+          echo "86d1cc6e143a289aa2c7baf1249d33d0fc9517c58182140ba9571adf688e6772  prior/JapStudio-macOS-AppleSilicon.zip" | shasum -a 256 -c -
+          ditto -x -k prior/JapStudio-macOS-AppleSilicon.zip prior
+          for dylib in prior/JapStudio.app/Contents/Frameworks/*.dylib; do
+            lipo "$dylib" -verify_arch arm64
+          done
 
-      - name: Build release binary (ui + p2p)
+      - name: Build release binary (ui + p2p) for Apple Silicon
         env:
           JAP_RELEASE_VERSION: ${{ needs.meta.outputs.version }}
-        run: cargo build --locked --release --features ui,p2p --bin daw-gpui
+          MACOSX_DEPLOYMENT_TARGET: '12.0'
+        run: |
+          cargo build --locked --release --features ui,p2p --target aarch64-apple-darwin --bin daw-gpui
+          lipo target/aarch64-apple-darwin/release/daw-gpui -verify_arch arm64
 
       - name: Package JapStudio.app bundle
         run: |
@@ -278,7 +258,7 @@ jobs:
           rm -rf "$APP"
           mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/assets/soundfonts" "$APP/Contents/Frameworks"
 
-          cp target/release/daw-gpui "$APP/Contents/MacOS/jap-studio-bin"
+          cp target/aarch64-apple-darwin/release/daw-gpui "$APP/Contents/MacOS/jap-studio-bin"
           strip -x "$APP/Contents/MacOS/jap-studio-bin" || true
           chmod 755 "$APP/Contents/MacOS/jap-studio-bin"
 
@@ -326,22 +306,11 @@ jobs:
           cp README.md LICENSE "$APP/Contents/Resources/"
           cp vendor/guitar-phys-core/LICENSE "$APP/Contents/Resources/assets/GuitarPhys-LICENSE.txt"
 
-          cp -a .local/sfizz/lib/libsfizz*.dylib "$APP/Contents/Frameworks/"
-          BREW_PREFIX="$(brew --prefix)"
-          for lib in libsndfile.1.dylib libsoxr.0.dylib libmp3lame.0.dylib libfluidsynth.3.dylib; do
-            if [[ -f "$BREW_PREFIX/lib/$lib" ]]; then
-              cp -L "$BREW_PREFIX/lib/$lib" "$APP/Contents/Frameworks/$lib"
-            fi
-          done
-          chmod u+w "$APP/Contents/Frameworks/"*.dylib
-
-          dylibbundler -b -cd -x "$APP/Contents/MacOS/jap-studio-bin" -d "$APP/Contents/Frameworks" -p "@executable_path/../Frameworks"
-          for fw_lib in "$APP/Contents/Frameworks/"*.dylib; do
-            dylibbundler -of -cd -b -x "$fw_lib" -d "$APP/Contents/Frameworks" -p "@loader_path" || true
-          done
-          chmod u+w "$APP/Contents/Frameworks/"*.dylib
-
+          ditto prior/JapStudio.app/Contents/Frameworks "$APP/Contents/Frameworks"
+          otool -L "$APP/Contents/MacOS/jap-studio-bin"
+          if otool -L "$APP/Contents/MacOS/jap-studio-bin" | grep -E '/usr/local/|/opt/homebrew/|/Users/'; then exit 1; fi
           codesign --force --deep --sign - "$APP"
+          codesign --verify --deep --strict "$APP"
           ditto -c -k --keepParent "$APP" "JapStudio-macOS-AppleSilicon.zip"
           ls -lh JapStudio-macOS-AppleSilicon.zip
 
@@ -377,6 +346,11 @@ jobs:
           STAGING: ${{ needs.meta.outputs.staging }}
         run: |
           set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/53161569032" --jq '.conclusion')" = success
+          test "$(git rev-parse HEAD)" = "d30168005777a89177d74cc04325861ba77b09e9"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/53161568997" --jq '.head_sha')" = "$(git rev-parse HEAD)"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/53161568997" --jq '.conclusion')" = success
+          test "$(cat VERSION)" = "0.16.0"
           gh release download "$STAGING" --dir release-assets
           cd release-assets
           checks=(Linux.sha256)
